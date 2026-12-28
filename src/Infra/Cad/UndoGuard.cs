@@ -25,22 +25,32 @@ namespace PureCS.Infra.Cad
         {
             lock (SyncRoot)
             {
-                _depth++;
-                if (_depth > 1)
+                if (_depth > 0)
                 {
+                    _depth++;
                     return new UndoGuard(false);
                 }
 
-                AcadNativeCmd.DrainCommandActive(3);
-                int result = AcadNativeCmd.UndoBegin();
-                _groupOpen = result == AcadNativeCmd.RTNORM;
-                if (!_groupOpen)
+                _depth = 1;
+                try
                 {
-                    PluginLog.Warn(
-                        "Unable to open AutoCAD undo group; " +
-                        "operation continues without a new undo boundary.");
+                    AcadNativeCmd.DrainCommandActive(3);
+                    int result = AcadNativeCmd.UndoBegin();
+                    _groupOpen = result == AcadNativeCmd.RTNORM;
+                    if (!_groupOpen)
+                    {
+                        PluginLog.Warn(
+                            "Unable to open AutoCAD undo group; " +
+                            "operation continues without a new undo boundary.");
+                    }
+                    return new UndoGuard(true);
                 }
-                return new UndoGuard(true);
+                catch
+                {
+                    _groupOpen = false;
+                    _depth = Math.Max(0, _depth - 1);
+                    throw;
+                }
             }
         }
 
@@ -72,27 +82,33 @@ namespace PureCS.Infra.Cad
                     return;
                 }
 
-                if (_groupOpen)
+                try
                 {
-                    AcadNativeCmd.DrainCommandActive(5);
-                    int result = AcadNativeCmd.UndoEnd();
-                    if (result != AcadNativeCmd.RTNORM)
+                    if (_groupOpen)
                     {
-                        PluginLog.Warn(
-                            "AutoCAD undo group end returned " +
-                            result.ToString() + "; retrying once.");
                         AcadNativeCmd.DrainCommandActive(5);
-                        int retryResult = AcadNativeCmd.UndoEnd();
-                        if (retryResult != AcadNativeCmd.RTNORM)
+                        int result = AcadNativeCmd.UndoEnd();
+                        if (result != AcadNativeCmd.RTNORM)
                         {
-                            PluginLog.Error(
-                                "AutoCAD undo group could not be closed; " +
-                                "retry returned " + retryResult.ToString() + ".");
+                            PluginLog.Warn(
+                                "AutoCAD undo group end returned " +
+                                result.ToString() + "; retrying once.");
+                            AcadNativeCmd.DrainCommandActive(5);
+                            int retryResult = AcadNativeCmd.UndoEnd();
+                            if (retryResult != AcadNativeCmd.RTNORM)
+                            {
+                                PluginLog.Error(
+                                    "AutoCAD undo group could not be closed; " +
+                                    "retry returned " + retryResult.ToString() + ".");
+                            }
                         }
                     }
-                    _groupOpen = false;
                 }
-                _depth = 0;
+                finally
+                {
+                    _groupOpen = false;
+                    _depth = 0;
+                }
             }
         }
     }

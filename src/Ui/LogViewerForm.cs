@@ -42,7 +42,6 @@ namespace PureCS.Ui
         private bool _clearArmed = false;
         private bool _allowClose = false;
 
-        private Font _ownedLogFont = null;
         private Panel _cardContainer;
         private Panel _headBar;
         private Label _headTitle;
@@ -775,11 +774,8 @@ namespace PureCS.Ui
             if (clamped < LOG_FONT_MIN) clamped = LOG_FONT_MIN;
             if (clamped > LOG_FONT_MAX) clamped = LOG_FONT_MAX;
             _logFontPt = clamped;
-            Font nextFont = ThemePalette.CreateSizedFont(_logFontPt, FontStyle.Regular);
-            Font prevOwned = _ownedLogFont;
-            _ownedLogFont = nextFont;
-            _logBox.Font = nextFont;
-            if (prevOwned != null) prevOwned.Dispose();
+            // Shared cached font is owned by ThemePalette; never Dispose() it.
+            _logBox.Font = ThemePalette.CreateSizedFont(_logFontPt, FontStyle.Regular);
             _zoomLbl.Text = _logFontPt + "号";
             _zoomOutBtn.Enabled = (_logFontPt > LOG_FONT_MIN);
             _zoomInBtn.Enabled = (_logFontPt < LOG_FONT_MAX);
@@ -1096,7 +1092,6 @@ namespace PureCS.Ui
                 ThemePalette.FontScaleChanged -= OnGlobalFontScaleChanged;
                 _flushTimer.Dispose();
                 _clearConfirmTimer.Dispose();
-                if (_ownedLogFont != null) { _ownedLogFont.Dispose(); _ownedLogFont = null; }
             }
             base.Dispose(disposing);
         }

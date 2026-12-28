@@ -20,6 +20,16 @@ $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $toolsDir
 $parent = Split-Path -Parent $root
 
+$releaseMetaWhitelist = @(
+    "release_history.json",
+    "package_info.json",
+    "README.md",
+    "START_HERE_FOR_AI.md",
+    "AI_HANDOFF.md",
+    "VERSION_SUMMARY.md",
+    "AGENTS.md"
+)
+
 function Get-FileSha256Upper {
     param([string]$Path)
     $sha = [System.Security.Cryptography.SHA256]::Create()
@@ -31,6 +41,19 @@ function Get-FileSha256Upper {
         $sha.Clear()
     }
     return ([System.BitConverter]::ToString($bytes).Replace("-", "").ToUpperInvariant())
+}
+
+function Get-FileMd5Lower {
+    param([string]$Path)
+    $md5 = [System.Security.Cryptography.MD5]::Create()
+    $fs = [System.IO.File]::OpenRead($Path)
+    try {
+        $bytes = $md5.ComputeHash($fs)
+    } finally {
+        $fs.Close()
+        $md5.Clear()
+    }
+    return ([System.BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant())
 }
 
 function Get-SourceSha256Lower {
@@ -73,6 +96,65 @@ function Write-Utf8Atomic {
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
         throw
     }
+}
+
+function Set-JsonProp {
+    param(
+        [PSObject]$Obj,
+        [string]$Name,
+        $Value
+    )
+    if ($null -ne $Obj.PSObject.Properties[$Name]) {
+        $Obj.$Name = $Value
+    } else {
+        Add-Member -InputObject $Obj -MemberType NoteProperty -Name $Name -Value $Value
+    }
+}
+
+function Get-GitDirtyPaths {
+    $lines = @(& git -C $root -c core.quotepath=false status --porcelain 2>&1)
+    if ($LASTEXITCODE -ne 0) {
+        throw ("RELEASE_FAIL: git status failed: " + ($lines -join " "))
+    }
+    $paths = New-Object System.Collections.Generic.List[string]
+    foreach ($raw in $lines) {
+        $line = [string]$raw
+        if ($line.Length -lt 4) { continue }
+        $pathPart = $line.Substring(3).Trim()
+        if ($pathPart.Contains(" -> ")) {
+            $arrowIdx = $pathPart.LastIndexOf(" -> ")
+            $pathPart = $pathPart.Substring($arrowIdx + 4).Trim()
+        }
+        if ($pathPart.Length -ge 2 -and $pathPart.StartsWith('"') -and $pathPart.EndsWith('"')) {
+            $pathPart = $pathPart.Substring(1, $pathPart.Length - 2)
+        }
+        $norm = $pathPart.Replace("\", "/")
+        if ($norm.Length -gt 0) {
+            [void]$paths.Add($norm)
+        }
+    }
+    return $paths
+}
+
+function Update-DocSealedStatus {
+    param(
+        [string]$Content,
+        [string]$DocName,
+        [string]$VersionLabel,
+        [string]$DevPattern,
+        [string]$SealedLabel
+    )
+    $escVer = [regex]::Escape($VersionLabel)
+    $eval = [System.Text.RegularExpressions.MatchEvaluator]{
+        param($m)
+        return ($m.Groups[1].Value + $SealedLabel)
+    }
+    if ($DocName -eq "VERSION_SUMMARY.md") {
+        $rx = '(?m)^(##\s+' + $escVer + '\s*\uFF08[^\r\n]*?)' + $DevPattern
+        return [regex]::Replace($Content, $rx, $eval)
+    }
+    $rxHeader = '(?m)^(>[^\r\n]*\u5F53\u524D\u7248\u672C[^\r\n]*?)' + $DevPattern
+    return [regex]::Replace($Content, $rxHeader, $eval)
 }
 
 function Zip-DirectoryWithVerify {
@@ -119,18 +201,54 @@ $verLabel = $mV.Groups[1].Value
 $prodVer = $mP.Groups[1].Value
 $exeVer = $mE.Groups[1].Value
 $dateStr = [DateTime]::Now.ToString("yyyyMMdd")
+$dateIso = [DateTime]::Now.ToString("yyyy-MM-dd")
 $srcSha = Get-SourceSha256Lower
+
+# Read default clean hotkey from single source of truth
+$defaultsPath = Join-Path $root "src\Contracts\Defaults.cs"
+if (-not (Test-Path -LiteralPath $defaultsPath)) {
+    throw ("RELEASE_FAIL: Missing defaults file: " + $defaultsPath)
+}
+$defaultsText = [System.IO.File]::ReadAllText($defaultsPath, [System.Text.Encoding]::UTF8)
+$mHotkey = [regex]::Match($defaultsText, 'const\s+string\s+CLEAN_IMPURITY_DEFAULT_HOTKEY\s*=\s*"([^"]+)"')
+if (-not $mHotkey.Success) {
+    throw "RELEASE_FAIL: Cannot parse CLEAN_IMPURITY_DEFAULT_HOTKEY from src\Contracts\Defaults.cs"
+}
+$cleanHotkey = $mHotkey.Groups[1].Value
 
 # Block overwriting already-sealed version
 $histPath = Join-Path $root "release_history.json"
 $histObj = $null
 if (Test-Path -LiteralPath $histPath) {
-    $histObj = [System.IO.File]::ReadAllText($histPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    $histRaw = [System.IO.File]::ReadAllText($histPath, [System.Text.Encoding]::UTF8)
+    if ($histRaw.Trim().Length -gt 0) {
+        $histObj = $histRaw | ConvertFrom-Json
+    } else {
+        $histObj = New-Object PSObject
+    }
     if ($null -ne $histObj -and $null -ne $histObj.PSObject.Properties[$verLabel]) {
         throw ("RELEASE_FAIL: Version " + $verLabel + " is already sealed in release_history.json. Run tools\bump_version.ps1 first.")
     }
 } else {
     $histObj = New-Object PSObject
+}
+
+# Pre-flight dirty working tree guard for -GitTag
+if ($GitTag) {
+    $dirtyPaths = Get-GitDirtyPaths
+    $blockedPaths = New-Object System.Collections.Generic.List[string]
+    foreach ($dp in $dirtyPaths) {
+        if ($releaseMetaWhitelist -notcontains $dp) {
+            [void]$blockedPaths.Add($dp)
+        }
+    }
+    if ($blockedPaths.Count -gt 0) {
+        if ($DryRun) {
+            Write-Host ("[DRY-RUN WARN] -GitTag would fail: uncommitted changes outside release metadata whitelist: " + ($blockedPaths -join ", "))
+        } else {
+            throw ("RELEASE_FAIL: Working tree has uncommitted changes outside release metadata whitelist: " + ($blockedPaths -join ", "))
+        }
+    }
 }
 
 # XP Receipt check
@@ -153,10 +271,13 @@ if ($DryRun) {
 $pluginLabel = [regex]::Unescape('CAD\u63D2\u4EF6')
 $formalLabel = [regex]::Unescape('\u6B63\u5F0F\u7248')
 $archiveLabel = [regex]::Unescape('AI\u4EA4\u63A5\u4E0E\u7A0B\u5E8F\u5B58\u6863')
+$sealedStatusLabel = [regex]::Unescape('\u5DF2\u5C01\u7248\u6B63\u5F0F\u7248')
+$devStatusPattern = '\u5F00\u53D1\u8054\u8C03\u4E2D\s*/\s*\u672A\u5C01\u7248'
 $exeName = $pluginLabel + ".exe"
 $distExe = Join-Path $root ("dist\" + $exeName)
 $engineDll = Join-Path $root "build\PureCS.Engine.dll"
 $genHashFile = Join-Path $root "build\gen\EmbeddedPluginHash.cs"
+$lastBuildJson = Join-Path $root "build\state\last_test_build.json"
 $releaseDirName = $pluginLabel + "_" + $verLabel + "_" + $formalLabel + "_" + $dateStr
 $releaseDir = Join-Path $root ("dist\" + $releaseDirName)
 $programZip = Join-Path $parent ($releaseDirName + ".zip")
@@ -174,9 +295,12 @@ if ($Release) {
         if ($LASTEXITCODE -ne 0) { throw "RELEASE_FAIL: run_tests.ps1 failed" }
     }
 } else {
-    # -Promote: verify existing build artifacts and optional last_test_build.json fingerprint
+    # -Promote: strictly require and verify build\state\last_test_build.json and artifacts
     if ($DryRun) {
-        Write-Host ("[DRY-RUN] Promote mode: would verify " + $distExe + " and " + $engineDll)
+        Write-Host ("[DRY-RUN] Promote mode: would verify " + $lastBuildJson + ", " + $distExe + ", and " + $engineDll)
+        if (-not (Test-Path -LiteralPath $lastBuildJson)) {
+            Write-Host ("[DRY-RUN WARN] Missing " + $lastBuildJson + " (run build.ps1 before real -Promote).")
+        }
     } else {
         if (-not (Test-Path -LiteralPath $distExe)) {
             throw ("RELEASE_FAIL: Missing dist executable for -Promote: " + $distExe)
@@ -184,32 +308,48 @@ if ($Release) {
         if (-not (Test-Path -LiteralPath $engineDll)) {
             throw ("RELEASE_FAIL: Missing engine DLL for -Promote: " + $engineDll)
         }
+        if (-not (Test-Path -LiteralPath $lastBuildJson)) {
+            throw ("RELEASE_FAIL: Missing " + $lastBuildJson + ". Run build.ps1 first before -Promote.")
+        }
+        $actualEngineSha = Get-FileSha256Upper -Path $engineDll
+        $actualHostSha = Get-FileSha256Upper -Path $distExe
         if (Test-Path -LiteralPath $genHashFile) {
             $genText = [System.IO.File]::ReadAllText($genHashFile, [System.Text.Encoding]::UTF8)
-            $actualEngineSha = Get-FileSha256Upper -Path $engineDll
             if (-not $genText.Contains($actualEngineSha)) {
                 throw "RELEASE_FAIL: EmbeddedPluginHash.cs does not match build\PureCS.Engine.dll SHA256."
             }
         }
-        $lastBuildJson = Join-Path $root "build\state\last_test_build.json"
-        if (Test-Path -LiteralPath $lastBuildJson) {
-            $lb = [System.IO.File]::ReadAllText($lastBuildJson, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
-            if ($lb.source_sha256 -and ([string]$lb.source_sha256).ToLowerInvariant() -ne $srcSha) {
-                throw "RELEASE_FAIL: last_test_build.json source_sha256 does not match current src\. Run build.ps1 or use -Release."
-            }
+        $lb = [System.IO.File]::ReadAllText($lastBuildJson, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        if ([string]$lb.version -ne $verLabel) {
+            throw ("RELEASE_FAIL: last_test_build.json version mismatch (state=" + $lb.version + ", current=" + $verLabel + "). Run build.ps1 first.")
+        }
+        if ([string]::IsNullOrEmpty([string]$lb.source_sha256) -or ([string]$lb.source_sha256).ToLowerInvariant() -ne $srcSha) {
+            throw "RELEASE_FAIL: last_test_build.json source_sha256 does not match current src\. Run build.ps1 or use -Release."
+        }
+        if ([string]::IsNullOrEmpty([string]$lb.engine_sha256) -or ([string]$lb.engine_sha256).ToUpperInvariant() -ne $actualEngineSha) {
+            throw "RELEASE_FAIL: last_test_build.json engine_sha256 does not match build\PureCS.Engine.dll. Run build.ps1 first."
+        }
+        if ([string]::IsNullOrEmpty([string]$lb.host_sha256) -or ([string]$lb.host_sha256).ToUpperInvariant() -ne $actualHostSha) {
+            throw "RELEASE_FAIL: last_test_build.json host_sha256 does not match dist\CAD插件.exe. Run build.ps1 first."
         }
     }
 }
 
+$sealDocs = @("README.md", "START_HERE_FOR_AI.md", "AI_HANDOFF.md", "VERSION_SUMMARY.md", "AGENTS.md")
+
 if ($DryRun) {
     $tmplPreview = Join-Path $root "README_TEMPLATE.txt"
     if (Test-Path -LiteralPath $tmplPreview) {
-        Write-Host ("[DRY-RUN] Would render README_TEMPLATE.txt -> " + (Join-Path $releaseDir "README_启动说明.txt"))
+        Write-Host ("[DRY-RUN] Would render README_TEMPLATE.txt (clean_hotkey=" + $cleanHotkey + ") -> " + (Join-Path $releaseDir "README_启动说明.txt"))
     }
     Write-Host ("[DRY-RUN] Would package: " + $releaseDir + " -> " + $programZip)
     Write-Host ("[DRY-RUN] Would seal " + $verLabel + " in release_history.json")
+    Write-Host ("[DRY-RUN] Would sync package_info.json (release_status=released, generated_date=" + $dateIso + ") and header status in: " + ($sealDocs -join ", "))
     if ($Archive) { Write-Host ("[DRY-RUN] Would run make_ai_archive.ps1 -> " + $aiZip) }
-    if ($GitTag) { Write-Host ("[DRY-RUN] Would run git tag -a v" + $prodVer) }
+    if ($GitTag) {
+        Write-Host ("[DRY-RUN] Would commit whitelist metadata changes (if any): release(" + $verLabel + "): seal formal release")
+        Write-Host ("[DRY-RUN] Would run git tag -a v" + $prodVer)
+    }
     if ($Archive -and ((-not $NoGithub) -or (-not $NoGitee))) {
         Write-Host "[DRY-RUN] Would call upload_release.ps1 -DryRun"
     }
@@ -229,11 +369,11 @@ if (Test-Path -LiteralPath $readmeTemplate) {
     $tmplText = [System.IO.File]::ReadAllText($readmeTemplate, [System.Text.Encoding]::UTF8)
     $rendered = $tmplText.Replace("%(name)s", $releaseDirName)
     $rendered = $rendered.Replace("%(status)s", $formalLabel)
-    $rendered = $rendered.Replace("%(clean_hotkey)s", "Alt+Q")
+    $rendered = $rendered.Replace("%(clean_hotkey)s", $cleanHotkey)
     $rendered = $rendered.Replace("%%LOCALAPPDATA%%", "%LOCALAPPDATA%")
     # Write UTF-8 with BOM so Windows XP Notepad renders Chinese cleanly.
     [System.IO.File]::WriteAllText($readmeDest, $rendered, (New-Object System.Text.UTF8Encoding($true)))
-    Write-Host ("README_RENDERED: " + $readmeDest)
+    Write-Host ("README_RENDERED: " + $readmeDest + " clean_hotkey=" + $cleanHotkey)
 } else {
     $readmeTxt = Join-Path $root "dist\README_启动说明.txt"
     if (Test-Path -LiteralPath $readmeTxt) {
@@ -242,7 +382,9 @@ if (Test-Path -LiteralPath $readmeTemplate) {
 }
 
 Zip-DirectoryWithVerify -FolderPath $releaseDir -ZipPath $programZip
+$exeInfo = Get-Item -LiteralPath $distExe
 $exeSha = Get-FileSha256Upper -Path $distExe
+$exeMd5 = Get-FileMd5Lower -Path $distExe
 $progZipSha = Get-FileSha256Upper -Path $programZip
 $progZipInfo = Get-Item -LiteralPath $programZip
 
@@ -267,14 +409,72 @@ if ($null -ne $histObj.PSObject.Properties[$verLabel]) {
 Write-Utf8Atomic -Path $histPath -Content (($histObj | ConvertTo-Json -Depth 10) + "`n")
 Write-Host ("RELEASE_SEALED: " + $verLabel + " zip=" + $programZip + " sha256=" + $progZipSha)
 
+# Sync package_info.json
+$pkgPath = Join-Path $root "package_info.json"
+if (Test-Path -LiteralPath $pkgPath) {
+    $pkgObj = [System.IO.File]::ReadAllText($pkgPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    Set-JsonProp -Obj $pkgObj -Name "release_status" -Value "released"
+    Set-JsonProp -Obj $pkgObj -Name "release_status_label" -Value $sealedStatusLabel
+    if ($null -ne $pkgObj.PSObject.Properties["status"]) {
+        Set-JsonProp -Obj $pkgObj -Name "status" -Value $sealedStatusLabel
+    }
+    Set-JsonProp -Obj $pkgObj -Name "generated_date" -Value $dateIso
+    $formalRef = [PSCustomObject]@{
+        directory = ("dist/" + $releaseDirName)
+        exe = ("dist/" + $releaseDirName + "/" + $exeName)
+        exe_md5 = $exeMd5
+        exe_sha256 = $exeSha
+        exe_size = $exeInfo.Length
+        program_zip = $progZipInfo.Name
+        program_zip_sha256 = $progZipSha
+        program_zip_bytes = $progZipInfo.Length
+    }
+    Set-JsonProp -Obj $pkgObj -Name "formal_release_reference" -Value $formalRef
+    Write-Utf8Atomic -Path $pkgPath -Content (($pkgObj | ConvertTo-Json -Depth 10) + "`n")
+    Write-Host ("PACKAGE_INFO_SYNCED: " + $pkgPath)
+}
+
+# Sync current-version header status in core docs (without touching historical versions)
+foreach ($dn in $sealDocs) {
+    $dp = Join-Path $root $dn
+    if (-not (Test-Path -LiteralPath $dp)) { continue }
+    $dt = [System.IO.File]::ReadAllText($dp, [System.Text.Encoding]::UTF8)
+    $updated = Update-DocSealedStatus -Content $dt -DocName $dn -VersionLabel $verLabel -DevPattern $devStatusPattern -SealedLabel $sealedStatusLabel
+    if ($updated -ne $dt) {
+        Write-Utf8Atomic -Path $dp -Content $updated
+        Write-Host ("DOC_STATUS_SYNCED: " + $dn)
+    }
+}
+
 # Optional archive
 if ($Archive) {
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $toolsDir "make_ai_archive.ps1") -OutputDir $parent -ReuseProgramZip $programZip
     if ($LASTEXITCODE -ne 0) { throw "RELEASE_FAIL: make_ai_archive.ps1 failed" }
 }
 
-# Optional git tag
+# Optional git commit (metadata whitelist only) + git tag
 if ($GitTag) {
+    $stageFiles = @()
+    foreach ($mf in $releaseMetaWhitelist) {
+        $mfPath = Join-Path $root ($mf.Replace("/", "\"))
+        if (Test-Path -LiteralPath $mfPath) {
+            $stageFiles += $mf
+        }
+    }
+    if ($stageFiles.Count -gt 0) {
+        & git -C $root add -- @stageFiles
+        if ($LASTEXITCODE -ne 0) { throw "RELEASE_FAIL: git add failed for release metadata files" }
+        $stagedDiff = @(& git -C $root diff --cached --name-only 2>&1)
+        if ($LASTEXITCODE -ne 0) { throw "RELEASE_FAIL: git diff --cached failed" }
+        $hasStaged = @($stagedDiff | Where-Object { ([string]$_).Trim().Length -gt 0 }).Count -gt 0
+        if ($hasStaged) {
+            $commitMsg = "release(" + $verLabel + "): seal formal release"
+            & git -C $root commit -m $commitMsg
+            if ($LASTEXITCODE -ne 0) { throw ("RELEASE_FAIL: git commit failed: " + $commitMsg) }
+            Write-Host ("GIT_COMMIT_OK: " + $commitMsg)
+        }
+    }
+
     $tagName = "v" + $prodVer
     & git -C $root tag -a $tagName -m ("Release " + $verLabel)
     if ($LASTEXITCODE -ne 0) { throw ("RELEASE_FAIL: git tag failed for " + $tagName) }

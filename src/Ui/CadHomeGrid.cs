@@ -746,10 +746,11 @@ namespace PureCS.Ui
 
             private void DisposeFonts()
             {
-                if (_badgeFont != null) { _badgeFont.Dispose(); _badgeFont = null; }
-                if (_titleFont != null) { _titleFont.Dispose(); _titleFont = null; }
-                if (_chipFont != null) { _chipFont.Dispose(); _chipFont = null; }
-                if (_arrowFont != null) { _arrowFont.Dispose(); _arrowFont = null; }
+                // Shared cached fonts are owned by ThemePalette; never Dispose() them.
+                _badgeFont = null;
+                _titleFont = null;
+                _chipFont = null;
+                _arrowFont = null;
             }
 
             public void RefreshFonts()

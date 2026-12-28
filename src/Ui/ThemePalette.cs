@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 
 namespace PureCS.Ui
 {
@@ -35,6 +36,8 @@ namespace PureCS.Ui
         };
 
         private static readonly object _sync = new object();
+        private static readonly object _fontCacheLock = new object();
+        private static readonly Dictionary<string, Font> _fontCache = new Dictionary<string, Font>(StringComparer.Ordinal);
         private static string _activeMode = MODE_LIGHT;
         private static string _activeFontScale = DEFAULT_FONT_SCALE;
         private static string _cachedFontFamily = null;
@@ -726,6 +729,43 @@ namespace PureCS.Ui
             return size < 8.0f ? 8.0f : size;
         }
 
+        private static Font GetOrCreateCachedFont(string familyName, float sizePt, FontStyle style, string callerName)
+        {
+            string sizeKey = sizePt.ToString("0.###", CultureInfo.InvariantCulture);
+            string styleKey = ((int)style).ToString(CultureInfo.InvariantCulture);
+            string key = familyName + "|" + sizeKey + "|" + styleKey;
+
+            lock (_fontCacheLock)
+            {
+                Font cached;
+                if (_fontCache.TryGetValue(key, out cached))
+                {
+                    return cached;
+                }
+
+                Font created;
+                try
+                {
+                    created = new Font(familyName, sizePt, style, GraphicsUnit.Point);
+                }
+                catch (ArgumentException ex)
+                {
+                    System.Diagnostics.Trace.TraceWarning(callerName + " fallback to SimSun: " + ex.Message);
+                    string fallbackKey = "SimSun|" + sizeKey + "|" + styleKey;
+                    if (_fontCache.TryGetValue(fallbackKey, out cached))
+                    {
+                        _fontCache[key] = cached;
+                        return cached;
+                    }
+                    created = new Font("SimSun", sizePt, style, GraphicsUnit.Point);
+                    _fontCache[fallbackKey] = created;
+                }
+
+                _fontCache[key] = created;
+                return created;
+            }
+        }
+
         public static Font CreateFont(string role, FontStyle style)
         {
             return CreateFont(role, 9.5f, style, null);
@@ -735,30 +775,14 @@ namespace PureCS.Ui
         {
             string family = ResolveUiFontFamily();
             float pt = GetFontSizePt(role, fallbackBasePt, scaleMode);
-            try
-            {
-                return new Font(family, pt, style, GraphicsUnit.Point);
-            }
-            catch (ArgumentException ex)
-            {
-                System.Diagnostics.Trace.TraceWarning("CreateFont fallback to SimSun: " + ex.Message);
-                return new Font("SimSun", pt, style, GraphicsUnit.Point);
-            }
+            return GetOrCreateCachedFont(family, pt, style, "CreateFont");
         }
 
         public static Font CreateSizedFont(float pt, FontStyle style)
         {
             string family = ResolveUiFontFamily();
             float safePt = pt < 7.5f ? 7.5f : pt;
-            try
-            {
-                return new Font(family, safePt, style, GraphicsUnit.Point);
-            }
-            catch (ArgumentException ex)
-            {
-                System.Diagnostics.Trace.TraceWarning("CreateSizedFont fallback to SimSun: " + ex.Message);
-                return new Font("SimSun", safePt, style, GraphicsUnit.Point);
-            }
+            return GetOrCreateCachedFont(family, safePt, style, "CreateSizedFont");
         }
 
         private static double ChannelToLinear(int channel)

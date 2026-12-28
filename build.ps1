@@ -1,5 +1,8 @@
-[CmdletBinding()]
-param()
+﻿[CmdletBinding()]
+param(
+    [switch]$SkipGates,
+    [switch]$AllowSealed
+)
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -9,10 +12,126 @@ if (-not (Test-Path -LiteralPath $csc)) {
     throw "Missing .NET 2.0 csc.exe: $csc"
 }
 
+function Get-FileSha256Upper {
+    param([string]$Path)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        $hashBytes = $sha.ComputeHash($stream)
+    }
+    finally {
+        $stream.Close()
+        $sha.Clear()
+    }
+    return ([System.BitConverter]::ToString($hashBytes).Replace("-", "").ToUpperInvariant())
+}
+
+function Get-CombinedSha256Lower {
+    param([string[]]$RelPaths)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $ms = New-Object System.IO.MemoryStream
+    try {
+        foreach ($rel in ($RelPaths | Sort-Object)) {
+            $full = Join-Path $root ($rel.Replace("/", "\"))
+            if (-not (Test-Path -LiteralPath $full)) {
+                throw ("Missing file for fingerprint: " + $rel)
+            }
+            $header = [System.Text.Encoding]::UTF8.GetBytes($rel + "`n")
+            $ms.Write($header, 0, $header.Length)
+            $bytes = [System.IO.File]::ReadAllBytes($full)
+            $ms.Write($bytes, 0, $bytes.Length)
+            $ms.WriteByte(10)
+        }
+        $ms.Position = 0
+        $hashBytes = $sha.ComputeHash($ms)
+        return ([System.BitConverter]::ToString($hashBytes).Replace("-", "").ToLowerInvariant())
+    }
+    finally {
+        $ms.Dispose()
+        $sha.Clear()
+    }
+}
+
+function Get-SourceSha256Lower {
+    $srcDir = Join-Path $root "src"
+    if (-not (Test-Path -LiteralPath $srcDir)) {
+        throw "Missing src directory: $srcDir"
+    }
+    $rels = @()
+    foreach ($f in (Get-ChildItem -LiteralPath $srcDir -Recurse -Filter "*.cs" | Sort-Object FullName)) {
+        $rels += $f.FullName.Substring($root.Length + 1).Replace("\", "/")
+    }
+    return Get-CombinedSha256Lower -RelPaths $rels
+}
+
+function Get-BuildInputsSha256Lower {
+    return Get-CombinedSha256Lower -RelPaths @("build.ps1", "tools/parity_gate.ps1", "README_TEMPLATE.txt")
+}
+
+function Write-Utf8Atomic {
+    param(
+        [string]$Path,
+        [string]$Content
+    )
+    $parentDir = Split-Path -Parent $Path
+    if ($parentDir -and (-not (Test-Path -LiteralPath $parentDir))) {
+        New-Item -ItemType Directory -Force -Path $parentDir | Out-Null
+    }
+    $tmp = Join-Path $parentDir (".tmp_build_" + [Guid]::NewGuid().ToString("N") + ".tmp")
+    try {
+        [System.IO.File]::WriteAllText($tmp, $Content, (New-Object System.Text.UTF8Encoding($false)))
+        if (Test-Path -LiteralPath $Path) {
+            [System.IO.File]::Replace($tmp, $Path, $null)
+        } else {
+            Move-Item -LiteralPath $tmp -Destination $Path -Force
+        }
+    }
+    catch {
+        if (Test-Path -LiteralPath $tmp) {
+            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        }
+        throw
+    }
+}
+
+function Escape-CSharpStringLiteral {
+    param([string]$Value)
+    return $Value.Replace("\", "\\").Replace('"', '\"')
+}
+
+# Parse version triple from single source of truth
+$verFile = Join-Path $root "src\Contracts\Version.cs"
+if (-not (Test-Path -LiteralPath $verFile)) {
+    throw "Missing src\Contracts\Version.cs"
+}
+$verText = [System.IO.File]::ReadAllText($verFile, [System.Text.Encoding]::UTF8)
+$mV = [regex]::Match($verText, 'const\s+string\s+VERSION\s*=\s*"([^"]+)"')
+$mP = [regex]::Match($verText, 'const\s+string\s+PRODUCT_VERSION\s*=\s*"([^"]+)"')
+$mE = [regex]::Match($verText, 'const\s+string\s+EXECUTABLE_VERSION\s*=\s*"([^"]+)"')
+if ((-not $mV.Success) -or (-not $mP.Success) -or (-not $mE.Success)) {
+    throw "Cannot parse version triple from src\Contracts\Version.cs"
+}
+$verLabel = $mV.Groups[1].Value
+$prodVer = $mP.Groups[1].Value
+$exeVer = $mE.Groups[1].Value
+
+# Sealed-version lock: block rebuilding over an already sealed release unless -AllowSealed is passed
+$histPath = Join-Path $root "release_history.json"
+if (Test-Path -LiteralPath $histPath) {
+    $histRaw = [System.IO.File]::ReadAllText($histPath, [System.Text.Encoding]::UTF8)
+    if ($histRaw.Trim().Length -gt 0) {
+        $histObj = $histRaw | ConvertFrom-Json
+        if ($null -ne $histObj -and $null -ne $histObj.PSObject.Properties[$verLabel] -and (-not $AllowSealed)) {
+            throw ("BUILD_BLOCKED: Version " + $verLabel + " is already sealed in release_history.json. Run tools\bump_version.ps1 first (or pass -AllowSealed to override explicitly).")
+        }
+    }
+}
+
 $buildDir = Join-Path $root "build"
 $genDir = Join-Path $buildDir "gen"
+$stateDir = Join-Path $buildDir "state"
 $distDir = Join-Path $root "dist"
-foreach ($dir in @($buildDir, $genDir, $distDir)) {
+foreach ($dir in @($buildDir, $genDir, $stateDir, $distDir)) {
     if (-not (Test-Path -LiteralPath $dir)) {
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
     }
@@ -23,13 +142,49 @@ $hostExeName = "CAD" + [char]0x63D2 + [char]0x4EF6 + ".exe"
 $hostExe = Join-Path $distDir $hostExeName
 $legacyHostExe = Join-Path $distDir "PureCS.exe"
 
-$acadRoot = "C:\Program Files (x86)\AutoCAD 2007"
-$acdbmgd = Join-Path $acadRoot "acdbmgd.dll"
-$acmgd = Join-Path $acadRoot "acmgd.dll"
-if (-not (Test-Path -LiteralPath $acdbmgd) -or
-    -not (Test-Path -LiteralPath $acmgd)) {
-    throw "Missing AutoCAD 2007 managed references in $acadRoot"
+# Resolve AutoCAD 2007 managed reference directory without hardcoding a single path
+$acadCandidates = New-Object System.Collections.Generic.List[string]
+if ($env:ACAD_DIR -and $env:ACAD_DIR.Trim().Length -gt 0) {
+    [void]$acadCandidates.Add($env:ACAD_DIR.Trim())
 }
+if ($env:ACAD2007_DIR -and $env:ACAD2007_DIR.Trim().Length -gt 0) {
+    [void]$acadCandidates.Add($env:ACAD2007_DIR.Trim())
+}
+[void]$acadCandidates.Add("C:\Program Files (x86)\AutoCAD 2007")
+[void]$acadCandidates.Add("C:\Program Files\AutoCAD 2007")
+
+$acadRoot = ""
+$acdbmgd = ""
+$acmgd = ""
+foreach ($candidate in $acadCandidates) {
+    $candDb = Join-Path $candidate "acdbmgd.dll"
+    $candUi = Join-Path $candidate "acmgd.dll"
+    if ((Test-Path -LiteralPath $candDb) -and (Test-Path -LiteralPath $candUi)) {
+        $acadRoot = $candidate
+        $acdbmgd = $candDb
+        $acmgd = $candUi
+        break
+    }
+}
+if (-not $acadRoot) {
+    throw ("Missing AutoCAD 2007 managed references (acdbmgd.dll / acmgd.dll). Checked: " + ($acadCandidates -join "; "))
+}
+Write-Host ("BUILD_INFO acad_root=" + $acadRoot + " version=" + $verLabel + " exe_ver=" + $exeVer)
+
+# Generate PE version metadata outside src\ so static_check orphan check is unaffected
+$asmVerFile = Join-Path $genDir "AssemblyVersionInfo.cs"
+$escExeVer = Escape-CSharpStringLiteral -Value $exeVer
+$escInfoVer = Escape-CSharpStringLiteral -Value $prodVer
+$asmVerContent = @"
+using System.Reflection;
+
+[assembly: AssemblyTitle("CAD\u63D2\u4EF6")]
+[assembly: AssemblyProduct("CAD\u63D2\u4EF6")]
+[assembly: AssemblyVersion("$escExeVer")]
+[assembly: AssemblyFileVersion("$escExeVer")]
+[assembly: AssemblyInformationalVersion("$escInfoVer")]
+"@
+[System.IO.File]::WriteAllText($asmVerFile, $asmVerContent, [System.Text.Encoding]::ASCII)
 
 $engineSourceDirs = @(
     "src\Contracts",
@@ -64,6 +219,7 @@ foreach ($relativeDir in $engineSourceDirs) {
 if ($engineSources.Count -eq 0) {
     throw "No engine C# sources found under $root\src"
 }
+$engineSources += $asmVerFile
 
 $engineArgs = @(
     "/nologo",
@@ -99,16 +255,7 @@ if (@($engineLines | Where-Object { $_ -match "warning CS\d+" }).Count -gt 0) {
     throw "Engine compile produced warnings"
 }
 
-$sha = [System.Security.Cryptography.SHA256]::Create()
-$stream = [System.IO.File]::OpenRead($engineDll)
-try {
-    $hashBytes = $sha.ComputeHash($stream)
-}
-finally {
-    $stream.Close()
-    $sha.Clear()
-}
-$engineHash = [System.BitConverter]::ToString($hashBytes).Replace("-", "").ToUpperInvariant()
+$engineHash = Get-FileSha256Upper -Path $engineDll
 
 $genFile = Join-Path $genDir "EmbeddedPluginHash.cs"
 $genContent = @"
@@ -164,6 +311,7 @@ foreach ($relativeDir in $hostMoreDirs) {
     }
 }
 $hostSources += $genFile
+$hostSources += $asmVerFile
 $hostSources = @($hostSources | Select-Object -Unique)
 if ($hostSources.Count -eq 0) {
     throw "No host C# sources found under $root\src"
@@ -209,37 +357,51 @@ if (Test-Path -LiteralPath $legacyHostExe) {
     Write-Host ("CLEANUP_OK removed=" + $legacyHostExe)
 }
 
-& (Join-Path $root "tools\parity_gate.ps1")
-if ($LASTEXITCODE -ne 0) {
-    throw "Parity gate failed (exit $LASTEXITCODE)"
-}
+if (-not $SkipGates) {
+    & (Join-Path $root "tools\parity_gate.ps1")
+    if ($LASTEXITCODE -ne 0) {
+        throw "Parity gate failed (exit $LASTEXITCODE)"
+    }
 
-& (Join-Path $root "tools\arch_rules.ps1")
-if ($LASTEXITCODE -ne 0) {
-    throw "Arch rules failed (exit $LASTEXITCODE)"
-}
+    & (Join-Path $root "tools\arch_rules.ps1")
+    if ($LASTEXITCODE -ne 0) {
+        throw "Arch rules failed (exit $LASTEXITCODE)"
+    }
 
-& (Join-Path $root "tools\static_check.ps1")
-if ($LASTEXITCODE -ne 0) {
-    throw "Static check failed (exit $LASTEXITCODE)"
+    & (Join-Path $root "tools\static_check.ps1")
+    if ($LASTEXITCODE -ne 0) {
+        throw "Static check failed (exit $LASTEXITCODE)"
+    }
+} else {
+    Write-Host "BUILD_INFO gates=skipped (-SkipGates)"
 }
 
 $engineInfo = Get-Item -LiteralPath $engineDll
 $hostInfo = Get-Item -LiteralPath $hostExe
-$shaHost = [System.Security.Cryptography.SHA256]::Create()
-$streamHost = [System.IO.File]::OpenRead($hostExe)
-try {
-    $hostHashBytes = $shaHost.ComputeHash($streamHost)
+$hostHash = Get-FileSha256Upper -Path $hostExe
+$srcSha = Get-SourceSha256Lower
+$buildInputsSha = Get-BuildInputsSha256Lower
+
+$lastBuildPath = Join-Path $stateDir "last_test_build.json"
+$lastBuildObj = [PSCustomObject]@{
+    version = $verLabel
+    product_version = $prodVer
+    executable_version = $exeVer
+    source_sha256 = $srcSha
+    build_inputs_sha256 = $buildInputsSha
+    engine_sha256 = $engineHash
+    host_sha256 = $hostHash
+    engine_bytes = $engineInfo.Length
+    host_bytes = $hostInfo.Length
+    built_at_utc = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
 }
-finally {
-    $streamHost.Close()
-    $shaHost.Clear()
-}
-$hostHash = [System.BitConverter]::ToString($hostHashBytes).Replace("-", "").ToUpperInvariant()
+Write-Utf8Atomic -Path $lastBuildPath -Content (($lastBuildObj | ConvertTo-Json -Depth 5) + "`n")
+Write-Host ("BUILD_STATE_OK path=" + $lastBuildPath)
 
 Write-Host ("BUILD_OK engine=" + $engineDll + " bytes=" + $engineInfo.Length + " files=" + $engineSources.Count)
 Write-Host ("BUILD_OK engine_sha256=" + $engineHash)
 Write-Host ("BUILD_OK host=" + $hostExe + " bytes=" + $hostInfo.Length + " files=" + $hostSources.Count)
 Write-Host ("BUILD_OK host_sha256=" + $hostHash)
+Write-Host ("BUILD_OK source_sha256=" + $srcSha)
 Write-Host ("BUILD_OK warnings=0 sha256=" + $engineHash)
 exit 0

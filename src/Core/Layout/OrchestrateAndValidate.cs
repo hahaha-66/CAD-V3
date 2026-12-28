@@ -246,6 +246,7 @@ namespace PureCS.Core.Layout
                 // retain hundreds of MB across repeated layout executions.
                 ProfileAndFrontier._PIECE_PROFILE_SOURCE_CACHE.Clear();
                 ProfileAndFrontier._LABEL_WINDOW_CACHE.Clear();
+                Labels.ClearWindowIdentityCache();
             }
         }
 

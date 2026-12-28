@@ -149,7 +149,7 @@ namespace PureCS.Jdpaint
             item.hItem = handle;
             item.state = 0;
             item.stateMask = 0;
-            item.pszText = unchecked((uint)remote.Offset(textOffset).ToInt32());
+            item.pszText = unchecked((uint)remote.Offset(textOffset).ToInt64());
             item.cchTextMax = PathTemplateConsts.MAX_TEXT_CHARS;
             item.iImage = 0;
             item.iSelectedImage = 0;

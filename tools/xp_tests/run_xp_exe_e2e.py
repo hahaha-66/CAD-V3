@@ -18,6 +18,8 @@ import argparse
 import ctypes
 from ctypes import wintypes
 import hashlib
+import io
+import json
 import os
 import re
 import shutil
@@ -66,6 +68,12 @@ VK_OEM_COMMA = 0xBC
 VK_ESCAPE = 0x1B
 SW_RESTORE = 9
 BM_CLICK = 0x00F5
+GWL_EXSTYLE = -20
+WS_EX_TOPMOST = 0x00000008
+WS_EX_TOOLWINDOW = 0x00000080
+WS_EX_NOACTIVATE = 0x08000000
+CSIDL_LOCAL_APPDATA = 0x001C
+MAX_PATH = 260
 
 
 class _RECT(ctypes.Structure):
@@ -126,11 +134,46 @@ def _sha256_file(path):
     return h.hexdigest().lower()
 
 
+def _get_local_appdata_dir():
+    """Return LocalApplicationData matching C# Environment.SpecialFolder.LocalApplicationData.
+
+    Uses SHGetFolderPathW(CSIDL_LOCAL_APPDATA) on Windows so XP SP3 returns
+    Local Settings\\Application Data even when LOCALAPPDATA env var is unset.
+    """
+    if os.name == "nt":
+        try:
+            buf = ctypes.create_unicode_buffer(MAX_PATH)
+            hr = ctypes.windll.shell32.SHGetFolderPathW(
+                0, CSIDL_LOCAL_APPDATA, 0, 0, buf
+            )
+            if hr == 0 and buf.value:
+                return buf.value
+        except Exception as exc:
+            sys.stderr.write("[run_xp_exe_e2e] SHGetFolderPathW warn: %r\n" % (exc,))
+    for env_key in ("LOCALAPPDATA", "APPDATA"):
+        val = os.environ.get(env_key) or ""
+        if val:
+            return val
+    return tempfile.gettempdir()
+
+
 def _plugin_data_dir():
-    local_app = os.environ.get("LOCALAPPDATA") or ""
-    if not local_app:
-        local_app = tempfile.gettempdir()
-    return os.path.join(local_app, "AutoCutCADPlugin")
+    return os.path.join(_get_local_appdata_dir(), "AutoCutCADPlugin")
+
+
+def _read_tail_utf8(path, offset):
+    if not path or not os.path.isfile(path):
+        return u""
+    try:
+        size = os.path.getsize(path)
+        start = offset if (0 <= offset <= size) else 0
+        with open(path, "rb") as fh:
+            fh.seek(start)
+            data = fh.read()
+        return data.decode("utf-8", "replace")
+    except Exception as exc:
+        sys.stderr.write("[run_xp_exe_e2e] read tail warn %s: %r\n" % (path, exc))
+        return u""
 
 
 def _remove_stale_markers(out_dir):
@@ -192,7 +235,7 @@ def _parse_kv_lines(text):
     return data
 
 
-def _find_visible_windows(predicate):
+def _find_visible_windows(predicate, allow_empty_title=False):
     user32 = ctypes.windll.user32
     found = []
     cb_type = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
@@ -201,11 +244,13 @@ def _find_visible_windows(predicate):
         if not user32.IsWindowVisible(hwnd):
             return True
         length = user32.GetWindowTextLengthW(hwnd)
-        if length <= 0:
+        if length <= 0 and not allow_empty_title:
             return True
-        buf = ctypes.create_unicode_buffer(length + 2)
-        user32.GetWindowTextW(hwnd, buf, length + 2)
-        title = buf.value or u""
+        title = u""
+        if length > 0:
+            buf = ctypes.create_unicode_buffer(length + 2)
+            user32.GetWindowTextW(hwnd, buf, length + 2)
+            title = buf.value or u""
         rect = _RECT()
         user32.GetWindowRect(hwnd, ctypes.byref(rect))
         w = int(rect.right - rect.left)
@@ -220,6 +265,48 @@ def _find_visible_windows(predicate):
 
     user32.EnumWindows(cb_type(_cb), 0)
     return found
+
+
+def _window_has_child_text(parent_hwnd, keyword):
+    user32 = ctypes.windll.user32
+    matched = [False]
+    cb_type = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+    def _child(chwnd, _lp):
+        length = user32.GetWindowTextLengthW(chwnd)
+        if length > 0:
+            buf = ctypes.create_unicode_buffer(length + 2)
+            user32.GetWindowTextW(chwnd, buf, length + 2)
+            txt = buf.value or u""
+            if keyword in txt:
+                matched[0] = True
+                return False
+        return True
+
+    user32.EnumChildWindows(parent_hwnd, cb_type(_child), 0)
+    return matched[0]
+
+
+def _find_floating_bar_window(target_pid=None, exclude_hwnd=0):
+    """Find JdpaintFloatingBarForm (no Title text, WS_EX_NOACTIVATE|TOOLWINDOW|TOPMOST)."""
+    user32 = ctypes.windll.user32
+    ex_mask = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+
+    def _match(hwnd, pid, title, w, h, _rect):
+        if exclude_hwnd and hwnd == exclude_hwnd:
+            return False
+        if target_pid is not None and pid != target_pid:
+            return False
+        if not (120 <= w <= 500 and 20 <= h <= 300):
+            return False
+        exstyle = user32.GetWindowLongW(hwnd, GWL_EXSTYLE) & 0xFFFFFFFF
+        has_label = (u"精雕模板" in title) or _window_has_child_text(hwnd, u"精雕模板")
+        if has_label:
+            return True
+        return (exstyle & ex_mask) == ex_mask
+
+    hits = _find_visible_windows(_match, allow_empty_title=True)
+    return hits[0] if hits else None
 
 
 def _find_main_gui_window(expected_version, target_pid=None):
@@ -509,6 +596,29 @@ def _acad_close_dwg_nosave(work_dir):
     return _run_vbs(lines, work_dir, "close_dwg.vbs", timeout=45.0)
 
 
+def _acad_send_command(work_dir, cmd_str):
+    lines = _vbs_get_acad_header() + [
+        "Dim app, doc",
+        "Set app = GetAcad()",
+        "If app Is Nothing Then",
+        '  WScript.Echo "CMD_ERR=NO_ACAD"',
+        "  WScript.Quit 1",
+        "End If",
+        "Set doc = app.ActiveDocument",
+        "If doc Is Nothing Then",
+        '  WScript.Echo "CMD_ERR=NO_DOC"',
+        "  WScript.Quit 2",
+        "End If",
+        "doc.SendCommand %s & vbCr" % _vbs_quote(cmd_str),
+        'WScript.Echo "CMD_SENT=OK"',
+        "WScript.Quit 0",
+    ]
+    rc, out, err = _run_vbs(lines, work_dir, "send_cmd.vbs", timeout=30.0)
+    if rc != 0 or "CMD_SENT=OK" not in out:
+        return False, "send_cmd failed rc=%s out=%s err=%s" % (rc, out.strip(), err.strip())
+    return True, out.strip()
+
+
 def _acad_send_lisp(work_dir, lisp_code, wait_file=None, wait_timeout=20.0):
     if wait_file and os.path.isfile(wait_file):
         os.remove(wait_file)
@@ -582,31 +692,86 @@ def _find_fixture_dwg(fixtures_dir):
     return dwgs[0] if dwgs else None
 
 
+def _load_json_config(path):
+    with io.open(path, "r", encoding="utf-8-sig") as fh:
+        data = json.load(fh)
+    if not isinstance(data, dict):
+        raise ValueError("Config JSON must be an object: %s" % path)
+    return data
+
+
+def _resolve_option(cli_val, cfg, key, default=None):
+    if cli_val is not None and cli_val != "":
+        return cli_val
+    if cfg and key in cfg and cfg[key] not in (None, ""):
+        return cfg[key]
+    return default
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="V3.0 PureCS single-file CAD插件.exe XP SP3 E2E driver"
     )
-    parser.add_argument("--app-exe", required=True, help="Path to CAD插件.exe")
-    parser.add_argument("--fixtures-dir", required=True, help="Directory holding real DWG fixtures")
-    parser.add_argument("--out-dir", default=DEFAULT_OUT_DIR, help="Output directory for logs/markers")
-    parser.add_argument("--expected-version", required=True, help="Expected VERSION (e.g. V3.0.0)")
-    parser.add_argument("--expected-product-version", required=True, help="Expected PRODUCT_VERSION (e.g. 3.0.0)")
+    parser.add_argument("--config", default=None, help="UTF-8 JSON config file path")
+    parser.add_argument("--app-exe", default=None, help="Path to CAD插件.exe")
+    parser.add_argument("--stage-exe", default=None, help="Optional ASCII stage EXE copied to --app-exe")
+    parser.add_argument("--fixtures-dir", default=None, help="Directory holding real DWG fixtures")
+    parser.add_argument("--dwg-path", default=None, help="Optional explicit DWG fixture path")
+    parser.add_argument("--out-dir", default=None, help="Output directory for logs/markers")
+    parser.add_argument("--shots-dir", default=None, help="Output directory for screenshot handshakes")
+    parser.add_argument("--expected-version", default=None, help="Expected VERSION (e.g. V3.0.0)")
+    parser.add_argument("--expected-product-version", default=None, help="Expected PRODUCT_VERSION (e.g. 3.0.0)")
     args = parser.parse_args(argv)
 
-    out_dir = os.path.abspath(args.out_dir)
+    cfg = _load_json_config(args.config) if args.config else {}
+    app_exe_arg = _resolve_option(args.app_exe, cfg, "app_exe")
+    stage_exe_arg = _resolve_option(args.stage_exe, cfg, "stage_exe")
+    fixtures_dir = _resolve_option(args.fixtures_dir, cfg, "fixtures_dir")
+    dwg_path_arg = _resolve_option(args.dwg_path, cfg, "dwg_path")
+    out_dir_arg = _resolve_option(args.out_dir, cfg, "out_dir", DEFAULT_OUT_DIR)
+    shots_dir_arg = _resolve_option(args.shots_dir, cfg, "shots_dir", out_dir_arg)
+    expected_version = _resolve_option(args.expected_version, cfg, "expected_version")
+    expected_product_version = _resolve_option(
+        args.expected_product_version, cfg, "expected_product_version"
+    )
+
+    missing_opts = []
+    if not app_exe_arg:
+        missing_opts.append("app_exe")
+    if not fixtures_dir:
+        missing_opts.append("fixtures_dir")
+    if not expected_version:
+        missing_opts.append("expected_version")
+    if not expected_product_version:
+        missing_opts.append("expected_product_version")
+    if missing_opts:
+        parser.error("Missing required options (CLI or --config): %s" % ", ".join(missing_opts))
+
+    out_dir = os.path.abspath(out_dir_arg)
+    shots_dir = os.path.abspath(shots_dir_arg)
     if not os.path.isdir(out_dir):
         os.makedirs(out_dir)
+    if not os.path.isdir(shots_dir):
+        os.makedirs(shots_dir)
     state = _RunState(out_dir)
     for old_p in (state.log_path, state.done_path):
         if os.path.isfile(old_p):
             os.remove(old_p)
-    _remove_stale_markers(out_dir)
+    _remove_stale_markers(shots_dir)
 
-    app_exe = os.path.abspath(args.app_exe)
+    app_exe = os.path.abspath(app_exe_arg)
     app_dir = os.path.dirname(app_exe)
     state.log(u"=== V3.0 PURECS XP EXE E2E START version=%s prod=%s ===" % (
-        args.expected_version, args.expected_product_version))
+        expected_version, expected_product_version))
     state.log(u"EXE: %s" % app_exe)
+    if stage_exe_arg:
+        stage_exe = os.path.abspath(stage_exe_arg)
+        state.log(u"Staging EXE via Unicode API: %s -> %s" % (stage_exe, app_exe))
+        if not os.path.isfile(stage_exe):
+            raise RuntimeError("Stage EXE not found: %s" % stage_exe)
+        if not os.path.isdir(app_dir):
+            os.makedirs(app_dir)
+        shutil.copyfile(stage_exe, app_exe)
 
     gui_proc = None
     acad_proc = None
@@ -618,6 +783,8 @@ def main(argv=None):
     fixture_src = ""
     fixture_sha_before = ""
     temp_files = []
+    req_bh_backup = None
+    req_bh_path = ""
 
     try:
         # ===== Group 1: File, --selfcheck, Engine DLL & Log Dir (6 cases) =====
@@ -639,8 +806,8 @@ def main(argv=None):
 
         actual_ver = sc_kv.get("VERSION", "")
         state.record("A3 selfcheck_version_match",
-                     actual_ver == args.expected_version,
-                     u"expected=%r actual=%r" % (args.expected_version, actual_ver))
+                     actual_ver == expected_version,
+                     u"expected=%r actual=%r" % (expected_version, actual_ver))
 
         engine_dll = sc_kv.get("ENGINE_DLL", "")
         engine_sha = sc_kv.get("ENGINE_SHA256", "")
@@ -690,7 +857,7 @@ def main(argv=None):
         if gui_proc is not None and gui_proc.poll() is None:
             deadline = time.time() + GUI_READY_TIMEOUT
             while time.time() < deadline:
-                main_info = _find_main_gui_window(args.expected_version, gui_proc.pid)
+                main_info = _find_main_gui_window(expected_version, gui_proc.pid)
                 if main_info is not None:
                     break
                 if gui_proc.poll() is not None:
@@ -708,7 +875,7 @@ def main(argv=None):
         try:
             if main_hwnd:
                 _focus_window(main_hwnd)
-            _screenshot_handshake(out_dir, "cad_home")
+            _screenshot_handshake(shots_dir, "cad_home")
             state.record("B3 shot_cad_home", bool(main_hwnd), u"handshake_ack=True")
         except Exception as exc:
             state.record("B3 shot_cad_home", False, repr(exc))
@@ -717,12 +884,16 @@ def main(argv=None):
             if main_hwnd:
                 _send_ctrl_key(main_hwnd, VK_TAB)
                 time.sleep(0.5)
-            _screenshot_handshake(out_dir, "jd_home")
+            _screenshot_handshake(shots_dir, "jd_home")
             state.record("B4 shot_jd_home", bool(main_hwnd), u"ctrl_tab_sent + ack=True")
         except Exception as exc:
             state.record("B4 shot_jd_home", False, repr(exc))
 
         try:
+            gui_pid = gui_proc.pid if gui_proc is not None else None
+            bar_before = _find_floating_bar_window(gui_pid, main_hwnd) if main_hwnd else None
+            bar_after = None
+            bar_restored = None
             if main_info is not None:
                 # Click card 2 ("2 模板悬浮窗") approximate center in right half of JDPaint home panel
                 left, top, right, bottom = main_info[5], main_info[6], main_info[7], main_info[8]
@@ -730,13 +901,38 @@ def main(argv=None):
                 h = bottom - top
                 _focus_window(main_hwnd)
                 _click_screen_pt(left + int(w * 0.72), top + int(h * 0.24))
-                time.sleep(0.5)
-            _screenshot_handshake(out_dir, "jd_toggled")
+                deadline = time.time() + 4.0
+                while time.time() < deadline:
+                    bar_after = _find_floating_bar_window(gui_pid, main_hwnd)
+                    if bool(bar_after) != bool(bar_before):
+                        break
+                    time.sleep(0.2)
+            toggled_ok = (bool(bar_after) != bool(bar_before))
+            _screenshot_handshake(shots_dir, "jd_toggled")
             if main_info is not None:
                 # Click again to restore floating bar state before opening settings
                 left, top, right, bottom = main_info[5], main_info[6], main_info[7], main_info[8]
+                _focus_window(main_hwnd)
                 _click_screen_pt(left + int((right - left) * 0.72), top + int((bottom - top) * 0.24))
-            state.record("B5 shot_jd_toggled", bool(main_hwnd), u"toggled + ack=True")
+                deadline = time.time() + 4.0
+                while time.time() < deadline:
+                    bar_restored = _find_floating_bar_window(gui_pid, main_hwnd)
+                    if bool(bar_restored) == bool(bar_before):
+                        break
+                    time.sleep(0.2)
+            restored_ok = (bool(bar_restored) == bool(bar_before))
+            ok_b5 = bool(main_hwnd) and toggled_ok and restored_ok
+            state.record(
+                "B5 shot_jd_toggled",
+                ok_b5,
+                u"before=%s after=%s restored=%s toggled_ok=%s restored_ok=%s" % (
+                    bar_before[0] if bar_before else None,
+                    bar_after[0] if bar_after else None,
+                    bar_restored[0] if bar_restored else None,
+                    toggled_ok,
+                    restored_ok,
+                ),
+            )
         except Exception as exc:
             state.record("B5 shot_jd_toggled", False, repr(exc))
 
@@ -750,7 +946,7 @@ def main(argv=None):
                         settings_hwnd = s_info[0]
                         break
                     time.sleep(0.3)
-            _screenshot_handshake(out_dir, "settings")
+            _screenshot_handshake(shots_dir, "settings")
             ok_b6 = bool(settings_hwnd)
             if settings_hwnd:
                 _close_hwnd(settings_hwnd)
@@ -787,7 +983,10 @@ def main(argv=None):
         acad_ok, acad_proc, acad_det = _ensure_acad_ready(out_dir, state)
         state.record("D1 autocad_com_ready", acad_ok, acad_det)
 
-        fixture_src = _find_fixture_dwg(args.fixtures_dir)
+        if dwg_path_arg and os.path.isfile(dwg_path_arg):
+            fixture_src = dwg_path_arg
+        else:
+            fixture_src = _find_fixture_dwg(fixtures_dir)
         sysvars_before = {}
         if acad_ok and fixture_src:
             fixture_sha_before = _sha256_file(fixture_src)
@@ -818,19 +1017,81 @@ def main(argv=None):
 
         if dwg_opened and engine_dll:
             dll_posix = engine_dll.replace("\\", "/")
+            netload_out = os.path.join(out_dir, "engine_netload_probe.txt")
+            bh_result_path = os.path.join(out_dir, "bh_probe_result.json")
             probe_out = os.path.join(out_dir, "engine_undo_probe.txt")
-            temp_files.append(probe_out)
+            purecs_log_path = os.path.join(logs_dir, "purecs.log")
+            req_bh_path = os.path.join(data_dir, "req_bh.json")
+            temp_files.extend([netload_out, bh_result_path, probe_out])
+            for stale_p in (netload_out, bh_result_path, probe_out):
+                if os.path.isfile(stale_p):
+                    os.remove(stale_p)
+
+            log_offset_before = (
+                os.path.getsize(purecs_log_path)
+                if os.path.isfile(purecs_log_path) else 0
+            )
+            if os.path.isfile(req_bh_path):
+                with open(req_bh_path, "rb") as fh:
+                    req_bh_backup = fh.read()
+            if not os.path.isdir(data_dir):
+                os.makedirs(data_dir)
+            req_payload = {
+                "result_path": bh_result_path,
+                "region_handles": [],
+            }
+            with io.open(req_bh_path, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps(req_payload, ensure_ascii=True))
+
+            netload_posix = netload_out.replace("\\", "/")
+            nl_lisp = "\n".join([
+                "(progn",
+                '  (setq __f (open "%s" "w"))' % netload_posix,
+                '  (setq __nl (vl-catch-all-apply (quote command) (list "_.NETLOAD" "%s")))' % dll_posix,
+                '  (write-line (strcat "NETLOAD_ERR=" (if (vl-catch-all-error-p __nl) (vl-catch-all-error-message __nl) "NONE")) __f)',
+                "  (close __f)",
+                "  (princ))",
+            ])
+            ok_nl, nl_txt = _acad_send_lisp(out_dir, nl_lisp, wait_file=netload_out, wait_timeout=30.0)
+            nl_kv = _parse_kv_lines(nl_txt) if ok_nl else {}
+            nl_ok = ok_nl and (nl_kv.get("NETLOAD_ERR") == "NONE")
+
+            cmd_sent = False
+            bh_res_ok = False
+            bh_res_bad = None
+            log_tail = u""
+            log_hit = False
+            if nl_ok:
+                cmd_sent, cmd_msg = _acad_send_command(out_dir, "PURECS_BH_REQ")
+                if not cmd_sent:
+                    state.log(u"PURECS_BH_REQ send warn: %s" % cmd_msg)
+                else:
+                    deadline = time.time() + 25.0
+                    while time.time() < deadline:
+                        if os.path.isfile(bh_result_path) and os.path.getsize(bh_result_path) > 0:
+                            time.sleep(0.2)
+                            break
+                        time.sleep(0.25)
+                if os.path.isfile(bh_result_path) and os.path.getsize(bh_result_path) > 0:
+                    try:
+                        with io.open(bh_result_path, "r", encoding="utf-8-sig") as fh:
+                            bh_obj = json.load(fh)
+                        bh_res_bad = bh_obj.get("bad")
+                        bh_res_ok = (bh_res_bad == 0)
+                    except Exception as exc:
+                        state.log(u"bh_probe_result parse warn: %r" % (exc,))
+                log_tail = _read_tail_utf8(purecs_log_path, log_offset_before)
+                log_hit = (u"PURECS_BH_REQ" in log_tail and u"BH_STATUS=OK" in log_tail)
+
             probe_posix = probe_out.replace("\\", "/")
             lisp = "\n".join([
                 "(progn",
                 '  (setq __f (open "%s" "w"))' % probe_posix,
-                '  (setq __nl (vl-catch-all-apply (quote command) (list "_.NETLOAD" "%s")))' % dll_posix,
                 '  (setq __c0 (sslength (ssget "_X")))',
                 '  (entmakex (list (cons 0 "LINE") (cons 10 (list 99000.0 99000.0 0.0)) (cons 11 (list 99010.0 99000.0 0.0))))',
                 '  (setq __c1 (sslength (ssget "_X")))',
                 '  (vl-catch-all-apply (quote command) (list "_.UNDO" "_1"))',
                 '  (setq __c2 (sslength (ssget "_X")))',
-                '  (write-line (strcat "NETLOAD_ERR=" (if (vl-catch-all-error-p __nl) (vl-catch-all-error-message __nl) "NONE")) __f)',
                 '  (write-line (strcat "C0=" (itoa __c0)) __f)',
                 '  (write-line (strcat "C1=" (itoa __c1)) __f)',
                 '  (write-line (strcat "C2=" (itoa __c2)) __f)',
@@ -852,14 +1113,22 @@ def main(argv=None):
                     if sysvars_before.get(k) != sysvars_after.get(k):
                         sv_diff[k] = (sysvars_before.get(k), sysvars_after.get(k))
             ok_d4 = (
+                nl_ok and
+                cmd_sent and
+                bh_res_ok and
+                log_hit and
                 ok_l and
-                l_kv.get("NETLOAD_ERR") == "NONE" and
                 c0 > 0 and c1 == c0 + 1 and c2 == c0 and
                 sv_ok2 and len(sv_diff) == 0
             )
-            state.record("D4 engine_netload_undo_sysvars", ok_d4,
-                         u"nl_err=%r c=%d->%d->%d sv_diff=%r" % (
-                             l_kv.get("NETLOAD_ERR"), c0, c1, c2, sv_diff))
+            state.record(
+                "D4 engine_netload_undo_sysvars",
+                ok_d4,
+                u"nl_err=%r cmd_sent=%s bh_bad=%r log_hit=%s c=%d->%d->%d sv_diff=%r" % (
+                    nl_kv.get("NETLOAD_ERR"), cmd_sent, bh_res_bad, log_hit,
+                    c0, c1, c2, sv_diff,
+                ),
+            )
         else:
             state.record("D4 engine_netload_undo_sysvars", False,
                          u"skipped: dwg_opened=%s engine_dll=%r" % (dwg_opened, engine_dll))
@@ -905,7 +1174,7 @@ def main(argv=None):
                 except OSError as exc:
                     cleanup_errs.append("%s:%s" % (os.path.basename(tf), exc))
         for fn in ("probe_acad.vbs", "open_dwg.vbs", "close_dwg.vbs",
-                   "send_lisp.vbs", "xp_probe.lsp",
+                   "send_cmd.vbs", "send_lisp.vbs", "xp_probe.lsp",
                    "sysvars_before.txt", "sysvars_after.txt"):
             fp = os.path.join(out_dir, fn)
             if os.path.isfile(fp):
@@ -913,6 +1182,16 @@ def main(argv=None):
                     os.remove(fp)
                 except OSError as exc:
                     cleanup_errs.append("%s:%s" % (fn, exc))
+        if req_bh_path:
+            try:
+                if req_bh_backup is not None:
+                    with open(req_bh_path, "wb") as fh:
+                        fh.write(req_bh_backup)
+                    req_bh_backup = None
+                elif os.path.isfile(req_bh_path):
+                    os.remove(req_bh_path)
+            except OSError as exc:
+                cleanup_errs.append("req_bh.json:%s" % exc)
         state.record("E2 temp_cleanup_ok", len(cleanup_errs) == 0,
                      u"errs=%r" % (cleanup_errs,))
 
@@ -921,6 +1200,12 @@ def main(argv=None):
         state.log(traceback.format_exc())
         state.record("Z_fatal_exception", False, repr(exc))
     finally:
+        if req_bh_path and req_bh_backup is not None:
+            try:
+                with open(req_bh_path, "wb") as fh:
+                    fh.write(req_bh_backup)
+            except Exception as exc:
+                state.log(u"finally restore req_bh.json warn: %r" % (exc,))
         if dwg_opened:
             try:
                 _acad_close_dwg_nosave(out_dir)

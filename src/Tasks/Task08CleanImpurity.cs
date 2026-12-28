@@ -577,8 +577,6 @@ namespace PureCS.Tasks
                     result.ClayerSwitchedFrom = apply.ClayerSwitchedFrom;
                     result.ClayerSwitchedTo = apply.ClayerSwitchedTo;
 
-                    EnsureSafeCurrentLayerAfterTask(database, cleanLayer, safeLayer);
-
                     try
                     {
                         if (document.Editor != null)
@@ -628,6 +626,7 @@ namespace PureCS.Tasks
                     result.Success = result.FailedCount == 0;
                     PluginLog.Info("Task08CleanImpurity: " + result.Message);
                 }
+                EnsureSafeCurrentLayerAfterTask(database, cleanLayer, safeLayer);
             }
 
             return result;
@@ -744,8 +743,6 @@ namespace PureCS.Tasks
                     result.FailedHandles = restore.FailedHandles;
                     result.RestoredLayers = restore.RestoredLayers;
 
-                    EnsureSafeCurrentLayerAfterTask(database, cleanLayer, "0");
-
                     try
                     {
                         if (document.Editor != null)
@@ -765,6 +762,7 @@ namespace PureCS.Tasks
                     result.Success = result.FailedCount == 0;
                     PluginLog.Info("Task08CleanImpurity: " + result.Message);
                 }
+                EnsureSafeCurrentLayerAfterTask(database, cleanLayer, "0");
             }
 
             return result;

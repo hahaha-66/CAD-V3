@@ -85,6 +85,12 @@ namespace PureCS.Core.Layout
             new Dictionary<object, int>(ReferenceIdentityComparer.Instance);
         private static int _NEXT_WINDOW_IDENTITY_ID = 1;
 
+        public static void ClearWindowIdentityCache()
+        {
+            _WINDOW_IDENTITY_IDS.Clear();
+            _NEXT_WINDOW_IDENTITY_ID = 1;
+        }
+
         private sealed class ReferenceIdentityComparer : IEqualityComparer<object>
         {
             public static readonly ReferenceIdentityComparer Instance =

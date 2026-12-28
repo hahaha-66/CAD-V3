@@ -260,9 +260,10 @@ namespace PureCS.Ui
 
         private void DisposeFonts()
         {
-            if (_pageLabelFont != null) { _pageLabelFont.Dispose(); _pageLabelFont = null; }
-            if (_pageSubFont != null) { _pageSubFont.Dispose(); _pageSubFont = null; }
-            if (_utilFont != null) { _utilFont.Dispose(); _utilFont = null; }
+            // Shared cached fonts are owned by ThemePalette; never Dispose() them.
+            _pageLabelFont = null;
+            _pageSubFont = null;
+            _utilFont = null;
         }
 
         private void RebuildFonts()

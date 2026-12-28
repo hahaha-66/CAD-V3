@@ -162,7 +162,7 @@ namespace PureCS.Infra.Cad
 
             if (entity != null)
             {
-                originalAci = entity.ColorIndex;
+                originalAci = entity.ColorIndex == 256 ? -1 : entity.ColorIndex;
                 EntityColor entityColor = entity.EntityColor;
                 if (entityColor.IsByColor)
                 {
@@ -201,40 +201,6 @@ namespace PureCS.Infra.Cad
             EnsureAppRegistered(transaction, database);
 
             List<TypedValue> entries = new List<TypedValue>();
-            ResultBuffer oldBuffer = target.XData;
-            if (oldBuffer != null)
-            {
-                try
-                {
-                    TypedValue[] oldValues = oldBuffer.AsArray();
-                    bool skippingOurs = false;
-                    for (int index = 0; index < oldValues.Length; index++)
-                    {
-                        TypedValue value = oldValues[index];
-                        if (value.TypeCode == 1001)
-                        {
-                            string appName = value.Value == null
-                                ? ""
-                                : Convert.ToString(
-                                    value.Value,
-                                    CultureInfo.InvariantCulture);
-                            skippingOurs = string.Equals(
-                                appName,
-                                AppName,
-                                StringComparison.OrdinalIgnoreCase);
-                        }
-                        if (!skippingOurs)
-                        {
-                            entries.Add(value);
-                        }
-                    }
-                }
-                finally
-                {
-                    oldBuffer.Dispose();
-                }
-            }
-
             entries.Add(new TypedValue(1001, AppName));
             entries.Add(new TypedValue(1000, "V2"));
             entries.Add(new TypedValue(1000, originalLayer));
@@ -246,8 +212,28 @@ namespace PureCS.Infra.Cad
                 entries.Add(new TypedValue(1000, originalBlock));
             }
 
-            target.XData = new ResultBuffer(entries.ToArray());
+            using (ResultBuffer rb = new ResultBuffer(entries.ToArray()))
+            {
+                target.XData = rb;
+            }
             return true;
+        }
+
+        // V2 Source: src/impurity_cleanup_cad_lisp_scan.py:98-100 (remove CADPLUGIN_IC XData)
+        public static void Strip(DBObject target)
+        {
+            if (target == null)
+            {
+                return;
+            }
+            if (!IsIsolated(target))
+            {
+                return;
+            }
+            using (ResultBuffer clear = new ResultBuffer(new TypedValue(1001, AppName)))
+            {
+                target.XData = clear;
+            }
         }
 
         // V2 Source: src/impurity_cleanup_cad_lisp_scan.py:12-13 (_XDATA_HELPERS_LISP)

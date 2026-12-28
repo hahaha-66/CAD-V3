@@ -40,8 +40,16 @@ namespace PureCS.Jdpaint
         }
     }
 
+    // Nested __tagBRECORD arm of OLE tagVARIANT (2 pointer fields: 8B on x86, 16B on x64).
+    [StructLayout(LayoutKind.Sequential)]
+    public struct VariantRecord
+    {
+        public IntPtr pvRecord;
+        public IntPtr pRecInfo;
+    }
+
     // V2 Source: src/jdpaint_samecolor/accessibility.py:33-53 (VARIANT)
-    // Exact Win32 x86 tagVARIANT size: 16 bytes
+    // Exact OLE tagVARIANT size: 16 bytes on x86, 24 bytes on x64
     [StructLayout(LayoutKind.Explicit)]
     public struct VARIANT
     {
@@ -75,6 +83,10 @@ namespace PureCS.Jdpaint
         // Ensures the union spans 8 bytes on 32-bit x86 (matching OLE tagVARIANT).
         [FieldOffset(8)]
         public double dblVal;
+
+        // Ensures tagVARIANT spans 16 bytes on x86 (8 + 4 + 4) and 24 bytes on x64 (8 + 8 + 8).
+        [FieldOffset(8)]
+        public VariantRecord recordVal;
     }
 
     // V2 Source: src/jdpaint_samecolor/accessibility.py:114-115 (AccessibilityError)

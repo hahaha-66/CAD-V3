@@ -548,24 +548,34 @@ namespace PureCS.Infra.Storage
             }
 
             // V2 Source: src/infra/storage/atomic_json.py:115-142 (write_json_atomically)
+            private static int CompareEntryKeys(
+                KeyValuePair<string, object> left,
+                KeyValuePair<string, object> right)
+            {
+                return StringComparer.Ordinal.Compare(left.Key, right.Key);
+            }
+
+            // V2 Source: src/infra/storage/atomic_json.py:115-142 (write_json_atomically)
             private void WriteObject(IDictionary dictionary, int depth)
             {
-                List<string> keys = new List<string>();
+                List<KeyValuePair<string, object>> entries =
+                    new List<KeyValuePair<string, object>>();
                 foreach (DictionaryEntry entry in dictionary)
                 {
-                    keys.Add(Convert.ToString(entry.Key, CultureInfo.InvariantCulture));
+                    string key = Convert.ToString(entry.Key, CultureInfo.InvariantCulture);
+                    entries.Add(new KeyValuePair<string, object>(key, entry.Value));
                 }
                 if (_sortKeys)
                 {
-                    keys.Sort(StringComparer.Ordinal);
+                    entries.Sort(CompareEntryKeys);
                 }
                 _builder.Append('{');
-                if (keys.Count == 0)
+                if (entries.Count == 0)
                 {
                     _builder.Append('}');
                     return;
                 }
-                for (int i = 0; i < keys.Count; i++)
+                for (int i = 0; i < entries.Count; i++)
                 {
                     if (i > 0)
                     {
@@ -580,9 +590,9 @@ namespace PureCS.Infra.Storage
                     {
                         _builder.Append(' ');
                     }
-                    WriteString(keys[i]);
+                    WriteString(entries[i].Key);
                     _builder.Append(_indent >= 0 ? ": " : ": ");
-                    WriteValue(dictionary[keys[i]], depth);
+                    WriteValue(entries[i].Value, depth);
                 }
                 if (_indent >= 0)
                 {

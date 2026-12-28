@@ -194,7 +194,7 @@ namespace PureCS.Jdpaint
                 {
                     return false;
                 }
-                return result.ToUInt32() == 0xFFFFFFFFU;
+                return (result.ToUInt64() & 0xFFFFFFFFUL) == 0xFFFFFFFFUL;
             }
             catch (Exception ex)
             {

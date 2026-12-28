@@ -1007,10 +1007,8 @@ namespace PureCS.Ui.Jdpaint
                     g.FillPath(nb, np);
                     g.DrawPath(nbp, np);
                 }
-                using (Font numFont = ThemePalette.CreateFont("card_badge", 8.6f, FontStyle.Bold, null))
-                {
-                    TextRenderer.DrawText(g, _numberText, numFont, numRect, _pal.NumFg, centerFlags);
-                }
+                Font numFont = ThemePalette.CreateFont("card_badge", 8.6f, FontStyle.Bold, null);
+                TextRenderer.DrawText(g, _numberText, numFont, numRect, _pal.NumFg, centerFlags);
 
                 // Status / trigger badge beside number
                 if (!string.IsNullOrEmpty(_rightBadgeText))
@@ -1030,20 +1028,18 @@ namespace PureCS.Ui.Jdpaint
                         bFg = _pal.Warning;
                         bBd = _pal.WarningBorder;
                     }
-                    using (Font bf = ThemePalette.CreateFont("small", 8.1f, FontStyle.Bold, null))
+                    Font bf = ThemePalette.CreateFont("small", 8.1f, FontStyle.Bold, null);
+                    Size sz = TextRenderer.MeasureText(_rightBadgeText, bf, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+                    int bw = Math.Max(S(48), sz.Width + S(14));
+                    Rectangle br = new Rectangle(S(48), S(12), bw, S(20));
+                    using (GraphicsPath bp = VectorIcons.CreateRoundedRectPath(br, Sf(5.0f)))
+                    using (SolidBrush bbr = new SolidBrush(bBg))
+                    using (Pen bpen = new Pen(bBd, 1.0f))
                     {
-                        Size sz = TextRenderer.MeasureText(_rightBadgeText, bf, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-                        int bw = Math.Max(S(48), sz.Width + S(14));
-                        Rectangle br = new Rectangle(S(48), S(12), bw, S(20));
-                        using (GraphicsPath bp = VectorIcons.CreateRoundedRectPath(br, Sf(5.0f)))
-                        using (SolidBrush bbr = new SolidBrush(bBg))
-                        using (Pen bpen = new Pen(bBd, 1.0f))
-                        {
-                            g.FillPath(bbr, bp);
-                            g.DrawPath(bpen, bp);
-                        }
-                        TextRenderer.DrawText(g, _rightBadgeText, bf, br, bFg, centerFlags);
+                        g.FillPath(bbr, bp);
+                        g.DrawPath(bpen, bp);
                     }
+                    TextRenderer.DrawText(g, _rightBadgeText, bf, br, bFg, centerFlags);
                 }
 
                 // Top-right hover gear icon
@@ -1069,10 +1065,8 @@ namespace PureCS.Ui.Jdpaint
                 VectorIcons.DrawTaskIcon(g, _iconKey, Sf(14), Sf(42), Sf(42), icoAcc, icoSoft, _pal);
 
                 Rectangle titleRect = new Rectangle(S(66), S(44), Math.Max(S(40), w - S(80)), S(38));
-                using (Font tf = ThemePalette.CreateFont("card_title", 11.8f, FontStyle.Bold, null))
-                {
-                    TextRenderer.DrawText(g, _titleText, tf, titleRect, _pal.Text, leftEllipsisFlags);
-                }
+                Font tf = ThemePalette.CreateFont("card_title", 11.8f, FontStyle.Bold, null);
+                TextRenderer.DrawText(g, _titleText, tf, titleRect, _pal.Text, leftEllipsisFlags);
 
                 // Bottom chip bar
                 _chipRect = new Rectangle(S(14), h - S(32), Math.Max(S(60), w - S(28)), S(23));
@@ -1089,10 +1083,8 @@ namespace PureCS.Ui.Jdpaint
 
                 int editPillW = _chipEditable ? S(38) : 0;
                 Rectangle chipTextRect = new Rectangle(_chipRect.X + S(8), _chipRect.Y, Math.Max(S(20), _chipRect.Width - S(16) - editPillW), _chipRect.Height);
-                using (Font cf = ThemePalette.CreateFont("card_chip", 8.6f, FontStyle.Regular, null))
-                {
-                    TextRenderer.DrawText(g, _chipText, cf, chipTextRect, cFg, leftEllipsisFlags);
-                }
+                Font cf = ThemePalette.CreateFont("card_chip", 8.6f, FontStyle.Regular, null);
+                TextRenderer.DrawText(g, _chipText, cf, chipTextRect, cFg, leftEllipsisFlags);
 
                 if (_chipEditable)
                 {
@@ -1103,11 +1095,9 @@ namespace PureCS.Ui.Jdpaint
                     {
                         g.FillPath(pb, pp);
                     }
-                    using (Font pf = ThemePalette.CreateFont("small", 7.8f, FontStyle.Bold, null))
-                    {
-                        Rectangle editTxtRect = new Rectangle(pillRect.X, pillRect.Y, Math.Max(S(10), pillRect.Width - S(9)), pillRect.Height);
-                        TextRenderer.DrawText(g, "改", pf, editTxtRect, _pal.EditPillFg, centerFlags);
-                    }
+                    Font pf = ThemePalette.CreateFont("small", 7.8f, FontStyle.Bold, null);
+                    Rectangle editTxtRect = new Rectangle(pillRect.X, pillRect.Y, Math.Max(S(10), pillRect.Width - S(9)), pillRect.Height);
+                    TextRenderer.DrawText(g, "改", pf, editTxtRect, _pal.EditPillFg, centerFlags);
                     VectorIcons.DrawUiIcon(g, "chevron_down", pillRect.Right - Sf(7), pillRect.Y + pillRect.Height * 0.5f, Sf(8.0f), _pal.EditPillFg, Color.Empty, Color.Empty);
                 }
             }

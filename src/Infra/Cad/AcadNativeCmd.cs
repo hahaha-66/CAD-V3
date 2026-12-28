@@ -162,6 +162,19 @@ namespace PureCS.Infra.Cad
             return RunText("_.UNDO", "_E");
         }
 
+        // V2 Source: src/autobh_lisp.py:248-260 (*error*)
+        public static int CancelActiveCommand()
+        {
+            int result = NativeAcedCmd(IntPtr.Zero);
+            if (result != RTNORM && result != RTCAN)
+            {
+                PluginLog.Warn(
+                    "acedCmd(NULL) cancel returned " +
+                    result.ToString(CultureInfo.InvariantCulture) + ".");
+            }
+            return result;
+        }
+
         // V2 Source: src/autobh_lisp.py:600-603 (bh:protect-assoc-dims)
         public static int DrainCommandActive(int maxAttempts)
         {
@@ -169,10 +182,11 @@ namespace PureCS.Infra.Cad
             for (int index = 0; index < attempts; index++)
             {
                 int active = GetCommandActive();
-                // Bit 1 is the current .NET command itself. Feeding an
-                // empty acedCmd token while only bit 1 is set repeats the
-                // previous command instead of cancelling a leftover prompt.
-                if ((active & ~1) == 0)
+                // Bits 1 (command), 4 (script), 32 (LISP), and 64 (ARX) mark
+                // active host execution contexts rather than stuck nested
+                // prompts (2/8/16). Feeding empty tokens while only host bits
+                // are set repeats the previous command.
+                if ((active & ~(1 | 4 | 32 | 64)) == 0)
                 {
                     return active;
                 }

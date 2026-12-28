@@ -46,6 +46,167 @@ namespace PureCS.Host
         private static extern bool SetProcessDPIAware();
 
         private static bool _dpiInitialized = false;
+        private static readonly object _traceListenerLock = new object();
+        private static RollingFileTraceListener _hostTraceListener;
+
+        private static string GetHostTraceLogPath()
+        {
+            string baseDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrEmpty(baseDir))
+            {
+                baseDir = Path.GetTempPath();
+            }
+            return Path.Combine(Path.Combine(Path.Combine(baseDir, "AutoCutCADPlugin"), "logs"), "host_trace.log");
+        }
+
+        private static void InstallHostTraceListener()
+        {
+            lock (_traceListenerLock)
+            {
+                if (_hostTraceListener != null) return;
+                try
+                {
+                    _hostTraceListener = new RollingFileTraceListener(GetHostTraceLogPath());
+                    Trace.Listeners.Add(_hostTraceListener);
+                }
+                catch (Exception)
+                {
+                    _hostTraceListener = null;
+                }
+            }
+        }
+
+        private static void RemoveHostTraceListener()
+        {
+            RollingFileTraceListener listener = null;
+            lock (_traceListenerLock)
+            {
+                listener = _hostTraceListener;
+                _hostTraceListener = null;
+            }
+            if (listener == null) return;
+            try
+            {
+                Trace.Listeners.Remove(listener);
+                listener.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("HostTraceListener teardown failed: " + ex.Message);
+            }
+        }
+
+        private sealed class RollingFileTraceListener : TraceListener
+        {
+            private const long MaxFileBytes = 2L * 1024L * 1024L;
+            [ThreadStatic]
+            private static bool _inWrite;
+            private readonly object _sync = new object();
+            private readonly string _logPath;
+            private readonly string _backupPath;
+            private readonly UTF8Encoding _utf8 = new UTF8Encoding(false);
+            private bool _lineOpen = false;
+
+            internal RollingFileTraceListener(string logPath)
+            {
+                _logPath = logPath;
+                _backupPath = logPath + ".1";
+            }
+
+            public override void Write(string message)
+            {
+                if (_inWrite || message == null) return;
+                _inWrite = true;
+                try
+                {
+                    lock (_sync)
+                    {
+                        if (!_lineOpen)
+                        {
+                            AppendRaw(FormatTimestamp() + message);
+                            _lineOpen = true;
+                        }
+                        else
+                        {
+                            AppendRaw(message);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Safe degrade: never crash host or recurse into Trace on I/O errors.
+                    Console.Error.WriteLine("HostTraceListener write failed: " + ex.Message);
+                }
+                finally
+                {
+                    _inWrite = false;
+                }
+            }
+
+            public override void WriteLine(string message)
+            {
+                if (_inWrite) return;
+                _inWrite = true;
+                try
+                {
+                    lock (_sync)
+                    {
+                        string text = message ?? "";
+                        if (!_lineOpen)
+                        {
+                            AppendRaw(FormatTimestamp() + text + Environment.NewLine);
+                        }
+                        else
+                        {
+                            AppendRaw(text + Environment.NewLine);
+                            _lineOpen = false;
+                        }
+                        RollIfNeededLocked();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Safe degrade: never crash host or recurse into Trace on I/O errors.
+                    Console.Error.WriteLine("HostTraceListener writeLine failed: " + ex.Message);
+                }
+                finally
+                {
+                    _inWrite = false;
+                }
+            }
+
+            private static string FormatTimestamp()
+            {
+                return "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + "] ";
+            }
+
+            private void AppendRaw(string text)
+            {
+                string dir = Path.GetDirectoryName(_logPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+                byte[] bytes = _utf8.GetBytes(text);
+                using (FileStream fs = new FileStream(_logPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                {
+                    fs.Write(bytes, 0, bytes.Length);
+                    fs.Flush();
+                }
+            }
+
+            private void RollIfNeededLocked()
+            {
+                if (!File.Exists(_logPath)) return;
+                FileInfo info = new FileInfo(_logPath);
+                if (info.Length <= MaxFileBytes) return;
+                if (File.Exists(_backupPath))
+                {
+                    File.Delete(_backupPath);
+                }
+                File.Move(_logPath, _backupPath);
+            }
+        }
 
         private static void InitializeDpiAwareness()
         {
@@ -97,6 +258,7 @@ namespace PureCS.Host
         [STAThread]
         private static int Main(string[] args)
         {
+            InstallHostTraceListener();
             try
             {
                 if (args != null && args.Length > 0)
@@ -134,6 +296,10 @@ namespace PureCS.Host
                 HostCoordinator.WriteHostLog("PURECS_HOST_FATAL: " + ex.ToString());
                 Console.Error.WriteLine("PURECS_HOST_ERROR=" + ex.ToString());
                 return 1;
+            }
+            finally
+            {
+                RemoveHostTraceListener();
             }
         }
 

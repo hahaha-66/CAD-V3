@@ -5,11 +5,13 @@ import io
 import json
 import math
 import os
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PURECS_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-V2_ROOT = r"C:\Users\HaHa\Desktop\ge\CAD插件_V1.7.16_T3交接独立版"
+V2_ROOT = os.environ.get("V2_REPO_ROOT") or os.path.abspath(
+    os.path.join(PURECS_ROOT, "..", u"CAD插件_V1.7.16_T3交接独立版"))
 GOLDEN_DIR = os.path.join(
     PURECS_ROOT, "tests", "golden", "v2_baseline", u"众屹26-10-05订单非标亚克力")
 NORMAL_TEXT_GOLDEN = os.path.join(
@@ -17,6 +19,9 @@ NORMAL_TEXT_GOLDEN = os.path.join(
 FIXTURE_DIR = os.path.join(HERE, "fixtures")
 OUT_DIR = os.path.join(HERE, "out")
 V2_SRC = os.path.join(V2_ROOT, "src")
+if not os.path.isdir(V2_SRC):
+    raise RuntimeError(
+        "V2 repo src directory not found: %s (set V2_REPO_ROOT)" % V2_SRC)
 if V2_SRC not in sys.path:
     sys.path.insert(0, V2_SRC)
 
@@ -1056,12 +1061,98 @@ def verify():
     return 0
 
 
+def find_csc_exe():
+    candidates = [
+        r"C:\Windows\Microsoft.NET\Framework\v2.0.50727\csc.exe",
+    ]
+    windir = os.environ.get("WINDIR") or os.environ.get("SystemRoot")
+    if windir:
+        candidates.append(
+            os.path.join(windir, "Microsoft.NET", "Framework", "v2.0.50727", "csc.exe"))
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def collect_cs_sources():
+    sources = []
+    for rel_dir in (os.path.join("src", "Contracts"),
+                    os.path.join("src", "Core", "Align")):
+        full_dir = os.path.join(PURECS_ROOT, rel_dir)
+        if not os.path.isdir(full_dir):
+            raise RuntimeError("Missing C# source directory: %s" % full_dir)
+        for name in sorted(os.listdir(full_dir)):
+            if name.lower().endswith(".cs"):
+                sources.append(os.path.join(full_dir, name))
+    mini_json = os.path.join(PURECS_ROOT, "src", "Infra", "Storage", "MiniJson.cs")
+    test_cs = os.path.join(HERE, "AlignPart1Tests.cs")
+    for required in (mini_json, test_cs):
+        if not os.path.isfile(required):
+            raise RuntimeError("Missing C# source file: %s" % required)
+    sources.append(mini_json)
+    sources.append(test_cs)
+    return sources
+
+
+def clear_out_files():
+    ensure_dir(OUT_DIR)
+    for name in os.listdir(OUT_DIR):
+        if name.startswith("out_") and name.endswith(".tsv"):
+            os.remove(os.path.join(OUT_DIR, name))
+
+
+def run_all():
+    build_fixtures()
+    csc_exe = find_csc_exe()
+    if not csc_exe:
+        print("FAIL: .NET 2.0 csc.exe not found")
+        return 1
+    sources = collect_cs_sources()
+    temp_exe = os.path.join(HERE, "_tmp_AlignPart1Tests.exe")
+    try:
+        clear_out_files()
+        cmd = [
+            csc_exe,
+            "/nologo",
+            "/platform:x86",
+            "/warn:4",
+            "/warnaserror-",
+            "/codepage:65001",
+            "/r:System.dll",
+            "/r:System.Drawing.dll",
+            "/out:" + temp_exe,
+        ] + sources
+        print("COMPILE: %s (%d sources)" % (csc_exe, len(sources)))
+        rc_compile = subprocess.call(cmd, cwd=HERE)
+        if rc_compile != 0:
+            print("FAIL: csc compile failed (exit %d)" % rc_compile)
+            return rc_compile
+        if not os.path.isfile(temp_exe):
+            print("FAIL: compiled exe missing: %s" % temp_exe)
+            return 1
+        print("RUN: %s" % temp_exe)
+        rc_run = subprocess.call([temp_exe], cwd=HERE)
+        if rc_run != 0:
+            print("FAIL: AlignPart1Tests failed (exit %d)" % rc_run)
+            return rc_run
+        return verify()
+    finally:
+        if os.path.isfile(temp_exe):
+            try:
+                os.remove(temp_exe)
+            except OSError as exc:
+                print("WARN: failed to remove temp exe %s: %r" % (temp_exe, exc))
+
+
 if __name__ == "__main__":
-    mode = sys.argv[1] if len(sys.argv) > 1 else "prepare"
-    if mode == "prepare":
+    mode = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if mode == "all":
+        sys.exit(run_all())
+    elif mode == "prepare":
         build_fixtures()
     elif mode == "verify":
         sys.exit(verify())
     else:
-        print("usage: compare_v2.py prepare|verify")
+        print("usage: compare_v2.py [all|prepare|verify]")
         sys.exit(2)

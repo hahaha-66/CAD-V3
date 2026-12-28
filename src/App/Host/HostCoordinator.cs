@@ -545,7 +545,7 @@ namespace PureCS.Host
                 }
                 if (info.Length == _logTailOffset) return;
 
-                string chunk;
+                string chunk = null;
                 using (FileStream fs = new FileStream(_engineLogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
                     fs.Seek(_logTailOffset, SeekOrigin.Begin);
@@ -553,10 +553,37 @@ namespace PureCS.Host
                     byte[] buffer = new byte[toRead];
                     int read = fs.Read(buffer, 0, toRead);
                     if (read <= 0) return;
-                    _logTailOffset += read;
-                    chunk = Encoding.UTF8.GetString(buffer, 0, read);
+
+                    int lastLf = -1;
+                    for (int i = read - 1; i >= 0; i--)
+                    {
+                        if (buffer[i] == 0x0A)
+                        {
+                            lastLf = i;
+                            break;
+                        }
+                    }
+
+                    if (lastLf >= 0)
+                    {
+                        chunk = Encoding.UTF8.GetString(buffer, 0, lastLf + 1);
+                        _logTailOffset += (lastLf + 1);
+                    }
+                    else if (read >= 65536)
+                    {
+                        // Defensive consume when a single line exceeds 64KB without LF.
+                        Trace.TraceWarning("PollEngineLogTail: single line exceeded 65536 bytes without LF; consuming chunk.");
+                        chunk = Encoding.UTF8.GetString(buffer, 0, read);
+                        _logTailOffset += read;
+                    }
+                    else
+                    {
+                        // Wait for next tick so multi-byte UTF-8 and status lines decode on full line boundaries.
+                        return;
+                    }
                 }
 
+                if (string.IsNullOrEmpty(chunk)) return;
                 string[] lines = chunk.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                 for (int i = 0; i < lines.Length; i++)
                 {

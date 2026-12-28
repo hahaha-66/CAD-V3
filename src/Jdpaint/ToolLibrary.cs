@@ -462,13 +462,28 @@ namespace PureCS.Jdpaint
             return true;
         }
 
+        private static byte[] ReadAllBytesShared(string path)
+        {
+            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (MemoryStream ms = new MemoryStream())
+            {
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = fs.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    ms.Write(buffer, 0, read);
+                }
+                return ms.ToArray();
+            }
+        }
+
         // V2 Source: src/jdpaint_samecolor/tool_library.py:199-297 (parse_tool_library)
         public static ToolLibrary ParseToolLibrary(string path)
         {
             byte[] data;
             try
             {
-                data = File.ReadAllBytes(path);
+                data = ReadAllBytesShared(path);
             }
             catch (IOException error)
             {

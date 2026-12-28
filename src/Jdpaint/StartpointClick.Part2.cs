@@ -612,23 +612,33 @@ namespace PureCS.Jdpaint
             if (nCode == 0 && lParam != IntPtr.Zero)
             {
                 uint msg = (uint)wParam.ToUInt64();
-                Win32Defs.MSLLHOOKSTRUCT data = (Win32Defs.MSLLHOOKSTRUCT)
-                    Marshal.PtrToStructure(lParam, typeof(Win32Defs.MSLLHOOKSTRUCT));
-                bool pressed = false;
-                if (msg == Win32Defs.WM_LBUTTONDOWN &&
-                    (data.flags & Win32Defs.LLMHF_INJECTED) == 0 &&
-                    _vk != 0)
+                if (msg == Win32Defs.WM_LBUTTONUP)
                 {
-                    pressed = StartpointClick.IsTriggerKeyPressed(_vk);
-                }
-                bool fire;
-                if (EvaluateHookEvent(nCode, msg, data, pressed, out fire))
-                {
-                    if (fire)
+                    if (_swallowNextUp)
                     {
-                        FireAsync(data.pt.x, data.pt.y);
+                        _swallowNextUp = false;
+                        return new IntPtr(1);
                     }
-                    return new IntPtr(1);
+                    return CallNextHook(nCode, wParam, lParam);
+                }
+                if (msg == Win32Defs.WM_LBUTTONDOWN && _vk != 0)
+                {
+                    Win32Defs.MSLLHOOKSTRUCT data = (Win32Defs.MSLLHOOKSTRUCT)
+                        Marshal.PtrToStructure(lParam, typeof(Win32Defs.MSLLHOOKSTRUCT));
+                    bool pressed = false;
+                    if ((data.flags & Win32Defs.LLMHF_INJECTED) == 0)
+                    {
+                        pressed = StartpointClick.IsTriggerKeyPressed(_vk);
+                    }
+                    bool fire;
+                    if (EvaluateHookEvent(nCode, msg, data, pressed, out fire))
+                    {
+                        if (fire)
+                        {
+                            FireAsync(data.pt.x, data.pt.y);
+                        }
+                        return new IntPtr(1);
+                    }
                 }
             }
             return CallNextHook(nCode, wParam, lParam);

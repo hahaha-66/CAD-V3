@@ -1068,7 +1068,8 @@ namespace PureCS.Core.Layout
                 {
                     for (int i = 0; i < boards.Count; i++)
                     {
-                        Labels._place_board_labels(boards[i], curOpts);
+                        LayoutPart2.SetFooterLineObjects(
+                            boards[i], Labels._place_board_labels(boards[i], curOpts));
                     }
                 }
                 bool clean = returnPreverifyClean
@@ -1155,7 +1156,8 @@ namespace PureCS.Core.Layout
             {
                 for (int i = 0; i < boards.Count; i++)
                 {
-                    Labels._place_board_labels(boards[i], curOpts);
+                    LayoutPart2.SetFooterLineObjects(
+                        boards[i], Labels._place_board_labels(boards[i], curOpts));
                 }
             }
             bool finalClean = returnPreverifyClean

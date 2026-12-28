@@ -896,35 +896,7 @@ namespace PureCS.Tasks
         // V2 Source: src/impurity_cleanup_cad_lisp_scan.py:98-100 (remove CADPLUGIN_IC XData)
         private static void StripIcXData(DBObject target)
         {
-            ResultBuffer oldBuffer = target.XData;
-            if (oldBuffer == null) return;
-            try
-            {
-                List<TypedValue> kept = new List<TypedValue>();
-                bool hasOurApp = false;
-                bool skipping = false;
-                TypedValue[] vals = oldBuffer.AsArray();
-                for (int i = 0; i < vals.Length; i++)
-                {
-                    TypedValue tv = vals[i];
-                    if (tv.TypeCode == 1001)
-                    {
-                        string app = tv.Value == null ? "" : Convert.ToString(tv.Value, CultureInfo.InvariantCulture);
-                        skipping = string.Equals(app, XDataIc.AppName, StringComparison.OrdinalIgnoreCase);
-                        if (skipping) hasOurApp = true;
-                    }
-                    if (!skipping) kept.Add(tv);
-                }
-                if (hasOurApp)
-                {
-                    kept.Add(new TypedValue(1001, XDataIc.AppName));
-                    target.XData = new ResultBuffer(kept.ToArray());
-                }
-            }
-            finally
-            {
-                oldBuffer.Dispose();
-            }
+            XDataIc.Strip(target);
         }
 
         // V2 Source: src/impurity_cleanup_cad_lisp_apply.py:67-76 (Dimension color override)

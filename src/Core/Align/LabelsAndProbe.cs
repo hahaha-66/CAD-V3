@@ -236,6 +236,23 @@ namespace PureCS.Core.Align
             return builder.ToString();
         }
 
+        private const int MAX_COPY_QUANTITY = 500;
+
+        private static string NormalizeAsciiDigits(string digits)
+        {
+            if (string.IsNullOrEmpty(digits)) return "";
+            StringBuilder sb = null;
+            for (int i = 0; i < digits.Length; i++)
+            {
+                char ch = digits[i];
+                if (ch >= '0' && ch <= '9') { if (sb != null) sb.Append(ch); continue; }
+                int dv = CharUnicodeInfo.GetDecimalDigitValue(ch);
+                if (sb == null) sb = new StringBuilder(digits, 0, i, digits.Length);
+                sb.Append((dv >= 0 && dv <= 9) ? (char)('0' + dv) : ch);
+            }
+            return sb == null ? digits : sb.ToString();
+        }
+
         // V2 Source: src/core/align/labels_and_probe.py:109-138 (_copy_feature_suffix)
         private static CopyFeatureSuffix _copy_feature_suffix(string label, object features)
         {
@@ -290,31 +307,19 @@ namespace PureCS.Core.Align
                 {
                     continue;
                 }
+                string digits = NormalizeAsciiDigits(match.Groups[1].Value);
                 int count;
-                if (!int.TryParse(match.Groups[1].Value, NumberStyles.None,
-                    CultureInfo.InvariantCulture, out count))
+                if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out count))
                 {
                     bool positive = false;
-                    string digits = match.Groups[1].Value;
-                    for (int digitIndex = 0; digitIndex < digits.Length; digitIndex++)
+                    for (int di = 0; di < digits.Length; di++)
                     {
-                        if (digits[digitIndex] != '0')
-                        {
-                            positive = true;
-                            break;
-                        }
+                        if (digits[di] >= '1' && digits[di] <= '9') { positive = true; break; }
                     }
-                    if (!positive)
-                    {
-                        return null;
-                    }
-                    return new CopyFeatureSuffix(
-                        int.MaxValue, match, compiled[index].Feature);
+                    if (!positive) return null;
+                    return new CopyFeatureSuffix(MAX_COPY_QUANTITY, match, compiled[index].Feature);
                 }
-                if (count < 1)
-                {
-                    return null;
-                }
+                if (count < 1) return null;
                 return new CopyFeatureSuffix(count, match, compiled[index].Feature);
             }
             return null;
@@ -539,39 +544,22 @@ namespace PureCS.Core.Align
             {
                 return 1;
             }
+            string digits = NormalizeAsciiDigits(match.Groups[1].Value);
             int quantity;
-            if (!int.TryParse(match.Groups[1].Value, NumberStyles.None,
-                CultureInfo.InvariantCulture, out quantity))
+            if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out quantity))
             {
                 bool positive = false;
-                string digits = match.Groups[1].Value;
-                for (int digitIndex = 0; digitIndex < digits.Length; digitIndex++)
+                for (int di = 0; di < digits.Length; di++)
                 {
-                    if (digits[digitIndex] != '0')
-                    {
-                        positive = true;
-                        break;
-                    }
+                    if (digits[di] >= '1' && digits[di] <= '9') { positive = true; break; }
                 }
-                if (!positive)
-                {
-                    return 1;
-                }
-                if (maxQuantity.HasValue && maxQuantity.Value != 0)
-                {
-                    return maxQuantity.Value;
-                }
-                return int.MaxValue;
+                if (!positive) return 1;
+                if (maxQuantity.HasValue && maxQuantity.Value != 0) return maxQuantity.Value;
+                return MAX_COPY_QUANTITY;
             }
-            if (quantity < 1)
-            {
-                return 1;
-            }
-            if (maxQuantity.HasValue && maxQuantity.Value != 0 &&
-                quantity > maxQuantity.Value)
-            {
+            if (quantity < 1) return 1;
+            if (maxQuantity.HasValue && maxQuantity.Value != 0 && quantity > maxQuantity.Value)
                 return maxQuantity.Value;
-            }
             return quantity;
         }
 

@@ -141,7 +141,13 @@ if ($DiffGuard) {
             [void]$diffArgsList.Add(@("diff", "-U3", "--", "src"))
         }
         foreach ($dargs in $diffArgsList) {
-            $diffLines = & git -C $root -c core.quotepath=false @dargs 2>&1
+            $prevEap = $ErrorActionPreference
+            try {
+                $ErrorActionPreference = "Continue"
+                $diffLines = & git -C $root -c core.quotepath=false -c core.safecrlf=false @dargs 2>&1
+            } finally {
+                $ErrorActionPreference = $prevEap
+            }
             if ($LASTEXITCODE -ne 0) {
                 throw ("git diff failed (exit " + $LASTEXITCODE + "): " + ($diffLines -join " "))
             }

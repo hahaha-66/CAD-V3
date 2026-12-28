@@ -57,6 +57,62 @@ function Compare-SemVer {
     return [Math]::Sign($A.Patch - $B.Patch)
 }
 
+function Replace-VersionTokenAnchored {
+    param(
+        [string]$Line,
+        [string]$OldValue,
+        [string]$NewValue
+    )
+    $rx = '(?<![A-Za-z0-9.])' + [regex]::Escape($OldValue) + '(?![A-Za-z0-9.])'
+    $eval = [System.Text.RegularExpressions.MatchEvaluator]{
+        param($m)
+        return $NewValue
+    }
+    return [regex]::Replace($Line, $rx, $eval)
+}
+
+function Update-DocHeaderAnchored {
+    param(
+        [string]$Content,
+        [string]$DocName,
+        [string]$OldVer,
+        [string]$NewVer,
+        [string]$OldProd,
+        [string]$NewProd,
+        [string]$OldExe,
+        [string]$NewExe,
+        [string]$SealedPattern,
+        [string]$DevTag
+    )
+    # Match line tokens preserving exact line endings; only inspect top 15 header lines.
+    $parts = [regex]::Split($Content, '(\r?\n)')
+    $lineIdx = 0
+    for ($i = 0; $i -lt $parts.Length; $i += 2) {
+        $lineIdx++
+        if ($lineIdx -gt 15) {
+            break
+        }
+        $line = $parts[$i]
+        $isCurrentVerLine = ($line -match '^>\s*(?:\*\*)?\u5F53\u524D\u7248\u672C(?:\*\*)?\s*[\uFF1A:]')
+        $isH1TitleLine = ($DocName -ne "VERSION_SUMMARY.md" -and $DocName -ne "CHANGELOG.md" -and ($line -match '^#\s+'))
+        if ($isH1TitleLine -or $isCurrentVerLine) {
+            $newLine = $line
+            $newLine = Replace-VersionTokenAnchored -Line $newLine -OldValue $OldVer -NewValue $NewVer
+            $newLine = Replace-VersionTokenAnchored -Line $newLine -OldValue $OldExe -NewValue $NewExe
+            $newLine = Replace-VersionTokenAnchored -Line $newLine -OldValue $OldProd -NewValue $NewProd
+            if ($isCurrentVerLine) {
+                $evalDev = [System.Text.RegularExpressions.MatchEvaluator]{
+                    param($m)
+                    return $DevTag
+                }
+                $newLine = [regex]::Replace($newLine, $SealedPattern, $evalDev)
+            }
+            $parts[$i] = $newLine
+        }
+    }
+    return ($parts -join "")
+}
+
 if (-not (Test-Path -LiteralPath $verFile)) {
     throw ("Missing version file: " + $verFile)
 }
@@ -84,12 +140,15 @@ if ((Compare-SemVer -A $newParsed -B $oldParsed) -le 0) {
 
 $newProd = "" + $newParsed.Major + "." + $newParsed.Minor + "." + $newParsed.Patch
 $newExe = $newProd + ".0"
+$dateIso = [DateTime]::Now.ToString("yyyy-MM-dd")
 
 if (Test-Path -LiteralPath $histFile) {
     $histRaw = [System.IO.File]::ReadAllText($histFile, [System.Text.Encoding]::UTF8)
-    $histObj = $histRaw | ConvertFrom-Json
-    if ($null -ne $histObj -and $null -ne $histObj.PSObject.Properties[$targetVer]) {
-        throw ("Target version " + $targetVer + " already exists (sealed) in release_history.json")
+    if ($histRaw.Trim().Length -gt 0) {
+        $histObj = $histRaw | ConvertFrom-Json
+        if ($null -ne $histObj -and $null -ne $histObj.PSObject.Properties[$targetVer]) {
+            throw ("Target version " + $targetVer + " already exists (sealed) in release_history.json")
+        }
     }
 }
 
@@ -105,10 +164,11 @@ if ($newVText -eq $vText) {
 }
 [void]$plan.Add([PSCustomObject]@{ Path = $verFile; Content = $newVText; Label = "src\Contracts\Version.cs" })
 
-$sealedTag = [regex]::Unescape('\u5DF2\u5C01\u7248\u6B63\u5F0F\u7248')
+$sealedPattern = '\u5DF2\u5C01\u7248\u6B63\u5F0F\u7248'
 $devTag = [regex]::Unescape('\u5F00\u53D1\u8054\u8C03\u4E2D / \u672A\u5C01\u7248')
 
-$docNames = @("README.md", "START_HERE_FOR_AI.md", "AI_HANDOFF.md", "VERSION_SUMMARY.md")
+# Only update anchored header title / current-version declarations; never rewrite historical sections.
+$docNames = @("README.md", "START_HERE_FOR_AI.md", "AI_HANDOFF.md", "AGENTS.md")
 foreach ($dn in $docNames) {
     $dp = Join-Path $root $dn
     if (-not (Test-Path -LiteralPath $dp)) {
@@ -116,10 +176,19 @@ foreach ($dn in $docNames) {
         continue
     }
     $dt = [System.IO.File]::ReadAllText($dp, [System.Text.Encoding]::UTF8)
-    $updated = $dt.Replace($oldVer, $targetVer).Replace($oldExe, $newExe).Replace($oldProd, $newProd)
-    $updated = $updated.Replace($sealedTag, $devTag)
-    [void]$plan.Add([PSCustomObject]@{ Path = $dp; Content = $updated; Label = $dn })
+    $updated = Update-DocHeaderAnchored -Content $dt -DocName $dn `
+        -OldVer $oldVer -NewVer $targetVer `
+        -OldProd $oldProd -NewProd $newProd `
+        -OldExe $oldExe -NewExe $newExe `
+        -SealedPattern $sealedPattern -DevTag $devTag
+    if ($updated -ne $dt) {
+        [void]$plan.Add([PSCustomObject]@{ Path = $dp; Content = $updated; Label = $dn })
+    } else {
+        Write-Host ("[BUMP INFO] No anchored header version line changed in: " + $dn)
+    }
 }
+
+Write-Host ("[BUMP INFO] Preserved historical version sections in VERSION_SUMMARY.md / CHANGELOG.md; add a new " + $targetVer + " entry manually when ready.")
 
 $pkgFile = Join-Path $root "package_info.json"
 if (Test-Path -LiteralPath $pkgFile) {
@@ -130,9 +199,10 @@ if (Test-Path -LiteralPath $pkgFile) {
     if ($null -ne $pkgObj.PSObject.Properties["product_version"]) { $pkgObj.product_version = $newProd } else { Add-Member -InputObject $pkgObj -MemberType NoteProperty -Name "product_version" -Value $newProd }
     if ($null -ne $pkgObj.PSObject.Properties["executable_version"]) { $pkgObj.executable_version = $newExe } else { Add-Member -InputObject $pkgObj -MemberType NoteProperty -Name "executable_version" -Value $newExe }
     if ($null -ne $pkgObj.PSObject.Properties["jdpaint_module_version"]) { $pkgObj.jdpaint_module_version = $newProd }
-    if ($null -ne $pkgObj.PSObject.Properties["release_status"]) { $pkgObj.release_status = "unreleased_dev" }
-    if ($null -ne $pkgObj.PSObject.Properties["release_status_label"]) { $pkgObj.release_status_label = $devTag }
+    if ($null -ne $pkgObj.PSObject.Properties["release_status"]) { $pkgObj.release_status = "unreleased_dev" } else { Add-Member -InputObject $pkgObj -MemberType NoteProperty -Name "release_status" -Value "unreleased_dev" }
+    if ($null -ne $pkgObj.PSObject.Properties["release_status_label"]) { $pkgObj.release_status_label = $devTag } else { Add-Member -InputObject $pkgObj -MemberType NoteProperty -Name "release_status_label" -Value $devTag }
     if ($null -ne $pkgObj.PSObject.Properties["status"]) { $pkgObj.status = $devTag }
+    if ($null -ne $pkgObj.PSObject.Properties["generated_date"]) { $pkgObj.generated_date = $dateIso } else { Add-Member -InputObject $pkgObj -MemberType NoteProperty -Name "generated_date" -Value $dateIso }
     $pkgJson = $pkgObj | ConvertTo-Json -Depth 10
     [void]$plan.Add([PSCustomObject]@{ Path = $pkgFile; Content = ($pkgJson + "`n"); Label = "package_info.json" })
 } else {
@@ -143,7 +213,9 @@ $smokeCs = Join-Path $root "tools\test_ui_part1\OffscreenSmokeTest.cs"
 if (Test-Path -LiteralPath $smokeCs) {
     $st = [System.IO.File]::ReadAllText($smokeCs, [System.Text.Encoding]::UTF8)
     if ($st.Contains($oldVer) -or $st.Contains($oldProd)) {
-        $stNew = $st.Replace($oldVer, $targetVer).Replace($oldExe, $newExe).Replace($oldProd, $newProd)
+        $stNew = Replace-VersionTokenAnchored -Line $st -OldValue $oldVer -NewValue $targetVer
+        $stNew = Replace-VersionTokenAnchored -Line $stNew -OldValue $oldExe -NewValue $newExe
+        $stNew = Replace-VersionTokenAnchored -Line $stNew -OldValue $oldProd -NewValue $newProd
         [void]$plan.Add([PSCustomObject]@{ Path = $smokeCs; Content = $stNew; Label = "tools\test_ui_part1\OffscreenSmokeTest.cs" })
     } else {
         Write-Host "[BUMP INFO] tools\test_ui_part1\OffscreenSmokeTest.cs uses VersionInfo.VERSION (no hardcoded literal)."
@@ -155,5 +227,5 @@ foreach ($entry in $plan) {
     Write-Host ("[BUMP OK] updated " + $entry.Label)
 }
 
-Write-Host ("BUMP_DONE: " + $oldVer + " -> " + $targetVer + " (product=" + $newProd + ", exe=" + $newExe + ", status=unsealed)")
+Write-Host ("BUMP_DONE: " + $oldVer + " -> " + $targetVer + " (product=" + $newProd + ", exe=" + $newExe + ", generated_date=" + $dateIso + ", status=unsealed)")
 exit 0

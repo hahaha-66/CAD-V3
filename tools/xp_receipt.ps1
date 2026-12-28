@@ -65,7 +65,7 @@ function Get-SourceSha256 {
 }
 
 function Get-BuildInputsSha256 {
-    return Get-CombinedSha256 -RelPaths @("build.ps1", "tools/parity_gate.ps1")
+    return Get-CombinedSha256 -RelPaths @("build.ps1", "tools/parity_gate.ps1", "README_TEMPLATE.txt")
 }
 
 function Get-VersionTriple {
@@ -205,9 +205,58 @@ if ($null -eq $rec.exe_e2e -or $rec.exe_e2e.passed -ne $true -or ([int]$rec.exe_
     [void]$errs.Add("exe_e2e did not pass with >=18 cases")
 }
 
+$requiredShots = @(
+    "xp_exe_cad_home.png",
+    "xp_exe_jd_home.png",
+    "xp_exe_jd_toggled.png",
+    "xp_exe_settings.png"
+)
 $hexRx = [regex]'^[0-9a-fA-F]{64}$'
-if ($null -ne $rec.screenshots) {
+if ($null -eq $rec.screenshots) {
+    [void]$errs.Add("Missing screenshots object in receipt")
+} else {
+    $shotProps = @{}
     foreach ($prop in $rec.screenshots.PSObject.Properties) {
+        $shotProps[$prop.Name] = $prop.Value
+    }
+    $checkedNames = @{}
+    foreach ($reqKey in $requiredShots) {
+        $altKey = [System.IO.Path]::GetFileNameWithoutExtension($reqKey)
+        $matchedKey = $null
+        if ($shotProps.ContainsKey($reqKey)) {
+            $matchedKey = $reqKey
+        } elseif ($shotProps.ContainsKey($altKey)) {
+            $matchedKey = $altKey
+        }
+        if (-not $matchedKey) {
+            [void]$errs.Add("Missing required screenshot in receipt: " + $reqKey)
+            continue
+        }
+        $checkedNames[$matchedKey] = $true
+        $entry = $shotProps[$matchedKey]
+        $recSha = [string]$entry.sha256
+        if (-not $hexRx.IsMatch($recSha)) {
+            [void]$errs.Add("Invalid screenshot sha256 for " + $matchedKey)
+            continue
+        }
+        $p = [string]$entry.path
+        if (-not $p) {
+            [void]$errs.Add("Missing screenshot path for " + $matchedKey)
+            continue
+        }
+        if (-not (Test-Path -LiteralPath $p)) {
+            [void]$errs.Add("Screenshot file missing on disk for " + $matchedKey + ": " + $p)
+            continue
+        }
+        $actualSha = Get-FileSha256Hex -Path $p
+        if ($actualSha -ne $recSha.ToLowerInvariant()) {
+            [void]$errs.Add("Screenshot sha256 mismatch for " + $matchedKey)
+        }
+    }
+    foreach ($prop in $rec.screenshots.PSObject.Properties) {
+        if ($checkedNames.ContainsKey($prop.Name)) {
+            continue
+        }
         $entry = $prop.Value
         $recSha = [string]$entry.sha256
         if (-not $hexRx.IsMatch($recSha)) {
@@ -215,11 +264,17 @@ if ($null -ne $rec.screenshots) {
             continue
         }
         $p = [string]$entry.path
-        if ($p -and (Test-Path -LiteralPath $p)) {
-            $actualSha = Get-FileSha256Hex -Path $p
-            if ($actualSha -ne $recSha.ToLowerInvariant()) {
-                [void]$errs.Add("Screenshot sha256 mismatch for " + $prop.Name)
-            }
+        if (-not $p) {
+            [void]$errs.Add("Missing screenshot path for " + $prop.Name)
+            continue
+        }
+        if (-not (Test-Path -LiteralPath $p)) {
+            [void]$errs.Add("Screenshot file missing on disk for " + $prop.Name + ": " + $p)
+            continue
+        }
+        $actualSha = Get-FileSha256Hex -Path $p
+        if ($actualSha -ne $recSha.ToLowerInvariant()) {
+            [void]$errs.Add("Screenshot sha256 mismatch for " + $prop.Name)
         }
     }
 }

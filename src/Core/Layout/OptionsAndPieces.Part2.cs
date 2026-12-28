@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using PureCS.Core.Align;
 
@@ -37,6 +38,23 @@ namespace PureCS.Core.Layout
                 raw = options;
             }
             return LabelsAndProbe.NormalizeCopyFeatures(raw);
+        }
+
+        private const int MAX_COPY_QUANTITY = 500;
+
+        private static string NormalizeAsciiDigits(string digits)
+        {
+            if (string.IsNullOrEmpty(digits)) return "";
+            StringBuilder sb = null;
+            for (int i = 0; i < digits.Length; i++)
+            {
+                char ch = digits[i];
+                if (ch >= '0' && ch <= '9') { if (sb != null) sb.Append(ch); continue; }
+                int dv = CharUnicodeInfo.GetDecimalDigitValue(ch);
+                if (sb == null) sb = new StringBuilder(digits, 0, i, digits.Length);
+                sb.Append((dv >= 0 && dv <= 9) ? (char)('0' + dv) : ch);
+            }
+            return sb == null ? digits : sb.ToString();
         }
 
         private static PianSuffixInfo _copy_feature_suffix(
@@ -84,20 +102,21 @@ namespace PureCS.Core.Layout
                 {
                     continue;
                 }
+                string digits = NormalizeAsciiDigits(match.Groups[1].Value);
                 int count;
                 if (!int.TryParse(
-                    match.Groups[1].Value,
+                    digits,
                     NumberStyles.None,
                     CultureInfo.InvariantCulture,
                     out count))
                 {
                     bool positive = false;
-                    string digits = match.Groups[1].Value;
                     for (int digitIndex = 0;
                         digitIndex < digits.Length;
                         digitIndex++)
                     {
-                        if (digits[digitIndex] != '0')
+                        if (digits[digitIndex] >= '1' &&
+                            digits[digitIndex] <= '9')
                         {
                             positive = true;
                             break;
@@ -108,7 +127,7 @@ namespace PureCS.Core.Layout
                         return null;
                     }
                     return new PianSuffixInfo(
-                        int.MaxValue, match, feature);
+                        MAX_COPY_QUANTITY, match, feature);
                 }
                 if (count < 1)
                 {

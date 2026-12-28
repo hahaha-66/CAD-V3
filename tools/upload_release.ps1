@@ -5,6 +5,7 @@ param(
     [switch]$NoGithub,
     [switch]$NoGitee,
     [switch]$NoPush,
+    [switch]$AllowMainPush,
     [switch]$DryRun
 )
 
@@ -44,6 +45,15 @@ function Redact-Secret {
     return $out
 }
 
+function Escape-CurlConfigValue {
+    param([string]$Value)
+    if ($null -eq $Value) { return "" }
+    if ($Value.Contains("`r") -or $Value.Contains("`n")) {
+        throw "UPLOAD_FAIL: Secret or config value must not contain newline characters."
+    }
+    return $Value.Replace("\", "\\").Replace('"', '\"')
+}
+
 function Get-CurlExe {
     $cmd = Get-Command curl.exe -ErrorAction SilentlyContinue
     if ($null -eq $cmd) {
@@ -68,14 +78,31 @@ function Get-GiteeToken {
     return ""
 }
 
-function Invoke-CurlJson {
+function Invoke-CurlJsonWithConfig {
     param(
         [string]$CurlExe,
+        [string[]]$ConfigLines,
         [string[]]$CurlArgs,
         [string]$Secret
     )
-    $raw = & $CurlExe @CurlArgs 2>&1
-    $rc = $LASTEXITCODE
+    $cfgFile = [System.IO.Path]::GetTempFileName()
+    $prevEap = $ErrorActionPreference
+    try {
+        $cfgContent = ($ConfigLines -join "`r`n") + "`r`n"
+        [System.IO.File]::WriteAllText($cfgFile, $cfgContent, (New-Object System.Text.UTF8Encoding($false)))
+        $allArgs = @("--config", $cfgFile)
+        if ($CurlArgs) {
+            $allArgs += $CurlArgs
+        }
+        $ErrorActionPreference = "Continue"
+        $raw = & $CurlExe @allArgs 2>&1
+        $rc = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prevEap
+        if (Test-Path -LiteralPath $cfgFile) {
+            Remove-Item -LiteralPath $cfgFile -Force -ErrorAction SilentlyContinue
+        }
+    }
     $text = ($raw | ForEach-Object { [string]$_ }) -join "`n"
     if ($rc -ne 0) {
         throw ("curl failed (exit " + $rc + "): " + (Redact-Secret -Text $text -Secret $Secret))
@@ -94,6 +121,58 @@ function Ensure-GitRemote {
     if ($LASTEXITCODE -ne 0) {
         throw ("Failed to configure git remote: " + $Name)
     }
+}
+
+function Test-RemoteHasMainBranch {
+    param(
+        [string]$RemoteName,
+        [string]$RemoteUrl,
+        [switch]$OfflineOnly
+    )
+    $prevEap = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        if (-not $OfflineOnly) {
+            $lsOut = @(& git -C $root ls-remote --heads $RemoteUrl "main" 2>&1)
+            if ($LASTEXITCODE -eq 0) {
+                foreach ($line in $lsOut) {
+                    if (([string]$line) -match '\brefs/heads/main\s*$') {
+                        return $true
+                    }
+                }
+                return $false
+            }
+        }
+        & git -C $root rev-parse --verify --quiet ("refs/remotes/" + $RemoteName + "/main") 2>&1 | Out-Null
+        return ($LASTEXITCODE -eq 0)
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
+
+function Assert-MainPushAllowed {
+    param(
+        [string]$Branch,
+        [string]$RemoteName,
+        [string]$RemoteUrl,
+        [switch]$OfflineOnly
+    )
+    if ($Branch -ne "main" -or $AllowMainPush) {
+        return
+    }
+    if (Test-RemoteHasMainBranch -RemoteName $RemoteName -RemoteUrl $RemoteUrl -OfflineOnly:$OfflineOnly) {
+        throw ("UPLOAD_BLOCKED: Remote '" + $RemoteName + "' already has a 'main' branch (likely V2 legacy main). Switch to a feature/v3 branch, pass -NoPush, or explicitly pass -AllowMainPush to confirm.")
+    }
+}
+
+# Read current git branch explicitly; disallow empty or detached HEAD
+$branchOut = & git -C $root rev-parse --abbrev-ref HEAD 2>&1
+if ($LASTEXITCODE -ne 0) {
+    throw ("UPLOAD_FAIL: Unable to determine current git branch: " + ($branchOut -join " "))
+}
+$branch = ([string]($branchOut | Select-Object -First 1)).Trim()
+if ([string]::IsNullOrEmpty($branch) -or $branch -eq "HEAD") {
+    throw "UPLOAD_FAIL: Detached HEAD or empty branch name is not allowed for release upload. Check out a named branch first."
 }
 
 # Validate dual zip assets strictly (support both array and comma-separated string)
@@ -140,9 +219,17 @@ if ([string]::IsNullOrEmpty($Tag)) {
     $Tag = "v" + $mP.Groups[1].Value
 }
 
-Write-Host ("UPLOAD_PLAN: tag=" + $Tag + " formal=" + $formalZips[0].Name + " archive=" + $archiveZips[0].Name + " dry_run=" + [bool]$DryRun)
+Write-Host ("UPLOAD_PLAN: branch=" + $branch + " tag=" + $Tag + " formal=" + $formalZips[0].Name + " archive=" + $archiveZips[0].Name + " allow_main_push=" + [bool]$AllowMainPush + " dry_run=" + [bool]$DryRun)
 
 if ($DryRun) {
+    if (-not $NoPush) {
+        if (-not $NoGithub) {
+            Assert-MainPushAllowed -Branch $branch -RemoteName $GH_REMOTE -RemoteUrl $GH_REMOTE_URL -OfflineOnly
+        }
+        if (-not $NoGitee) {
+            Assert-MainPushAllowed -Branch $branch -RemoteName $GT_REMOTE -RemoteUrl $GT_REMOTE_URL -OfflineOnly
+        }
+    }
     Write-Host "UPLOAD_DRY_RUN_OK: dual-zip validation passed; no network/git mutation executed."
     exit 0
 }
@@ -156,19 +243,20 @@ if (-not $NoGithub) {
         throw "UPLOAD_FAIL: Missing GITHUB_TOKEN / GH_TOKEN environment variable."
     }
     if (-not $NoPush) {
+        Assert-MainPushAllowed -Branch $branch -RemoteName $GH_REMOTE -RemoteUrl $GH_REMOTE_URL
         Ensure-GitRemote -Name $GH_REMOTE -Url $GH_REMOTE_URL
-        & git -C $root push $GH_REMOTE HEAD
-        if ($LASTEXITCODE -ne 0) { throw "GitHub git push HEAD failed" }
+        & git -C $root push $GH_REMOTE $branch
+        if ($LASTEXITCODE -ne 0) { throw ("GitHub git push branch failed: " + $branch) }
         & git -C $root push $GH_REMOTE $Tag
         if ($LASTEXITCODE -ne 0) { throw ("GitHub git push tag failed: " + $Tag) }
     }
 
     $ghApiBase = "https://api.github.com/repos/" + $GH_REPO
-    $ghAuth = "Authorization: Bearer " + $ghToken
+    $ghAuthConfig = @('header = "Authorization: Bearer ' + (Escape-CurlConfigValue -Value $ghToken) + '"')
     $relJson = ""
     try {
-        $relJson = Invoke-CurlJson -CurlExe $curlExe -Secret $ghToken -CurlArgs @(
-            "-sS", "-f", "-H", $ghAuth, "-H", "Accept: application/vnd.github+json",
+        $relJson = Invoke-CurlJsonWithConfig -CurlExe $curlExe -ConfigLines $ghAuthConfig -Secret $ghToken -CurlArgs @(
+            "-sS", "-f", "-H", "Accept: application/vnd.github+json",
             ($ghApiBase + "/releases/tags/" + $Tag)
         )
     } catch {
@@ -176,8 +264,8 @@ if (-not $NoGithub) {
         $bodyFile = [System.IO.Path]::GetTempFileName()
         try {
             [System.IO.File]::WriteAllText($bodyFile, $body, (New-Object System.Text.UTF8Encoding($false)))
-            $relJson = Invoke-CurlJson -CurlExe $curlExe -Secret $ghToken -CurlArgs @(
-                "-sS", "-f", "-X", "POST", "-H", $ghAuth, "-H", "Accept: application/vnd.github+json",
+            $relJson = Invoke-CurlJsonWithConfig -CurlExe $curlExe -ConfigLines $ghAuthConfig -Secret $ghToken -CurlArgs @(
+                "-sS", "-f", "-X", "POST", "-H", "Accept: application/vnd.github+json",
                 "-H", "Content-Type: application/json", "--data-binary", ("@" + $bodyFile),
                 ($ghApiBase + "/releases")
             )
@@ -190,40 +278,51 @@ if (-not $NoGithub) {
     $uploadBase = ([string]$relObj.upload_url) -replace '\{[^}]+\}$', ''
     foreach ($asset in $resolvedAssets) {
         $encodedName = [Uri]::EscapeDataString($asset.Name)
-        $existing = $null
         if ($relObj.assets) {
-            foreach ($ea in $relObj.assets) {
-                if ([string]$ea.name -eq $asset.Name) { $existing = $ea; break }
+            foreach ($ea in @($relObj.assets)) {
+                if ($null -ne $ea -and [string]$ea.name -eq $asset.Name) {
+                    [void](Invoke-CurlJsonWithConfig -CurlExe $curlExe -ConfigLines $ghAuthConfig -Secret $ghToken -CurlArgs @(
+                        "-sS", "-f", "-X", "DELETE", "-H", "Accept: application/vnd.github+json",
+                        [string]$ea.url
+                    ))
+                }
             }
         }
-        if ($null -ne $existing) {
-            [void](Invoke-CurlJson -CurlExe $curlExe -Secret $ghToken -CurlArgs @(
-                "-sS", "-f", "-X", "DELETE", "-H", $ghAuth, "-H", "Accept: application/vnd.github+json",
-                [string]$existing.url
-            ))
-        }
-        [void](Invoke-CurlJson -CurlExe $curlExe -Secret $ghToken -CurlArgs @(
+        [void](Invoke-CurlJsonWithConfig -CurlExe $curlExe -ConfigLines $ghAuthConfig -Secret $ghToken -CurlArgs @(
             "-sS", "-f", "--retry", "3", "--retry-delay", "2",
-            "-X", "POST", "-H", $ghAuth, "-H", "Content-Type: application/zip",
+            "-X", "POST", "-H", "Content-Type: application/zip",
             "--data-binary", ("@" + $asset.FullName),
             ($uploadBase + "?name=" + $encodedName)
         ))
-        Write-Host ("[GITHUB] uploaded " + $asset.Name)
+        Write-Host ("[GITHUB] uploaded " + $asset.Name + " (" + $asset.Length + " bytes)")
     }
 
-    # Verify via API
-    $verifyJson = Invoke-CurlJson -CurlExe $curlExe -Secret $ghToken -CurlArgs @(
-        "-sS", "-f", "-H", $ghAuth, "-H", "Accept: application/vnd.github+json",
+    # Verify via API (check both filename and byte size)
+    $verifyJson = Invoke-CurlJsonWithConfig -CurlExe $curlExe -ConfigLines $ghAuthConfig -Secret $ghToken -CurlArgs @(
+        "-sS", "-f", "-H", "Accept: application/vnd.github+json",
         ($ghApiBase + "/releases/tags/" + $Tag)
     )
     $verifyObj = $verifyJson | ConvertFrom-Json
-    $ghNames = @($verifyObj.assets | ForEach-Object { [string]$_.name })
+    $ghAssets = @()
+    if ($verifyObj.assets) {
+        $ghAssets = @($verifyObj.assets | Where-Object { $null -ne $_ })
+    }
     foreach ($asset in $resolvedAssets) {
-        if ($ghNames -notcontains $asset.Name) {
+        $matched = $null
+        foreach ($ga in $ghAssets) {
+            if ([string]$ga.name -eq $asset.Name) {
+                $matched = $ga
+                break
+            }
+        }
+        if ($null -eq $matched) {
             throw ("GITHUB_VERIFY_FAIL: missing uploaded asset " + $asset.Name)
         }
+        if ($null -eq $matched.size -or [int64]$matched.size -ne [int64]$asset.Length) {
+            throw ("GITHUB_VERIFY_FAIL: size mismatch for " + $asset.Name + " (remote=" + $matched.size + ", local=" + $asset.Length + ")")
+        }
     }
-    Write-Host ("[GITHUB] VERIFY_OK assets=" + $ghNames.Count)
+    Write-Host ("[GITHUB] VERIFY_OK assets=" + $ghAssets.Count)
 }
 
 # 2. Gitee upload & verify
@@ -232,28 +331,31 @@ if (-not $NoGitee) {
     if (-not $gtToken) {
         throw "UPLOAD_FAIL: Missing GITEE_TOKEN / GITEE_ACCESS_TOKEN / ~/.gitee_token."
     }
+    $gtTokenEnc = [Uri]::EscapeDataString($gtToken)
     if (-not $NoPush) {
+        Assert-MainPushAllowed -Branch $branch -RemoteName $GT_REMOTE -RemoteUrl $GT_REMOTE_URL
         Ensure-GitRemote -Name $GT_REMOTE -Url $GT_REMOTE_URL
-        & git -C $root push $GT_REMOTE HEAD
-        if ($LASTEXITCODE -ne 0) { throw "Gitee git push HEAD failed" }
+        & git -C $root push $GT_REMOTE $branch
+        if ($LASTEXITCODE -ne 0) { throw ("Gitee git push branch failed: " + $branch) }
         & git -C $root push $GT_REMOTE $Tag
         if ($LASTEXITCODE -ne 0) { throw ("Gitee git push tag failed: " + $Tag) }
     }
 
     $gtApiBase = "https://gitee.com/api/v5/repos/" + $GT_REPO
+    $gtFormAuthConfig = @('form = "access_token=' + (Escape-CurlConfigValue -Value $gtToken) + '"')
     $gtRelJson = ""
     try {
-        $gtRelJson = Invoke-CurlJson -CurlExe $curlExe -Secret $gtToken -CurlArgs @(
-            "-sS", "-f", ($gtApiBase + "/releases/tags/" + $Tag + "?access_token=" + [Uri]::EscapeDataString($gtToken))
+        $gtGetRelCfg = @('url = "' + (Escape-CurlConfigValue -Value ($gtApiBase + "/releases/tags/" + $Tag + "?access_token=" + $gtTokenEnc)) + '"')
+        $gtRelJson = Invoke-CurlJsonWithConfig -CurlExe $curlExe -ConfigLines $gtGetRelCfg -Secret $gtToken -CurlArgs @(
+            "-sS", "-f"
         )
     } catch {
-        $gtRelJson = Invoke-CurlJson -CurlExe $curlExe -Secret $gtToken -CurlArgs @(
+        $gtRelJson = Invoke-CurlJsonWithConfig -CurlExe $curlExe -ConfigLines $gtFormAuthConfig -Secret $gtToken -CurlArgs @(
             "-sS", "-f", "-X", "POST",
-            "-F", ("access_token=" + $gtToken),
             "-F", ("tag_name=" + $Tag),
             "-F", ("name=" + $Tag),
             "-F", ("body=Release " + $Tag),
-            "-F", "target_commitish=HEAD",
+            "-F", ("target_commitish=" + $branch),
             ($gtApiBase + "/releases")
         )
     }
@@ -264,29 +366,66 @@ if (-not $NoGitee) {
         throw "GITEE_FAIL: unable to obtain release id."
     }
 
+    # Fetch existing attachments and delete any same-name old files before uploading
+    $gtListCfg = @('url = "' + (Escape-CurlConfigValue -Value ($gtApiBase + "/releases/" + $gtRelId + "/attach_files?page=1&per_page=100&access_token=" + $gtTokenEnc)) + '"')
+    $gtExistingJson = Invoke-CurlJsonWithConfig -CurlExe $curlExe -ConfigLines $gtListCfg -Secret $gtToken -CurlArgs @(
+        "-sS", "-f"
+    )
+    $gtExistingObj = $gtExistingJson | ConvertFrom-Json
+    $gtExistingAssets = @()
+    if ($null -ne $gtExistingObj) {
+        $gtExistingAssets = @($gtExistingObj | Where-Object { $null -ne $_ })
+    }
+
     foreach ($asset in $resolvedAssets) {
-        [void](Invoke-CurlJson -CurlExe $curlExe -Secret $gtToken -CurlArgs @(
+        foreach ($ea in $gtExistingAssets) {
+            if ([string]$ea.name -eq $asset.Name) {
+                $eaId = [string]$ea.id
+                if (-not $eaId) {
+                    throw ("GITEE_FAIL: existing attachment '" + $asset.Name + "' has no id; cannot delete before re-upload.")
+                }
+                $gtDelCfg = @('url = "' + (Escape-CurlConfigValue -Value ($gtApiBase + "/releases/" + $gtRelId + "/attach_files/" + $eaId + "?access_token=" + $gtTokenEnc)) + '"')
+                [void](Invoke-CurlJsonWithConfig -CurlExe $curlExe -ConfigLines $gtDelCfg -Secret $gtToken -CurlArgs @(
+                    "-sS", "-f", "-X", "DELETE"
+                ))
+                Write-Host ("[GITEE] deleted old attachment " + $asset.Name + " (id=" + $eaId + ")")
+            }
+        }
+
+        [void](Invoke-CurlJsonWithConfig -CurlExe $curlExe -ConfigLines $gtFormAuthConfig -Secret $gtToken -CurlArgs @(
             "-sS", "-f", "--retry", "3", "--retry-delay", "2",
             "-X", "POST",
-            "-F", ("access_token=" + $gtToken),
             "-F", ("file=@" + $asset.FullName),
             ($gtApiBase + "/releases/" + $gtRelId + "/attach_files")
         ))
-        Write-Host ("[GITEE] uploaded " + $asset.Name)
+        Write-Host ("[GITEE] uploaded " + $asset.Name + " (" + $asset.Length + " bytes)")
     }
 
-    # Verify via API
-    $gtVerifyJson = Invoke-CurlJson -CurlExe $curlExe -Secret $gtToken -CurlArgs @(
-        "-sS", "-f", ($gtApiBase + "/releases/" + $gtRelId + "/attach_files?access_token=" + [Uri]::EscapeDataString($gtToken))
+    # Verify via API (page=1&per_page=100; check both filename and byte size)
+    $gtVerifyJson = Invoke-CurlJsonWithConfig -CurlExe $curlExe -ConfigLines $gtListCfg -Secret $gtToken -CurlArgs @(
+        "-sS", "-f"
     )
     $gtVerifyObj = $gtVerifyJson | ConvertFrom-Json
-    $gtNames = @($gtVerifyObj | ForEach-Object { [string]$_.name })
+    $gtVerifyAssets = @()
+    if ($null -ne $gtVerifyObj) {
+        $gtVerifyAssets = @($gtVerifyObj | Where-Object { $null -ne $_ })
+    }
     foreach ($asset in $resolvedAssets) {
-        if ($gtNames -notcontains $asset.Name) {
+        $matched = $null
+        foreach ($ga in $gtVerifyAssets) {
+            if ([string]$ga.name -eq $asset.Name) {
+                $matched = $ga
+                break
+            }
+        }
+        if ($null -eq $matched) {
             throw ("GITEE_VERIFY_FAIL: missing uploaded asset " + $asset.Name)
         }
+        if ($null -eq $matched.size -or [int64]$matched.size -ne [int64]$asset.Length) {
+            throw ("GITEE_VERIFY_FAIL: size mismatch for " + $asset.Name + " (remote=" + $matched.size + ", local=" + $asset.Length + ")")
+        }
     }
-    Write-Host ("[GITEE] VERIFY_OK assets=" + $gtNames.Count)
+    Write-Host ("[GITEE] VERIFY_OK assets=" + $gtVerifyAssets.Count)
 }
 
 Write-Host "UPLOAD_RELEASE_OK"

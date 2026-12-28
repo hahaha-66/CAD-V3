@@ -194,6 +194,51 @@ function Write-GuestAsciiFile {
     }
 }
 
+function ConvertTo-AsciiJsonString {
+    param([string]$Value)
+    if ($null -eq $Value) {
+        return "null"
+    }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('"')
+    foreach ($ch in $Value.ToCharArray()) {
+        $code = [int][char]$ch
+        if ($ch -eq '"') {
+            [void]$sb.Append('\"')
+        } elseif ($ch -eq '\') {
+            [void]$sb.Append('\\')
+        } elseif ($code -eq 8) {
+            [void]$sb.Append('\b')
+        } elseif ($code -eq 12) {
+            [void]$sb.Append('\f')
+        } elseif ($code -eq 10) {
+            [void]$sb.Append('\n')
+        } elseif ($code -eq 13) {
+            [void]$sb.Append('\r')
+        } elseif ($code -eq 9) {
+            [void]$sb.Append('\t')
+        } elseif ($code -lt 32 -or $code -gt 126) {
+            [void]$sb.Append(('\u{0:x4}' -f $code))
+        } else {
+            [void]$sb.Append($ch)
+        }
+    }
+    [void]$sb.Append('"')
+    return $sb.ToString()
+}
+
+function ConvertTo-PureAsciiConfigJson {
+    param([hashtable]$Data)
+    $entries = @()
+    foreach ($key in ($Data.Keys | Sort-Object)) {
+        $val = $Data[$key]
+        $kJson = ConvertTo-AsciiJsonString -Value ([string]$key)
+        $vJson = ConvertTo-AsciiJsonString -Value ([string]$val)
+        $entries += ("  " + $kJson + ": " + $vJson)
+    }
+    return ("{`r`n" + ($entries -join ",`r`n") + "`r`n}`r`n")
+}
+
 $ver = Get-VersionTriple
 
 if ($DryRun) {
@@ -312,23 +357,30 @@ try {
     Ensure-GuestDir -GuestDir $guestOut
     Ensure-GuestDir -GuestDir $guestFixtures
 
+    $guestStageExe = $guestApp + "\CAD_plugin_stage.exe"
     $guestExe = $guestApp + "\" + $exeName
     $guestDriver = $guestSrc + "\run_xp_exe_e2e.py"
+    $guestConfig = $guestSrc + "\e2e_args.json"
     $guestBat = $guestSrc + "\run_xp_exe_e2e.bat"
 
-    Write-XpLog ("Uploading EXE to guest: " + $effExePath + " -> " + $guestExe)
-    Copy-HostToGuest -HostFile $effExePath -GuestFile $guestExe
+    # Upload to an ASCII-only staging path to avoid vmrun non-ASCII path issues;
+    # Python inside Guest copies it via Unicode API to the real Chinese filename CAD插件.exe.
+    Write-XpLog ("Uploading EXE to guest stage: " + $effExePath + " -> " + $guestStageExe)
+    Copy-HostToGuest -HostFile $effExePath -GuestFile $guestStageExe
 
     Write-XpLog ("Uploading driver script: " + $driverScript + " -> " + $guestDriver)
     Copy-HostToGuest -HostFile $driverScript -GuestFile $guestDriver
 
     # Use ASCII-safe filenames inside XP Guest to avoid codepage issues.
     $idx = 0
+    $firstGuestDwg = ""
     foreach ($dwg in $dwgFiles) {
         $idx += 1
         $guestDwgName = ("fixture_{0:D2}.dwg" -f $idx)
+        $guestDwgPath = $guestFixtures + "\" + $guestDwgName
+        if (-not $firstGuestDwg) { $firstGuestDwg = $guestDwgPath }
         Write-XpLog ("Uploading fixture: " + $dwg.Name + " -> " + $guestDwgName)
-        Copy-HostToGuest -HostFile $dwg.FullName -GuestFile ($guestFixtures + "\" + $guestDwgName)
+        Copy-HostToGuest -HostFile $dwg.FullName -GuestFile $guestDwgPath
     }
 
     foreach ($suf in @(".done", ".log", ".run.log", ".exit")) {
@@ -339,10 +391,24 @@ try {
         Remove-GuestFileQuiet -GuestFile ($guestOut + "\shot_" + $sn + ".ack")
     }
 
+    # Write pure-ASCII (\uXXXX-escaped UTF-8 JSON) config so Chinese EXE path survives any codepage.
+    $e2eConfig = @{
+        stage_exe = $guestStageExe
+        app_exe = $guestExe
+        fixtures_dir = $guestFixtures
+        out_dir = $guestOut
+        shots_dir = $guestOut
+        dwg_path = $firstGuestDwg
+        expected_version = $ver.VERSION
+        expected_product_version = $ver.PRODUCT_VERSION
+    }
+    $configJson = ConvertTo-PureAsciiConfigJson -Data $e2eConfig
+    Write-GuestAsciiFile -GuestFile $guestConfig -Content $configJson
+
     $batLines = @(
         "@echo off",
         ("cd /d " + $guestSrc),
-        ('"' + $guestPy + '" -B "' + $guestDriver + '" --app-exe "' + $guestExe + '" --fixtures-dir "' + $guestFixtures + '" --out-dir "' + $guestOut + '" --expected-version "' + $ver.VERSION + '" --expected-product-version "' + $ver.PRODUCT_VERSION + '" > "' + $guestOut + '\xp_exe_e2e.run.log" 2>&1'),
+        ('"' + $guestPy + '" -B "' + $guestDriver + '" --config "' + $guestConfig + '" > "' + $guestOut + '\xp_exe_e2e.run.log" 2>&1'),
         ('echo %ERRORLEVEL% > "' + $guestOut + '\xp_exe_e2e.exit"')
     )
     Write-GuestAsciiFile -GuestFile $guestBat -Content (($batLines -join "`r`n") + "`r`n")

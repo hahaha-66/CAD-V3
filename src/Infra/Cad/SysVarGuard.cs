@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using Autodesk.AutoCAD.ApplicationServices;
+using Autodesk.AutoCAD.DatabaseServices;
 
 namespace PureCS.Infra.Cad
 {
@@ -36,9 +37,19 @@ namespace PureCS.Infra.Cad
                 string name = VariableNames[index];
                 try
                 {
-                    _savedValues[index] =
-                        Application.GetSystemVariable(name);
-                    _saved[index] = true;
+                    object savedValue = Application.GetSystemVariable(name);
+                    if (savedValue != null)
+                    {
+                        _savedValues[index] = savedValue;
+                        _saved[index] = true;
+                    }
+                    else
+                    {
+                        _saved[index] = false;
+                        PluginLog.Warn(
+                            "System variable " + name +
+                            " returned null; skipping restore.");
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -53,14 +64,22 @@ namespace PureCS.Infra.Cad
         // V2 Source: src/autobh_lisp.py:605-608 (BH_LSP)
         public static void SetWorkingValue(string name, object value)
         {
+            string actualName = name;
+            if (string.Equals(name, "REGENAUTO", StringComparison.OrdinalIgnoreCase))
+            {
+                actualName = "REGENMODE";
+                PluginLog.Warn(
+                    "Mapped legacy system variable REGENAUTO to REGENMODE " +
+                    "for AutoCAD 2007 compatibility.");
+            }
             try
             {
-                Application.SetSystemVariable(name, value);
+                Application.SetSystemVariable(actualName, value);
             }
             catch (Exception ex)
             {
                 PluginLog.Warn(
-                    "Unable to set system variable " + name +
+                    "Unable to set system variable " + actualName +
                     ": " + ex.Message);
             }
         }
@@ -102,11 +121,20 @@ namespace PureCS.Infra.Cad
                     continue;
                 }
                 string name = VariableNames[index];
+                object restoreValue = _savedValues[index];
+                if (string.Equals(name, "CLAYER", StringComparison.OrdinalIgnoreCase))
+                {
+                    string requestedLayer = restoreValue as string;
+                    if (requestedLayer != null)
+                    {
+                        restoreValue = ResolveSafeRestoreLayer(requestedLayer);
+                    }
+                }
                 try
                 {
                     Application.SetSystemVariable(
                         name,
-                        _savedValues[index]);
+                        restoreValue);
                 }
                 catch (Exception ex)
                 {
@@ -115,6 +143,52 @@ namespace PureCS.Infra.Cad
                         ": " + ex.Message);
                 }
             }
+        }
+
+        // V2 Source: src/impurity_cleanup_cad_lisp_apply.py:424-441 (post-task CLAYER safety)
+        private static string ResolveSafeRestoreLayer(string requestedLayer)
+        {
+            if (string.IsNullOrEmpty(requestedLayer))
+            {
+                return requestedLayer;
+            }
+            string result = requestedLayer;
+            try
+            {
+                Document doc = Application.DocumentManager.MdiActiveDocument;
+                if (doc == null || doc.Database == null)
+                {
+                    return result;
+                }
+                Database db = doc.Database;
+                using (Transaction tr = db.TransactionManager.StartTransaction())
+                {
+                    LayerTable lt = (LayerTable)tr.GetObject(
+                        db.LayerTableId,
+                        OpenMode.ForRead);
+                    if (lt.Has(requestedLayer))
+                    {
+                        LayerTableRecord ltr = (LayerTableRecord)tr.GetObject(
+                            lt[requestedLayer],
+                            OpenMode.ForRead);
+                        if (ltr.IsLocked || ltr.IsFrozen || ltr.IsOff)
+                        {
+                            result = "0";
+                            PluginLog.Info(
+                                "SysVarGuard: saved CLAYER '" + requestedLayer +
+                                "' is locked/frozen/off; restoring CLAYER to '0'.");
+                        }
+                    }
+                    tr.Commit();
+                }
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Warn(
+                    "SysVarGuard: unable to verify saved CLAYER '" +
+                    requestedLayer + "' state: " + ex.Message);
+            }
+            return result;
         }
     }
 }

@@ -682,6 +682,21 @@ namespace PureCS.Jdpaint
             return false;
         }
 
+        private static byte[] ReadAllBytesShared(string path)
+        {
+            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (MemoryStream ms = new MemoryStream())
+            {
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = fs.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    ms.Write(buffer, 0, read);
+                }
+                return ms.ToArray();
+            }
+        }
+
         // V2 Source: src/jdpaint_samecolor/method_library.py:250-291 (read_mth_cached)
         public static byte[] ReadMthCached(string path)
         {
@@ -718,7 +733,7 @@ namespace PureCS.Jdpaint
                 FileInfo before = new FileInfo(path);
                 double beforeMtime = (before.LastWriteTimeUtc - epoch).TotalSeconds;
                 long beforeSize = before.Length;
-                data = File.ReadAllBytes(path);
+                data = ReadAllBytesShared(path);
                 FileInfo after = new FileInfo(path);
                 double afterMtime = (after.LastWriteTimeUtc - epoch).TotalSeconds;
                 long afterSize = after.Length;

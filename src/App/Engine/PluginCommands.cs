@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
@@ -19,9 +21,20 @@ namespace PureCS.App.Engine
 {
     public sealed class PluginEntry : IExtensionApplication
     {
+        private static readonly object _traceLock = new object();
+        private static PluginLogTraceListener _traceListener;
+
         // V2 Source: src/autobh.py:553-586 (run_once)
         public void Initialize()
         {
+            lock (_traceLock)
+            {
+                if (_traceListener == null)
+                {
+                    _traceListener = new PluginLogTraceListener();
+                    System.Diagnostics.Trace.Listeners.Add(_traceListener);
+                }
+            }
             PluginLog.Info(
                 "PureCS engine initialized " +
                 "(BH/NS/QG/DQ/PB/BZ/QC/JT/JTH + PURECS_*_REQ available).");
@@ -31,6 +44,65 @@ namespace PureCS.App.Engine
         public void Terminate()
         {
             PluginLog.Info("PureCS engine terminated.");
+            PluginLogTraceListener listener = null;
+            lock (_traceLock)
+            {
+                listener = _traceListener;
+                _traceListener = null;
+            }
+            if (listener != null)
+            {
+                try
+                {
+                    System.Diagnostics.Trace.Listeners.Remove(listener);
+                    listener.Dispose();
+                }
+                catch (System.Exception ex)
+                {
+                    PluginLog.Warn("PluginLogTraceListener teardown failed: " + ex.Message);
+                }
+            }
+        }
+
+        private sealed class PluginLogTraceListener : TraceListener
+        {
+            [ThreadStatic]
+            private static bool _inWrite;
+            [ThreadStatic]
+            private static StringBuilder _pendingLine;
+
+            public override void Write(string message)
+            {
+                if (_inWrite || string.IsNullOrEmpty(message)) return;
+                if (_pendingLine == null) _pendingLine = new StringBuilder();
+                _pendingLine.Append(message);
+            }
+
+            public override void WriteLine(string message)
+            {
+                if (_inWrite) return;
+                string combined = message ?? "";
+                if (_pendingLine != null && _pendingLine.Length > 0)
+                {
+                    _pendingLine.Append(combined);
+                    combined = _pendingLine.ToString();
+                    _pendingLine.Length = 0;
+                }
+                _inWrite = true;
+                try
+                {
+                    if (combined.Length > 0) PluginLog.Warn(combined);
+                }
+                catch (System.Exception ex)
+                {
+                    // Guard against recursive log writes inside Trace listener; emit to stderr only.
+                    Console.Error.WriteLine("PluginLogTraceListener write failed: " + ex.Message);
+                }
+                finally
+                {
+                    _inWrite = false;
+                }
+            }
         }
     }
 
