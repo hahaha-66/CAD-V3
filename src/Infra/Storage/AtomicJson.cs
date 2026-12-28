@@ -54,21 +54,6 @@ namespace PureCS.Infra.Storage
             }
 
             UTF8Encoding strictUtf8 = new UTF8Encoding(false, true);
-            Encoding fallback = null;
-            try
-            {
-                fallback = Encoding.GetEncoding(
-                    0,
-                    EncoderFallback.ExceptionFallback,
-                    DecoderFallback.ExceptionFallback);
-            }
-            catch (Exception ex)
-            {
-                Trace.TraceWarning(
-                    "AtomicJson: system ANSI encoding unavailable: " + ex.Message);
-                fallback = Encoding.Default;
-            }
-
             string text;
             try
             {
@@ -76,6 +61,21 @@ namespace PureCS.Infra.Storage
             }
             catch (DecoderFallbackException utf8Error)
             {
+                Encoding fallback = null;
+                try
+                {
+                    fallback = Encoding.GetEncoding(
+                        0,
+                        EncoderFallback.ExceptionFallback,
+                        DecoderFallback.ExceptionFallback);
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceWarning(
+                        "AtomicJson: system ANSI encoding unavailable: " + ex.Message);
+                    fallback = Encoding.Default;
+                }
+
                 try
                 {
                     text = fallback.GetString(rawBytes);
@@ -94,6 +94,11 @@ namespace PureCS.Infra.Storage
                 text = text.Substring(1);
             }
             return MiniJson.Parse(text);
+        }
+
+        private static bool IsTransientReplaceError(int nativeError)
+        {
+            return nativeError == 5 || nativeError == 32 || nativeError == 33;
         }
 
         // V2 Source: src/infra/storage/atomic_json.py:42-55 (retry_replace)
@@ -117,8 +122,13 @@ namespace PureCS.Infra.Storage
 
                 int nativeError = Marshal.GetLastWin32Error();
                 lastError = new IOException(
-                    "MoveFileEx failed (Win32 error " +
+                    "MoveFileEx failed replacing '" + (destination ?? "") +
+                    "' from '" + (source ?? "") + "' (Win32 error " +
                     nativeError.ToString(CultureInfo.InvariantCulture) + ").");
+                if (!IsTransientReplaceError(nativeError))
+                {
+                    throw lastError;
+                }
                 if (index + 1 < attempts && delay > 0.0)
                 {
                     int sleepMs = (int)Math.Round(delay * 1000.0);
@@ -220,6 +230,29 @@ namespace PureCS.Infra.Storage
             }
         }
 
+        private static byte[] ReadAllBytesShared(string path)
+        {
+            byte[] buffer = new byte[8192];
+            using (FileStream stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite))
+            using (MemoryStream output = new MemoryStream())
+            {
+                while (true)
+                {
+                    int read = stream.Read(buffer, 0, buffer.Length);
+                    if (read <= 0)
+                    {
+                        break;
+                    }
+                    output.Write(buffer, 0, read);
+                }
+                return output.ToArray();
+            }
+        }
+
         // V2 Source: src/infra/storage/atomic_json.py:92-100 (copy_file_atomically)
         public static void CopyFileAtomically(
             string source,
@@ -227,68 +260,14 @@ namespace PureCS.Infra.Storage
             int retries,
             double delay)
         {
-            byte[] rawBytes;
-            using (FileStream stream = new FileStream(
-                source,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite))
-            {
-                rawBytes = new byte[stream.Length];
-                int offset = 0;
-                while (offset < rawBytes.Length)
-                {
-                    int read = stream.Read(
-                        rawBytes,
-                        offset,
-                        rawBytes.Length - offset);
-                    if (read <= 0)
-                    {
-                        break;
-                    }
-                    offset += read;
-                }
-                if (offset != rawBytes.Length)
-                {
-                    byte[] shortened = new byte[offset];
-                    Array.Copy(rawBytes, shortened, offset);
-                    rawBytes = shortened;
-                }
-            }
+            byte[] rawBytes = ReadAllBytesShared(source);
             AtomicWriteBytes(destination, rawBytes, retries, delay);
         }
 
         // V2 Source: src/infra/storage/atomic_json.py:102-113 (read_json_dict)
         public static Dictionary<string, object> ReadJsonDict(string path)
         {
-            byte[] rawBytes;
-            using (FileStream stream = new FileStream(
-                path,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite))
-            {
-                rawBytes = new byte[stream.Length];
-                int offset = 0;
-                while (offset < rawBytes.Length)
-                {
-                    int read = stream.Read(
-                        rawBytes,
-                        offset,
-                        rawBytes.Length - offset);
-                    if (read <= 0)
-                    {
-                        break;
-                    }
-                    offset += read;
-                }
-                if (offset != rawBytes.Length)
-                {
-                    byte[] shortened = new byte[offset];
-                    Array.Copy(rawBytes, shortened, offset);
-                    rawBytes = shortened;
-                }
-            }
+            byte[] rawBytes = ReadAllBytesShared(path);
 
             object loaded = DecodeJsonValue(rawBytes);
             Dictionary<string, object> dictionary =
@@ -322,28 +301,7 @@ namespace PureCS.Infra.Storage
             {
                 try
                 {
-                    byte[] oldRawBytes;
-                    using (FileStream stream = new FileStream(
-                        path,
-                        FileMode.Open,
-                        FileAccess.Read,
-                        FileShare.ReadWrite))
-                    {
-                        oldRawBytes = new byte[stream.Length];
-                        int offset = 0;
-                        while (offset < oldRawBytes.Length)
-                        {
-                            int read = stream.Read(
-                                oldRawBytes,
-                                offset,
-                                oldRawBytes.Length - offset);
-                            if (read <= 0)
-                            {
-                                break;
-                            }
-                            offset += read;
-                        }
-                    }
+                    byte[] oldRawBytes = ReadAllBytesShared(path);
                     DecodeJsonValue(oldRawBytes);
                     AtomicWriteBytes(backupPath, oldRawBytes, retries, delay);
                 }

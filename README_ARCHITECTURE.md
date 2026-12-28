@@ -73,15 +73,12 @@ CAD插件_PureCS/
 ## 3. V3.0.0 两段式构建与统一门禁体系
 
 ```powershell
-# 一键两段式构建（含自动执行 parity_gate.ps1）
-.\build.bat
-# 或
+# 一键两段式构建（构建末尾自动执行 parity_gate.ps1 + arch_rules.ps1 + static_check.ps1 三重门禁）
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
-# 统一门禁体系
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 fast     # 提交前快检
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 verify   # 全量离线验证 + 构建 + 防走样
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 release  # 发版校验（要求 XP 回执）
+# 统一门禁体系（完整命令清单见 AGENTS.md）
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 fast
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 verify
 ```
 
 两段式构建流程：
@@ -89,7 +86,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 release
 1. 使用 `.NET 2.0 csc.exe /platform:x86 /warn:4 /warnaserror+ /optimize+ /codepage:65001` 编译引擎侧目录（`Contracts`、`Infra`、`Core`、`Tasks`、`App`、`App\Engine`）产出 `build\PureCS.Engine.dll`；
 2. 计算引擎 DLL 的 SHA256，自动生成 `build\gen\EmbeddedPluginHash.cs`；
 3. 编译宿主侧目录（`Contracts`、`Infra\Storage`、`App` 核心三文件、`Jdpaint`、`Ui`、`Ui\Jdpaint`、`App\Host` 与 `EmbeddedPluginHash.cs`），并以资源名 `PureCS.Engine.dll` 内嵌引擎 DLL，产出单文件 `dist\CAD插件.exe`；
-4. 任何编译警告均直接阻断构建；构建末尾自动调用 `tools\parity_gate.ps1` 强校验全部 12 条防走样契约。
+4. 任何编译警告均直接阻断构建；构建末尾自动执行 `tools\parity_gate.ps1` + `tools\arch_rules.ps1` + `tools\static_check.ps1` 三重门禁。
 
 版本信息以 `src\Contracts\Version.cs` 为唯一单源（`V3.0.0` / `3.0.0` / `3.0.0.0`，当前开发联调中 / 未封版）。
 

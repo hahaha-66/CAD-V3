@@ -762,12 +762,6 @@ namespace PureCS.Tools.LayoutGolden
             }
             bool first = true;
             w.Raw("{");
-            w.Key("bands", ref first); WriteBandsLeft(w, p.Bands);
-            w.Key("bands_full", ref first); WriteBandsFull(w, p.BandsFull);
-            w.Key("bands_multi", ref first); WriteBandsMulti(w, p.BandsMulti);
-            w.Key("bands_multi_fast", ref first); WriteBandsMultiFast(w, p.BandsMultiFast);
-            w.Key("has_multi", ref first); w.Bool(p.HasMulti);
-            w.Key("last_band", ref first); w.Int(p.LastBand);
             w.Key("left", ref first);
             w.Raw("[");
             if (p.Left != null)
@@ -781,23 +775,6 @@ namespace PureCS.Tools.LayoutGolden
             w.Raw("]");
             w.Key("max_band_thickness", ref first);
             w.NullableFloat(p.MaxBandThickness);
-            w.Key("probe_bands", ref first); WriteBandsLeft(w, p.ProbeBands);
-            w.Key("probe_full", ref first); WriteBandsFull(w, p.ProbeFull);
-            w.Key("probe_multi", ref first); WriteBandsMulti(w, p.ProbeMulti);
-            w.Key("probe_multi_fast", ref first); WriteBandsMultiFast(w, p.ProbeMultiFast);
-            w.Key("profile_area", ref first);
-            w.NullableFloat(p.ProfileArea);
-            w.Key("right", ref first);
-            w.Raw("[");
-            if (p.Right != null)
-            {
-                for (int i = 0; i < p.Right.Count; i++)
-                {
-                    if (i > 0) w.Raw(",");
-                    w.NullableFloat(p.Right[i]);
-                }
-            }
-            w.Raw("]");
             w.Key("spans", ref first);
             w.Raw("[");
             if (p.Spans != null)
@@ -810,17 +787,6 @@ namespace PureCS.Tools.LayoutGolden
             }
             w.Raw("]");
             w.Key("step", ref first); w.Float(p.Step);
-            w.Key("step_edges", ref first);
-            w.Raw("[");
-            if (p.StepEdges != null)
-            {
-                for (int i = 0; i < p.StepEdges.Count; i++)
-                {
-                    if (i > 0) w.Raw(",");
-                    w.Int(p.StepEdges[i]);
-                }
-            }
-            w.Raw("]");
             w.Raw("}");
         }
 
@@ -839,10 +805,6 @@ namespace PureCS.Tools.LayoutGolden
             w.Key("label_text_height", ref first); w.NullableFloat(p.LabelTextHeight);
             w.Key("label_width", ref first); w.Float(p.LabelWidth);
             w.Key("members", ref first); WriteContours(w, p.Members);
-            if (p.Profile != null)
-            {
-                w.Key("profile", ref first); WriteProfile(w, p.Profile);
-            }
             w.Key("rotated_bbox", ref first); w.Box(p.RotatedBBox);
             w.Key("rotated_center", ref first); w.Point(p.RotatedCenter);
             w.Key("rotation_angle", ref first); w.Float(p.RotationAngle);
@@ -858,7 +820,7 @@ namespace PureCS.Tools.LayoutGolden
             w.Raw("}");
         }
 
-        private static void WriteBoardItem(JsonStreamWriter w, BoardItem item)
+        private static void WriteBoardItem(JsonStreamWriter w, BoardItem item, bool includeProfile)
         {
             bool first = true;
             w.Raw("{");
@@ -885,7 +847,10 @@ namespace PureCS.Tools.LayoutGolden
             w.Key("members", ref first); WriteContours(w, item.Members);
             w.Key("order", ref first); w.NullableInt(item.Order);
             w.Key("plate", ref first); w.NullableInt(item.Plate);
-            w.Key("profile", ref first); WriteProfile(w, item.Profile);
+            if (includeProfile)
+            {
+                w.Key("profile", ref first); WriteProfile(w, item.Profile);
+            }
             w.Key("profile_base", ref first); w.NullableInt(item.ProfileBase);
             w.Key("rotated_bbox", ref first); w.Box(item.RotatedBBox);
             w.Key("rotated_center", ref first); w.Point(item.RotatedCenter);
@@ -925,7 +890,7 @@ namespace PureCS.Tools.LayoutGolden
                 for (int i = 0; i < b.Items.Count; i++)
                 {
                     if (i > 0) w.Raw(",");
-                    WriteBoardItem(w, b.Items[i]);
+                    WriteBoardItem(w, b.Items[i], true);
                 }
             }
             w.Raw("]");
@@ -1081,7 +1046,7 @@ namespace PureCS.Tools.LayoutGolden
                 for (int i = 0; i < lay.Items.Count; i++)
                 {
                     if (i > 0) w.Raw(",");
-                    WriteBoardItem(w, lay.Items[i]);
+                    WriteBoardItem(w, lay.Items[i], false);
                 }
             }
             w.Raw("]");

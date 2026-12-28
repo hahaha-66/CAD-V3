@@ -97,6 +97,7 @@ namespace PureCS.Ui.Jdpaint
                 ControlStyles.OptimizedDoubleBuffer,
                 true);
             DoubleBuffered = true;
+            AutoScaleMode = AutoScaleMode.None;
             Padding = new Padding(S(OUTER_PAD), S(OUTER_PAD), S(OUTER_PAD), 0);
 
             BuildLayout();
@@ -565,7 +566,7 @@ namespace PureCS.Ui.Jdpaint
             _previewNoteLabel.Text = snap.Note;
 
             _previewTable.SuspendLayout();
-            _previewTable.Controls.Clear();
+            Win32WindowHelper.ClearAndDisposeChildren(_previewTable);
             _previewTable.RowStyles.Clear();
 
             if (snap.Groups == null || snap.Groups.Count == 0)

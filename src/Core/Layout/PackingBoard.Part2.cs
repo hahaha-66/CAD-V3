@@ -56,62 +56,13 @@ namespace PureCS.Core.Layout
             BoardState board,
             LayoutOptions options)
         {
-            string[] features =
-                OptionsAndPieces._layout_pian_features(options);
-            if (board == null || board.Items == null)
-            {
-                return false;
-            }
-            for (int index = 0;
-                index < board.Items.Count;
-                index++)
-            {
-                BoardItem item = board.Items[index];
-                if (LayoutPart2.GetPianExpanded(item) ||
-                    !string.IsNullOrEmpty(
-                        LayoutPart2.GetPianSourceKey(item)))
-                {
-                    return true;
-                }
-                if (OptionsAndPieces._parse_pian_count(
-                    LayoutPart2.GetPianSourceLabel(item),
-                    features).HasValue)
-                {
-                    return true;
-                }
-                if (OptionsAndPieces._parse_pian_count(
-                    item.Label, features).HasValue)
-                {
-                    return true;
-                }
-            }
-            return false;
+            return Labels._board_has_pian_items(board, options);
         }
 
         // V2 Source: src/core/layout/labels.py:605-615 (_estimate_text_width_units)
         public static double _estimate_text_width_units(string text)
         {
-            double units = 0.0;
-            string value = text ?? "";
-            for (int index = 0; index < value.Length; index++)
-            {
-                char ch = value[index];
-                if ((int)ch > 127)
-                {
-                    units += 1.05;
-                }
-                else if (ch == ' ' || ch == '/' || ch == '-' ||
-                    ch == '.' || ch == '1' || ch == 'I' ||
-                    ch == 'i' || ch == 'l')
-                {
-                    units += 0.45;
-                }
-                else
-                {
-                    units += 0.65;
-                }
-            }
-            return Math.Max(0.6, units);
+            return Labels._estimate_text_width_units(text);
         }
 
         // V2 Source: src/core/layout/labels.py:911-951 (_build_board_footer_lines)
@@ -119,75 +70,19 @@ namespace PureCS.Core.Layout
             BoardState board,
             LayoutOptions options)
         {
+            if (board == null)
+            {
+                return new List<BoardFooterLine>();
+            }
             List<BoardFooterLine> lines =
-                new List<BoardFooterLine>();
-            int repeatCount = LayoutPart2.GetRepeatCount(board);
-            bool hasCopy = BoardHasPianItems(board, options);
-            string quantityText =
-                (options.Quantity ?? "").Trim();
-            if (hasCopy)
-            {
-                quantityText = (repeatCount > 1
-                    ? repeatCount
-                    : 1).ToString(CultureInfo.InvariantCulture);
-            }
-            List<string[]> rawLines = new List<string[]>();
-            rawLines.Add(new string[]
-            {
-                "material", (options.Material ?? "").Trim()
-            });
-            rawLines.Add(new string[] { "quantity", quantityText });
-            rawLines.Add(new string[]
-            {
-                "customer", (options.Customer ?? "").Trim()
-            });
-            List<string[]> active = new List<string[]>();
-            for (int index = 0; index < rawLines.Count; index++)
-            {
-                if (rawLines[index][1].Length > 0)
-                {
-                    active.Add(rawLines[index]);
-                }
-            }
-            if (hasCopy && repeatCount > 1)
-            {
-                active.Add(new string[]
-                {
-                    "repeat",
-                    "重复: " +
-                    repeatCount.ToString(CultureInfo.InvariantCulture) +
-                    "套"
-                });
-            }
-            if (active.Count == 0)
-            {
-                board.FooterLines = new List<string>();
-                return lines;
-            }
-            BBox box = board.Box;
-            double boardW = Math.Max(100.0, box.X1 - box.X0);
-            double maxLineW = boardW * 0.92;
-            double cx = (box.X0 + box.X1) / 2.0;
-            double baseH = Math.Max(
-                60.0, Math.Min(180.0, boardW * 0.11));
-            double topGap = Math.Max(
-                options.LabelGap, baseH * 0.35);
-            double y = box.Y0 - topGap;
+                Labels._build_board_footer_lines(
+                    board,
+                    options,
+                    LayoutPart2.GetRepeatCount(board));
             board.FooterLines = new List<string>();
-            for (int index = 0; index < active.Count; index++)
+            for (int index = 0; index < lines.Count; index++)
             {
-                string kind = active[index][0];
-                string text = active[index][1];
-                double estUnits = _estimate_text_width_units(text);
-                double lineH = baseH;
-                if (estUnits * lineH > maxLineW)
-                {
-                    lineH = Math.Max(24.0, maxLineW / estUnits);
-                }
-                lines.Add(new BoardFooterLine(
-                    kind, text, cx, y, lineH, maxLineW, 7));
-                board.FooterLines.Add(text);
-                y -= lineH + Math.Max(18.0, lineH * 0.35);
+                board.FooterLines.Add(lines[index].Text);
             }
             return lines;
         }
@@ -198,6 +93,10 @@ namespace PureCS.Core.Layout
             LayoutProgressCallback progressCb,
             string message)
         {
+            if (LayoutCancelBridge.IsCancelRequested())
+            {
+                throw new OperationCanceledException("排版规划已中断");
+            }
             double now = NowSeconds();
             if (state == null)
             {

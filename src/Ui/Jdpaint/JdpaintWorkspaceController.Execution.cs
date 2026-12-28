@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Threading;
+using PureCS.Contracts;
 using PureCS.Jdpaint;
 
 namespace PureCS.Ui.Jdpaint
@@ -35,7 +36,8 @@ namespace PureCS.Ui.Jdpaint
             }
             catch (Exception error)
             {
-                EmitLog("保存精雕模板配置失败：" + error.Message);
+                Trace.TraceWarning("SaveTemplateConfigIfChanged failed: " + error.Message);
+                EmitLog(ChineseErrorFormatter.Format("保存精雕模板配置失败：", error));
             }
         }
 
@@ -169,7 +171,8 @@ namespace PureCS.Ui.Jdpaint
                 }
                 catch (Exception ex)
                 {
-                    EmitLog("[点击设起点] 设置起点异常：" + ex.Message);
+                    Trace.TraceWarning("SetStartpointAtScreenPos failed: " + ex.Message);
+                    EmitLog(ChineseErrorFormatter.Format("[点击设起点] 设置起点异常：", ex));
                 }
                 bool ok = (sr != null && sr.Ok);
                 PostUi(delegate
@@ -382,7 +385,7 @@ namespace PureCS.Ui.Jdpaint
             if (string.IsNullOrEmpty(tplName))
             {
                 ParameterError err = new ParameterError("当前没有选择精雕模板。请从首页“精雕模板”下拉菜单选择，或点“刷新模板”。");
-                RaiseFaultAdvice(err.Message, false);
+                RaiseFaultAdvice(ChineseErrorFormatter.FormatMessage("", err.Message), false);
                 return;
             }
             _lastWorkerSource = string.IsNullOrEmpty(source) ? "card" : source;
@@ -452,7 +455,8 @@ namespace PureCS.Ui.Jdpaint
                 }
                 catch (Exception ex)
                 {
-                    EmitLog("  检查或关闭精雕残留路径向导时出错：" + ex.Message);
+                    Trace.TraceWarning("RequestCancel wizard close failed: " + ex.Message);
+                    EmitLog(ChineseErrorFormatter.Format("  检查或关闭精雕残留路径向导时出错：", ex));
                 }
             });
         }
@@ -502,11 +506,13 @@ namespace PureCS.Ui.Jdpaint
                     {
                         _lastRunOutcome = _cancelRequested ? "warning" : "error";
                         SetBusy(false);
-                        string shortErr = FirstLine(error.Message);
-                        EmitLog("执行失败（" + mode + "）：" + error.Message);
+                        string fmtErr = ChineseErrorFormatter.Format("", error);
+                        string shortErr = FirstLine(fmtErr);
+                        Trace.TraceWarning("JDPaint background task (" + mode + ") failed: " + error.Message);
+                        EmitLog(ChineseErrorFormatter.Format("执行失败（" + mode + "）：", error));
                         if (mode == "generate_template" && !_cancelRequested)
                         {
-                            RaiseFaultAdvice(error.Message, false);
+                            RaiseFaultAdvice(fmtErr, false);
                         }
                         else
                         {
@@ -523,7 +529,7 @@ namespace PureCS.Ui.Jdpaint
 
         private void RaiseFaultAdvice(string errorText, bool showDialog)
         {
-            string shortErr = FirstLine(errorText);
+            string shortErr = FirstLine(ChineseErrorFormatter.FormatMessage("", errorText));
             if (shortErr.Length > 120) shortErr = shortErr.Substring(0, 120) + "...";
             FaultAdvice advice = new FaultAdvice();
             advice.TaskName = "jdpaint_samecolor";

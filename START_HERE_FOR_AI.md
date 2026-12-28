@@ -2,7 +2,7 @@
 
 > 当前版本：**V3.0.0（开发联调中 / 未封版）**。
 > 开工前必读：[`AGENTS.md`](AGENTS.md) 与 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md)。
-> 只读基准仓：`C:\Users\HaHa\Desktop\ge\CAD插件_V1.7.16_T3交接独立版`（**永久只读，严禁修改/新建/删除**）。
+> 只读基准仓：`..\CAD插件_V1.7.16_T3交接独立版`（**永久只读，严禁修改/新建/删除**）。
 
 ## 1. 六层单向依赖架构
 
@@ -22,7 +22,7 @@
 
 ## 2. 关键构建、工具与产物
 
-- **编译脚本**：[`build.ps1`](build.ps1) / `build.bat`（两段式：引擎 DLL → 生成 SHA256 → 内嵌编译单 EXE → 自动跑 `tools\parity_gate.ps1`）。
+- **编译脚本**：[`build.ps1`](build.ps1) / `build.bat`（两段式：引擎 DLL → 生成 SHA256 → 内嵌编译单 EXE → 构建末尾自动执行 `parity_gate.ps1` + `arch_rules.ps1` + `static_check.ps1` 三重门禁）。
 - **中间产物**：`build\PureCS.Engine.dll`、`build\gen\EmbeddedPluginHash.cs`。
 - **交付产物**：`dist\CAD插件.exe`。
 - **根目录与说明资产**：[`LICENSE`](LICENSE)、[`README_TEMPLATE.txt`](README_TEMPLATE.txt)（发版打包说明模板）、[`XP虚拟机实测避坑指南.md`](XP虚拟机实测避坑指南.md)。
@@ -32,7 +32,6 @@
   - `tools\jdpaint_regression_live.ps1`（精雕 5.21 回归脚本，支持 `-Offline`）
   - `tools\xp_full_suite.ps1`、`tools\xp_tests\run_xp_exe_e2e.py`（XP SP3 真 EXE 端到端实测套件）
   - `tools\shot_cad.ps1`、`tools\cleanup_cad_temp.ps1`、`tools\send_esc.ps1`（AutoCAD 截图、临时文件清理、动态发送 ESC）
-- **Git 远端提醒**：`github`（`https://github.com/hahaha-66/CAD.git`）与 `gitee`（`https://gitee.com/hahaha1998/cad.git`）已绑定原 V2 仓库；首次推送前须先决定归档旧 V2 `main` 或推送至 `v3` 分支，**严禁盲目 `force-push`**。
 
 ## 3. 标准验证流程
 
@@ -43,15 +42,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 fast
 # 全量离线验证（静态检查 + 架构门禁 + 单测 + 构建 + 12 条防走样）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 verify
 
-# 夹具同步、精雕离线回归、XP 实测与发版预演
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\ensure_fixtures.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\jdpaint_regression_live.ps1 -Offline
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\xp_full_suite.ps1 -DryRun
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\release.ps1 -Promote -DryRun
-
 # 正式发版校验（需先具备 XP SP3 实测回执 build\state\xp_pass_receipt.json）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 release
 ```
+
+> 夹具同步、精雕回归、XP 实测、发版 `-Promote -Archive` 及 Git 远端提醒等完整命令清单统一以 [`AGENTS.md`](AGENTS.md) 为唯一事实源。
 
 ## 4. 改码前必查清单
 

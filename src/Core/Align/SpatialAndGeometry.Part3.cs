@@ -11,6 +11,7 @@ namespace PureCS.Core.Align
         // V2 Source: src/core/align/spatial_and_geometry.py:781-782 (_MEMBER_POINTS_CACHE)
         private static readonly Dictionary<MemberPointsCacheKey, List<Point2D>> _MEMBER_POINTS_CACHE =
             new Dictionary<MemberPointsCacheKey, List<Point2D>>();
+        private static readonly object _MEMBER_POINTS_CACHE_LOCK = new object();
 
         private sealed class MemberPointsCacheKey : IEquatable<MemberPointsCacheKey>
         {
@@ -399,9 +400,12 @@ namespace PureCS.Core.Align
             double sagKey = AlignMath.RoundToEven(sagValue, 4);
             MemberPointsCacheKey cacheKey = _member_points_cache_key(member, rawPoints, sagKey);
             List<Point2D> cached;
-            if (_MEMBER_POINTS_CACHE.TryGetValue(cacheKey, out cached))
+            lock (_MEMBER_POINTS_CACHE_LOCK)
             {
-                return cached;
+                if (_MEMBER_POINTS_CACHE.TryGetValue(cacheKey, out cached))
+                {
+                    return new List<Point2D>(cached);
+                }
             }
             List<Point2D> points = rawPoints != null
                 ? new List<Point2D>(rawPoints)
@@ -444,12 +448,15 @@ namespace PureCS.Core.Align
                 points.Add(new Point2D(box.Value.X1, box.Value.Y1));
                 points.Add(new Point2D(box.Value.X0, box.Value.Y1));
             }
-            if (_MEMBER_POINTS_CACHE.Count >= _MEMBER_POINTS_CACHE_MAX)
+            lock (_MEMBER_POINTS_CACHE_LOCK)
             {
-                _MEMBER_POINTS_CACHE.Clear();
+                if (_MEMBER_POINTS_CACHE.Count >= _MEMBER_POINTS_CACHE_MAX)
+                {
+                    _MEMBER_POINTS_CACHE.Clear();
+                }
+                _MEMBER_POINTS_CACHE[cacheKey] = points;
             }
-            _MEMBER_POINTS_CACHE[cacheKey] = points;
-            return points;
+            return new List<Point2D>(points);
         }
 
         // V2 Source: src/core/align/spatial_and_geometry.py:818-856 (_member_points)

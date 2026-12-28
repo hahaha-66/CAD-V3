@@ -77,6 +77,10 @@ namespace PureCS.Core.Impurity
             {
                 r += m;
             }
+            if (r >= m)
+            {
+                r = 0.0;
+            }
             return r;
         }
 

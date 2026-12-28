@@ -33,7 +33,8 @@ namespace PureCS.App.Engine
         {
             Dictionary<string, object> merged = SettingsSchema.DefaultGuiSettings();
             string path = GetSettingsFilePath();
-            if (!File.Exists(path))
+            string backupPath = AtomicJson.ResolveBackupPath(path, null);
+            if (!File.Exists(path) && (string.IsNullOrEmpty(backupPath) || !File.Exists(backupPath)))
             {
                 PluginLog.Info(
                     "PluginCommands.Settings: settings.json not found, using defaults: " +
@@ -42,7 +43,13 @@ namespace PureCS.App.Engine
             }
             try
             {
-                Dictionary<string, object> loaded = AtomicJson.ReadJsonDict(path);
+                List<string> warnings = new List<string>();
+                Dictionary<string, object> loaded = AtomicJson.LoadJsonWithBackup(
+                    path, backupPath, warnings, true, true);
+                for (int i = 0; i < warnings.Count; i++)
+                {
+                    PluginLog.Warn("PluginCommands.Settings: " + warnings[i].Trim());
+                }
                 if (loaded != null)
                 {
                     foreach (KeyValuePair<string, object> kv in loaded)
@@ -127,10 +134,28 @@ namespace PureCS.App.Engine
             AlignOptions alignOpts = new AlignOptions();
             alignOpts.AlignLayer = options.AlignLayer;
             alignOpts.CleanLayer = options.CleanLayer;
-            alignOpts.AlignTopOffset = GetSettingDouble(s, "align_top_offset", 0.0);
-            alignOpts.AlignBottomOffset = GetSettingDouble(s, "align_bottom_offset", 1500.0);
-            alignOpts.AlignLeftOffset = GetSettingDouble(s, "align_left_offset", 0.0);
-            alignOpts.AlignRightOffset = GetSettingDouble(s, "align_right_offset", 0.0);
+            try
+            {
+                Dictionary<string, object> normAlign = SettingsSchema.NormalizeAlignOptions(s);
+                alignOpts.AlignTopOffset = Convert.ToDouble(
+                    normAlign["align_top_offset"], CultureInfo.InvariantCulture);
+                alignOpts.AlignBottomOffset = Convert.ToDouble(
+                    normAlign["align_bottom_offset"], CultureInfo.InvariantCulture);
+                alignOpts.AlignLeftOffset = Convert.ToDouble(
+                    normAlign["align_left_offset"], CultureInfo.InvariantCulture);
+                alignOpts.AlignRightOffset = Convert.ToDouble(
+                    normAlign["align_right_offset"], CultureInfo.InvariantCulture);
+            }
+            catch (ArgumentException ex)
+            {
+                PluginLog.Warn(
+                    "PluginCommands.Settings: invalid align options, using defaults: " +
+                    ex.Message);
+                alignOpts.AlignTopOffset = 0.0;
+                alignOpts.AlignBottomOffset = 1500.0;
+                alignOpts.AlignLeftOffset = 0.0;
+                alignOpts.AlignRightOffset = 0.0;
+            }
             alignOpts.AlignUnlabeledMode = SettingsSchema.NormalizeAlignUnlabeledMode(
                 GetSettingRaw(s, "align_unlabeled_mode"));
             alignOpts.AlignAutoLabelColor = GetSettingColor(
@@ -201,16 +226,46 @@ namespace PureCS.App.Engine
                 s, "clean_layer", Defaults.CLEAN_DEFAULT_LAYER);
 
             DimensionOptions dimOpts = new DimensionOptions();
-            dimOpts.Color = GetSettingColor(
-                s,
-                "dimension_color",
-                SettingsSchema.DIMENSION_COLOR_BY_LABEL,
-                1,
-                255,
-                Defaults.DIMENSION_DEFAULT_COLOR);
-            dimOpts.TextHeight = GetSettingDouble(s, "dimension_text_height", 100.0);
-            dimOpts.Decimals = GetSettingDimensionDecimals(s, "dimension_decimals", 0);
-            dimOpts.Offset = GetSettingDouble(s, "dimension_offset", 10.0);
+            try
+            {
+                Dictionary<string, object> normDim = SettingsSchema.NormalizeDimensionOptions(
+                    GetSettingRaw(s, "dimension_color"),
+                    GetSettingRaw(s, "dimension_text_height"),
+                    GetSettingRaw(s, "dimension_mode"),
+                    GetSettingRaw(s, "dimension_decimals"),
+                    GetSettingRaw(s, "dimension_offset"));
+                options.Mode = Convert.ToString(normDim["mode"], CultureInfo.InvariantCulture);
+                dimOpts.Color = Convert.ToInt32(normDim["color"], CultureInfo.InvariantCulture);
+                dimOpts.TextHeight = Convert.ToDouble(normDim["text_height"], CultureInfo.InvariantCulture);
+                dimOpts.Decimals = Convert.ToInt32(normDim["decimals"], CultureInfo.InvariantCulture);
+                dimOpts.Offset = Convert.ToDouble(normDim["offset"], CultureInfo.InvariantCulture);
+            }
+            catch (ArgumentException ex)
+            {
+                PluginLog.Warn(
+                    "PluginCommands.Settings: invalid dimension options, falling back per field: " +
+                    ex.Message);
+                options.Mode = SettingsSchema.NormalizeDimensionMode(
+                    GetSettingRaw(s, "dimension_mode"));
+                dimOpts.Color = GetSettingColor(
+                    s,
+                    "dimension_color",
+                    SettingsSchema.DIMENSION_COLOR_BY_LABEL,
+                    1,
+                    255,
+                    Defaults.DIMENSION_DEFAULT_COLOR);
+                double th = GetSettingDouble(s, "dimension_text_height", 100.0);
+                if (th < SettingsSchema.DIMENSION_TEXT_HEIGHT_MIN ||
+                    th > SettingsSchema.DIMENSION_TEXT_HEIGHT_MAX)
+                {
+                    PluginLog.Warn(
+                        "PluginCommands.Settings: dimension_text_height out of range, using default 100.0.");
+                    th = 100.0;
+                }
+                dimOpts.TextHeight = th;
+                dimOpts.Decimals = GetSettingDimensionDecimals(s, "dimension_decimals", 0);
+                dimOpts.Offset = GetSettingDimensionOffsetMm(s, "dimension_offset", 10.0);
+            }
             dimOpts.DimensionLayer = GetSettingLayer(
                 s, "dimension_layer", Defaults.DIMENSION_DEFAULT_LAYER);
             options.DimensionOptions = dimOpts;
@@ -223,6 +278,7 @@ namespace PureCS.App.Engine
             QcRunOptions options = new QcRunOptions();
             options.Interactive = true;
             options.RemoveSubsumed = true;
+            options.OverlapConfirm = GetSettingBool(s, "overlap_confirm", true);
             options.CleanLayer = GetSettingLayer(
                 s, "clean_layer", Defaults.CLEAN_DEFAULT_LAYER);
             return options;
@@ -392,6 +448,29 @@ namespace PureCS.App.Engine
             {
                 PluginLog.Warn(
                     "PluginCommands.Settings: invalid dimension_decimals, using default: " +
+                    ex.Message);
+                return fallback;
+            }
+        }
+
+        private static double GetSettingDimensionOffsetMm(
+            Dictionary<string, object> dict,
+            string key,
+            double fallback)
+        {
+            object raw = GetSettingRaw(dict, key);
+            if (raw == null)
+            {
+                return fallback;
+            }
+            try
+            {
+                return SettingsSchema.NormalizeDimensionOffsetMm(raw);
+            }
+            catch (ArgumentException ex)
+            {
+                PluginLog.Warn(
+                    "PluginCommands.Settings: invalid dimension_offset, using default: " +
                     ex.Message);
                 return fallback;
             }

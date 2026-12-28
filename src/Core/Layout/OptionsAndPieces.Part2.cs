@@ -27,9 +27,14 @@ namespace PureCS.Core.Layout
         public static string[] _layout_pian_features(object options)
         {
             object raw = null;
+            LayoutOptions opts = options as LayoutOptions;
             IDictionary<string, object> map =
                 options as IDictionary<string, object>;
-            if (map != null)
+            if (opts != null)
+            {
+                raw = opts.LayoutPianFeatures;
+            }
+            else if (map != null)
             {
                 raw = GetValue(map, "layout_pian_features");
             }

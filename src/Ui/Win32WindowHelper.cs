@@ -295,6 +295,58 @@ namespace PureCS.Ui
             return new RedrawFreezeScope(control);
         }
 
+        /// <summary>
+        /// Removes and disposes all child controls in reverse order to prevent WinForms HWND/GDI leaks.
+        /// </summary>
+        public static void ClearAndDisposeChildren(Control container)
+        {
+            if (container == null || container.IsDisposed) return;
+            for (int i = container.Controls.Count - 1; i >= 0; i--)
+            {
+                Control child = container.Controls[i];
+                container.Controls.RemoveAt(i);
+                if (child != null && !child.IsDisposed)
+                {
+                    child.Dispose();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Safely executes or asynchronously marshals an action onto the control's UI thread.
+        /// Guards against disposed controls, uncreated handles, and race conditions during form close.
+        /// </summary>
+        public static void PostUiSafe(Control ctrl, MethodInvoker action)
+        {
+            if (action == null || ctrl == null || ctrl.IsDisposed || ctrl.Disposing || !ctrl.IsHandleCreated)
+            {
+                return;
+            }
+            if (!ctrl.InvokeRequired)
+            {
+                action();
+                return;
+            }
+            try
+            {
+                ctrl.BeginInvoke(new MethodInvoker(delegate
+                {
+                    if (!ctrl.IsDisposed && !ctrl.Disposing)
+                    {
+                        action();
+                    }
+                }));
+            }
+            catch (ObjectDisposedException ex)
+            {
+                Trace.TraceWarning("PostUiSafe skipped disposed control: " + ex.Message);
+            }
+            catch (InvalidOperationException ex)
+            {
+                Trace.TraceWarning("PostUiSafe skipped invalid handle: " + ex.Message);
+            }
+        }
+
         private sealed class RedrawFreezeScope : IDisposable
         {
             private readonly Control _control;

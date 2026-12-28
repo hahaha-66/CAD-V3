@@ -44,7 +44,7 @@ namespace PureCS.Tasks
             if (result.Items.Count != plan.Layout.Items.Count)
             {
                 return Fail(result,
-                    "Internal alignment item mismatch.");
+                    "水平对齐内部项数量不一致。");
             }
 
             double minBottom;
@@ -163,9 +163,10 @@ namespace PureCS.Tasks
                     planItem.ShapeTarget == null)
                 {
                     return AddProblem(result,
-                        "Missing shape placement data for item " +
+                        "水平对齐第 " +
                         planItem.Order.ToString(
-                            CultureInfo.InvariantCulture) + ".");
+                            CultureInfo.InvariantCulture) +
+                        " 项缺少图形定位数据。");
                 }
 
                 List<string> copyHandles = new List<string>();
@@ -199,7 +200,7 @@ namespace PureCS.Tasks
                         result,
                         measureError.Length > 0
                             ? measureError
-                            : "No bounding box for copied contour.");
+                            : "无法计算复制轮廓的外包围框。");
                 }
 
                 BBox box = measured.Value;
@@ -271,9 +272,10 @@ namespace PureCS.Tasks
             if (item.RotationPoint == null ||
                 item.RotationAngle == null)
             {
-                return "Missing rotation data for item " +
+                return "水平对齐第 " +
                     item.Order.ToString(
-                        CultureInfo.InvariantCulture) + ".";
+                        CultureInfo.InvariantCulture) +
+                    " 项缺少旋转数据。";
             }
             bool committed = false;
             using (Transaction transaction =
@@ -304,9 +306,9 @@ namespace PureCS.Tasks
                                 out id))
                         {
                             return AddHandleProblem(
-                                "Missing source contour " +
+                                "找不到源轮廓对象 " +
                                 (member == null ? "" :
-                                    member.Handle) + ".");
+                                    member.Handle) + "。");
                         }
                         Entity source =
                             transaction.GetObject(
@@ -315,8 +317,8 @@ namespace PureCS.Tasks
                         if (source == null)
                         {
                             return AddHandleProblem(
-                                "Source is not an entity: " +
-                                member.Handle + ".");
+                                "源对象不是有效图元：" +
+                                member.Handle + "。");
                         }
                         Entity copy =
                             source.GetTransformedCopy(
@@ -324,8 +326,8 @@ namespace PureCS.Tasks
                         if (copy == null)
                         {
                             return AddHandleProblem(
-                                "Unable to clone contour " +
-                                member.Handle + ".");
+                                "无法复制轮廓对象 " +
+                                member.Handle + "。");
                         }
                         modelSpace.AppendEntity(copy);
                         transaction.AddNewlyCreatedDBObject(

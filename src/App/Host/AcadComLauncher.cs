@@ -51,12 +51,12 @@ namespace PureCS.Host
         private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
         private delegate void ComWorkAction();
 
+        private const int FOCUS_BATCH_SIZE = 50;
         private sealed class ComWorkItem
         {
             internal readonly ComWorkAction Action;
             internal Exception Error;
             internal bool Completed;
-
             internal ComWorkItem(ComWorkAction action) { Action = action; }
         }
 
@@ -76,6 +76,16 @@ namespace PureCS.Host
         private static extern bool IsWindow(IntPtr hWnd);
         [DllImport("user32.dll")]
         private static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+        [DllImport("user32.dll")]
+        private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+        [DllImport("user32.dll")]
+        private static extern bool BringWindowToTop(IntPtr hWnd);
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
 
         private readonly object _queueLock = new object();
         private readonly Queue<ComWorkItem> _workQueue = new Queue<ComWorkItem>();
@@ -206,7 +216,7 @@ namespace PureCS.Host
                         _staThread.IsBackground = true;
                         _staThread.Name = "PureCS_AcadComSta";
                         try { _staThread.SetApartmentState(ApartmentState.STA); }
-                        catch (Exception ex) { Trace.TraceWarning("SetApartmentState(STA) failed: " + ex.Message); }
+                        catch (Exception ex) { Trace.TraceWarning("Failed to set STA apartment: " + ex.Message); }
                         _staThread.Start();
                     }
                     staRef = _staThread;
@@ -263,14 +273,7 @@ namespace PureCS.Host
                     }
                     try { item.Action(); }
                     catch (Exception ex) { item.Error = ex; }
-                    finally
-                    {
-                        lock (item)
-                        {
-                            item.Completed = true;
-                            Monitor.PulseAll(item);
-                        }
-                    }
+                    finally { lock (item) { item.Completed = true; Monitor.PulseAll(item); } }
                 }
             }
             finally
@@ -336,10 +339,7 @@ namespace PureCS.Host
                 error = ChineseErrorFormatter.Format("", ex);
                 return false;
             }
-            finally
-            {
-                SafeReleaseCom(doc);
-            }
+            finally { SafeReleaseCom(doc); }
         }
 
         internal bool LaunchTaskCommand(string commandName, Dictionary<string, object> settings, out string error)
@@ -417,10 +417,7 @@ namespace PureCS.Host
                 Log(error);
                 return false;
             }
-            finally
-            {
-                SafeReleaseCom(doc);
-            }
+            finally { SafeReleaseCom(doc); }
         }
 
         internal bool EnsureEngineLoaded(out string dllPath, out string error)
@@ -478,10 +475,7 @@ namespace PureCS.Host
                     Trace.TraceWarning("CancelCurrentCommand fallback failed: " + ex.Message);
                     return false;
                 }
-                finally
-                {
-                    SafeReleaseCom(doc);
-                }
+                finally { SafeReleaseCom(doc); }
             }
             if (sent) Log("已向 AutoCAD 发送 ESC 中止当前命令。");
             else error = "未找到可发送 ESC 的 AutoCAD 窗口。";
@@ -500,11 +494,7 @@ namespace PureCS.Host
                     if (h.Length > 0 && IsHexHandle(h)) valid.Add(h);
                 }
             }
-            if (valid.Count == 0)
-            {
-                error = "没有可供定位的有效图元句柄。";
-                return false;
-            }
+            if (valid.Count == 0) { error = "没有可供定位的有效图元句柄。"; return false; }
 
             string localError = "";
             bool localOk = false;
@@ -527,30 +517,28 @@ namespace PureCS.Host
             try
             {
                 doc = GetActiveDocument(_acadApp, true);
-                if (doc == null)
-                {
-                    error = "AutoCAD 中没有活动图纸。";
-                    return false;
-                }
-                if (!WaitCommandIdleUnlocked(doc, 1500))
-                {
-                    SendEscapeToMainWindowUnlocked();
-                    WaitCommandIdleUnlocked(doc, 1000);
-                }
-                StringBuilder lisp = new StringBuilder();
-                lisp.Append("(progn (setq _pcs_ss (ssadd))");
-                for (int i = 0; i < valid.Count; i++)
-                {
-                    lisp.Append(" (setq _pcs_e (handent \"").Append(valid[i]).Append("\"))");
-                    lisp.Append(" (if _pcs_e (ssadd _pcs_e _pcs_ss))");
-                }
-                lisp.Append(" (if (> (sslength _pcs_ss) 0)");
-                lisp.Append(" (progn (sssetfirst nil _pcs_ss) (command \"_.ZOOM\" \"_O\" _pcs_ss \"\"))");
-                lisp.Append(" (princ \"\\n未找到指定句柄图元。\"))");
-                lisp.Append(" (setq _pcs_ss nil _pcs_e nil)(princ))\n");
-
+                if (doc == null) { error = "AutoCAD 中没有活动图纸。"; return false; }
+                if (!WaitCommandIdleUnlocked(doc, 1500)) { SendEscapeToMainWindowUnlocked(); WaitCommandIdleUnlocked(doc, 1000); }
                 ActivateAutoCadWindowUnlocked();
-                InvokeMethod(doc, "SendCommand", new object[] { lisp.ToString() });
+                InvokeMethod(doc, "SendCommand", new object[] { "(setq _pcs_ss (ssadd))(princ)\n" });
+                for (int offset = 0; offset < valid.Count; offset += FOCUS_BATCH_SIZE)
+                {
+                    int end = Math.Min(offset + FOCUS_BATCH_SIZE, valid.Count);
+                    StringBuilder lisp = new StringBuilder();
+                    lisp.Append("(progn");
+                    for (int i = offset; i < end; i++)
+                    {
+                        lisp.Append(" (setq _pcs_e (handent \"").Append(valid[i]).Append("\"))");
+                        lisp.Append(" (if _pcs_e (ssadd _pcs_e _pcs_ss))");
+                    }
+                    lisp.Append(" (princ))\n");
+                    InvokeMethod(doc, "SendCommand", new object[] { lisp.ToString() });
+                }
+                string finishLisp = "(if (> (sslength _pcs_ss) 0)" +
+                    " (progn (sssetfirst nil _pcs_ss) (command \"_.ZOOM\" \"_O\" _pcs_ss \"\"))" +
+                    " (princ \"\\n未找到指定句柄图元。\"))" +
+                    "(setq _pcs_ss nil _pcs_e nil)(princ)\n";
+                InvokeMethod(doc, "SendCommand", new object[] { finishLisp });
                 Log("已在 AutoCAD 中定位 " + valid.Count.ToString(CultureInfo.InvariantCulture) + " 个句柄。");
                 return true;
             }
@@ -561,10 +549,7 @@ namespace PureCS.Host
                 Log(error);
                 return false;
             }
-            finally
-            {
-                SafeReleaseCom(doc);
-            }
+            finally { SafeReleaseCom(doc); }
         }
 
         private bool EnsureConnectedUnlocked(bool activateWindow, bool cancelIfBusy, out string drawingName, out string error)
@@ -577,13 +562,16 @@ namespace PureCS.Host
             try
             {
                 doc = GetActiveDocument(app, false);
-                if (doc == null)
-                {
-                    error = "AutoCAD 已运行，但当前没有打开任何图纸。请先新建或打开图纸。";
-                    return false;
-                }
+                if (doc == null) { error = "AutoCAD 已运行，但当前没有打开任何图纸。请先新建或打开图纸。"; return false; }
                 object nameObj = InvokeGet(doc, "Name");
                 if (nameObj != null) drawingName = Convert.ToString(nameObj, CultureInfo.InvariantCulture) ?? "";
+                try
+                {
+                    object ws = InvokeMethod(doc, "GetVariable", new object[] { "WRITESTAT" });
+                    if (ws != null && Convert.ToInt32(ws, CultureInfo.InvariantCulture) == 0)
+                        Trace.TraceWarning("Active drawing is read-only (WRITESTAT=0): " + drawingName);
+                }
+                catch (Exception ex) { Trace.TraceWarning("GetVariable(WRITESTAT) failed: " + ex.Message); }
                 if (cancelIfBusy && GetCmdActive(doc) > 0)
                 {
                     Log("检测到 AutoCAD 正处于活动命令中，正在发送 ESC 清理…");
@@ -606,10 +594,7 @@ namespace PureCS.Host
                 error = ChineseErrorFormatter.Format("连接 AutoCAD 失败：", ex);
                 return false;
             }
-            finally
-            {
-                SafeReleaseCom(doc);
-            }
+            finally { SafeReleaseCom(doc); }
         }
 
         private bool EnsureEngineLoadedUnlocked(out string dllPath, out string error)
@@ -639,11 +624,7 @@ namespace PureCS.Host
             try
             {
                 doc = GetActiveDocument(_acadApp, true);
-                if (doc == null)
-                {
-                    error = "AutoCAD 中没有活动图纸，无法加载引擎。";
-                    return false;
-                }
+                if (doc == null) { error = "AutoCAD 中没有活动图纸，无法加载引擎。"; return false; }
 
                 long hwnd = GetMainWindowHwndUnlocked();
                 string docKey = BuildDocumentKey(doc, hwnd);
@@ -682,10 +663,7 @@ namespace PureCS.Host
                 Log(error);
                 return false;
             }
-            finally
-            {
-                SafeReleaseCom(doc);
-            }
+            finally { SafeReleaseCom(doc); }
         }
 
         private bool SendAndVerifyNetloadUnlocked(object doc, long hwnd, string docKey, string dllPath, string sha256, out string error)
@@ -710,6 +688,11 @@ namespace PureCS.Host
                 {
                     try { InvokeMethod(doc, "SetVariable", new object[] { "CMDECHO", 0 }); }
                     catch (Exception ex) { Log("临时静音 CMDECHO 跳过：" + ex.Message); }
+                }
+                if (hasOldFiledia)
+                {
+                    try { InvokeMethod(doc, "SetVariable", new object[] { "FILEDIA", 0 }); }
+                    catch (Exception ex) { Log("临时关闭 FILEDIA 跳过：" + ex.Message); }
                 }
 
                 InvokeMethod(doc, "SendCommand", new object[] { loadExpr });
@@ -804,11 +787,7 @@ namespace PureCS.Host
                     return read > 0 ? Encoding.UTF8.GetString(buf, 0, read) : "";
                 }
             }
-            catch (Exception ex)
-            {
-                Trace.TraceWarning("ReadLogDeltaSince failed: " + ex.Message);
-                return "";
-            }
+            catch (Exception ex) { Trace.TraceWarning("ReadLogDeltaSince failed: " + ex.Message); return ""; }
         }
 
         private bool TryAcquireActiveApp(bool verbose, out object app, out string error)
@@ -866,6 +845,14 @@ namespace PureCS.Host
             }
 
             app = null;
+            bool hasAcadProc = false;
+            try { hasAcadProc = Process.GetProcessesByName("acad").Length > 0; }
+            catch (Exception ex) { Trace.TraceWarning("GetProcessesByName(acad) failed: " + ex.Message); }
+            if (hasAcadProc)
+            {
+                error = "检测到 AutoCAD 进程已在运行，但无法通过 COM 连接。可能原因：权限不一致（管理员/普通权限）或 AutoCAD 尚未就绪（正在启动或弹出对话框）。";
+                return false;
+            }
             string installed = FindInstalledAutoCadExe();
             error = installed.Length > 0
                 ? "未检测到运行中的 AutoCAD。请先打开 AutoCAD（本机检测到：" + installed + "），并打开需要处理的图纸。"
@@ -876,14 +863,8 @@ namespace PureCS.Host
         private static void SafeReleaseCom(object obj)
         {
             if (obj == null) return;
-            try
-            {
-                if (Marshal.IsComObject(obj)) Marshal.ReleaseComObject(obj);
-            }
-            catch (Exception ex)
-            {
-                Trace.TraceWarning("SafeReleaseCom failed: " + ex.Message);
-            }
+            try { if (Marshal.IsComObject(obj)) Marshal.ReleaseComObject(obj); }
+            catch (Exception ex) { Trace.TraceWarning("SafeReleaseCom failed: " + ex.Message); }
         }
 
         private void ResetConnectionUnlocked()
@@ -950,15 +931,8 @@ namespace PureCS.Host
         private long GetMainWindowHwndUnlocked()
         {
             if (_acadApp == null) return 0;
-            try
-            {
-                object h = InvokeGet(_acadApp, "HWND");
-                if (h != null) return Convert.ToInt64(h, CultureInfo.InvariantCulture);
-            }
-            catch (Exception ex)
-            {
-                Trace.TraceWarning("GetMainWindowHwndUnlocked failed: " + ex.Message);
-            }
+            try { object h = InvokeGet(_acadApp, "HWND"); if (h != null) return Convert.ToInt64(h, CultureInfo.InvariantCulture); }
+            catch (Exception ex) { Trace.TraceWarning("GetMainWindowHwndUnlocked failed: " + ex.Message); }
             return 0;
         }
 
@@ -972,12 +946,23 @@ namespace PureCS.Host
             {
                 if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
                 else if (!IsWindowVisible(hwnd)) ShowWindow(hwnd, SW_SHOW);
-                SetForegroundWindow(hwnd);
+                if (!SetForegroundWindow(hwnd))
+                {
+                    IntPtr fg = GetForegroundWindow();
+                    uint dummy;
+                    uint fgTid = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out dummy) : 0;
+                    uint curTid = GetCurrentThreadId();
+                    bool attached = false;
+                    try
+                    {
+                        if (fgTid != 0 && fgTid != curTid) attached = AttachThreadInput(curTid, fgTid, true);
+                        BringWindowToTop(hwnd);
+                        SetForegroundWindow(hwnd);
+                    }
+                    finally { if (attached) AttachThreadInput(curTid, fgTid, false); }
+                }
             }
-            catch (Exception ex)
-            {
-                Trace.TraceWarning("ActivateAutoCadWindowUnlocked failed: " + ex.Message);
-            }
+            catch (Exception ex) { Trace.TraceWarning("ActivateAutoCadWindowUnlocked failed: " + ex.Message); }
         }
 
         private bool SendEscapeToMainWindowUnlocked()

@@ -34,6 +34,12 @@ namespace PureCS.Host
         private static extern bool IsIconic(IntPtr hWnd);
 
         [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [DllImport("user32.dll")]
         private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
         [DllImport("user32.dll")]
@@ -328,7 +334,7 @@ namespace PureCS.Host
 
         private static int RunDesktopApp()
         {
-            bool createdNew;
+            bool createdNew = false;
             Mutex mutex = null;
             try
             {
@@ -357,6 +363,11 @@ namespace PureCS.Host
             {
                 if (mutex != null)
                 {
+                    if (createdNew)
+                    {
+                        try { mutex.ReleaseMutex(); }
+                        catch (ApplicationException ex) { Trace.TraceWarning("Mutex release failed: " + ex.Message); }
+                    }
                     try { mutex.Close(); }
                     catch (Exception ex) { Trace.TraceWarning("Mutex close failed: " + ex.Message); }
                 }
@@ -515,10 +526,18 @@ namespace PureCS.Host
 
         private static void ActivateExistingHostWindow()
         {
+            string currentProcName = "";
+            try { currentProcName = Process.GetCurrentProcess().ProcessName; }
+            catch (Exception ex) { Trace.TraceWarning("GetCurrentProcess name failed: " + ex.Message); }
+
             IntPtr found = IntPtr.Zero;
             StringBuilder title = new StringBuilder(256);
             EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
             {
+                if (!IsWindowVisible(hWnd))
+                {
+                    return true;
+                }
                 title.Length = 0;
                 int len = GetWindowText(hWnd, title, title.Capacity);
                 if (len > 0)
@@ -526,6 +545,29 @@ namespace PureCS.Host
                     string text = title.ToString();
                     if (text.StartsWith("CAD插件 ", StringComparison.Ordinal))
                     {
+                        uint pid;
+                        GetWindowThreadProcessId(hWnd, out pid);
+                        if (pid != 0 && currentProcName.Length > 0)
+                        {
+                            try
+                            {
+                                Process proc = Process.GetProcessById((int)pid);
+                                if (!string.Equals(proc.ProcessName, currentProcName, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    return true;
+                                }
+                            }
+                            catch (ArgumentException ex)
+                            {
+                                Trace.TraceInformation("Window process exited during lookup: " + ex.Message);
+                                return true;
+                            }
+                            catch (InvalidOperationException ex)
+                            {
+                                Trace.TraceInformation("Window process unavailable during lookup: " + ex.Message);
+                                return true;
+                            }
+                        }
                         found = hWnd;
                         return false;
                     }
@@ -571,11 +613,11 @@ namespace PureCS.Host
         {
             Console.WriteLine("PureCS portable host");
             Console.WriteLine("Usage:");
-            Console.WriteLine("  PureCS.exe                           Start desktop GUI host");
-            Console.WriteLine("  PureCS.exe --extract                 Release and print the engine DLL path");
-            Console.WriteLine("  PureCS.exe --selfcheck               Verify SHA256, read-only release, and wizard bridge");
-            Console.WriteLine("  PureCS.exe --ui-smoke [--shot-dir D] Run offline UI smoke test and save 4 screenshots");
-            Console.WriteLine("  PureCS.exe --help                    Show this help");
+            Console.WriteLine("  CAD插件.exe                           Start desktop GUI host");
+            Console.WriteLine("  CAD插件.exe --extract                 Release and print the engine DLL path");
+            Console.WriteLine("  CAD插件.exe --selfcheck               Verify SHA256, read-only release, and wizard bridge");
+            Console.WriteLine("  CAD插件.exe --ui-smoke [--shot-dir D] Run offline UI smoke test and save 4 screenshots");
+            Console.WriteLine("  CAD插件.exe --help                    Show this help");
         }
     }
 }

@@ -601,10 +601,11 @@ namespace PureCS.Core.Layout
                     finalScale = vScale;
                 }
             }
-            double cx;
-            double cy;
+            double cx = 0.0;
+            double cy = 0.0;
             if (chosenPos == null)
             {
+                bool usedBestRow = false;
                 if (indices != null && indices.Count > 0)
                 {
                     List<int> lowIndices = new List<int>();
@@ -647,39 +648,43 @@ namespace PureCS.Core.Layout
                     }
                     List<Span2D> bestRow =
                         _band_map_row(bandMap, bestBand);
-                    double segLo = bestRow[0].Start;
-                    double segHi = bestRow[0].End;
-                    for (int segPos = 1;
-                         segPos < bestRow.Count;
-                         segPos++)
+                    if (bestRow != null && bestRow.Count > 0)
                     {
-                        if (bestRow[segPos].End -
-                                bestRow[segPos].Start >
-                            segHi - segLo)
+                        usedBestRow = true;
+                        double segLo = bestRow[0].Start;
+                        double segHi = bestRow[0].End;
+                        for (int segPos = 1;
+                             segPos < bestRow.Count;
+                             segPos++)
                         {
-                            segLo = bestRow[segPos].Start;
-                            segHi = bestRow[segPos].End;
+                            if (bestRow[segPos].End -
+                                    bestRow[segPos].Start >
+                                segHi - segLo)
+                            {
+                                segLo = bestRow[segPos].Start;
+                                segHi = bestRow[segPos].End;
+                            }
                         }
-                    }
-                    cx = x0 + (segLo + segHi) * 0.5;
-                    cy = y0 + (bestBand + 0.5) * step;
-                    double spanW = Math.Max(
-                        1.0, (segHi - segLo) - 2.0 * clearance);
-                    double spanH = Math.Max(
-                        1.0,
-                        Math.Min(
-                            shapeH,
-                            Math.Max(step, origH)) -
-                        2.0 * clearance);
-                    finalScale = Math.Max(
-                        0.10,
-                        Math.Min(
+                        cx = x0 + (segLo + segHi) * 0.5;
+                        cy = y0 + (bestBand + 0.5) * step;
+                        double spanW = Math.Max(
+                            1.0, (segHi - segLo) - 2.0 * clearance);
+                        double spanH = Math.Max(
                             1.0,
                             Math.Min(
-                                (spanW * 0.85) / origW,
-                                (spanH * 0.85) / origH)));
+                                shapeH,
+                                Math.Max(step, origH)) -
+                            2.0 * clearance);
+                        finalScale = Math.Max(
+                            0.10,
+                            Math.Min(
+                                1.0,
+                                Math.Min(
+                                    (spanW * 0.85) / origW,
+                                    (spanH * 0.85) / origH)));
+                    }
                 }
-                else
+                if (!usedBestRow)
                 {
                     cx = (x0 + x1) * 0.5;
                     cy = y0 + shapeH * 0.20;

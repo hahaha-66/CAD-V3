@@ -15,7 +15,7 @@
   - 唯一版本源为 `src\Contracts\Version.cs`（`VERSION` / `PRODUCT_VERSION` / `EXECUTABLE_VERSION`），构建脚本自动同步。
   - **测试版与正式版同号，验收通过后转正封版**：仅当改动影响产品程序本身（修改 `src\` 或 `build.ps1`）且上一正式版已在 `release_history.json` 封版时，开启新一轮改码前必须先运行 `tools\bump_version.ps1` 递增版本号，严禁沿用已封版旧号改码或覆盖已发布 Release；
   - 未封版联调修复期同号复用，不重复升号；仅改动工具、测试、规范或文档（`tools\`、`tests\`、`*.md`）严禁无故升号；
-  - 验收通过后执行 `tools\release.ps1 -Promote` 校验指纹一致后零重编同号转正并在 `release_history.json` 封版，不再升号。
+  - 验收通过后执行 `tools\release.ps1 -Promote -Archive` 校验指纹一致后零重编同号转正、在 `release_history.json` 封版并生成双 zip 归档，不再升号。
 
 ## 2. 不可违背的核心硬性规则（完整继承 V2.0 并适配 PureCS）
 
@@ -31,7 +31,7 @@
    - 日常开发与联调完成离线门禁后，默认在本机 AutoCAD 2007 / JDPaint 5.21 实测确认实际效果（测试只用新建临时空白图，结束时仅 `Close(False)`，严禁保存/关闭/修改用户已打开图纸）；
    - **正式“存档上传”强制在 Windows XP SP3 虚拟机完成端到端实测并生成 `build\state\xp_pass_receipt.json` 回执**（含截图人工验图无裁切遮挡），未通过回执校验禁止发版上传（仅用户书面免除可例外）。
 7. **【硬性规则 7】测试版/正式版同号转正命名与双 zip 上传门禁**：
-   - 开启新程序周期先运行 `tools\bump_version.ps1`；联调期输出测试版，验收通过后用 `tools\release.ps1 -Promote` 零重编转正为正式版并在 `release_history.json` 封版；
+   - 开启新程序周期先运行 `tools\bump_version.ps1`；联调期输出测试版，验收通过后用 `tools\release.ps1 -Promote -Archive` 零重编转正为正式版、在 `release_history.json` 封版并生成双 zip 归档；
    - 每次“存档上传”必须同时生成并校验双 zip：`CAD插件_<VER>_正式版_<DATE>.zip` 与 `CAD插件_<VER>_AI交接与程序存档_<DATE>.zip`，同步上传 GitHub + Gitee 后通过 API 回查双端双包齐全。
 8. **【硬性规则 8】发版全面同步核心文件**：每次“存档上传”须核查同步 `src\Contracts\Version.cs`、`README.md`、`START_HERE_FOR_AI.md`、`AI_HANDOFF.md`、`VERSION_SUMMARY.md`、`CHANGELOG.md`、`BUGFIX_LOG.md`、`package_info.json`，并严守 [`PRODUCT_SPEC_AND_BOUNDARIES.md`](PRODUCT_SPEC_AND_BOUNDARIES.md) 全部边界契约。
 9. **【硬性规则 9】文案随代码同步与防落后门禁**：
@@ -44,8 +44,7 @@
     - 克隆后运行 `tools\install_hooks.ps1` 启用 `.githooks\pre-commit`；日常验证与交付统一走 `tools\gate.ps1 fast|verify|release`；
     - 强制执行 6 层单向依赖：`Contracts(0) -> Infra(1) -> Core(2) -> Tasks(3) -> App(4) -> Ui(5)`，仅 `src\App\Host\Program.cs` 与 `src\App\Host\HostCoordinator.cs` 为组合根白名单；`src\Tasks\Common\` 为跨任务共享只读/扫描桥接层；`src\Jdpaint\` 为独立特性域，严禁 CAD Core 反向依赖；
     - 单文件行数严格 `≤ 1,200` 行，零豁免；
-    - 严格遵守 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md) 12 条防走样红线；
-    - 只读 V2 基准仓 `CAD插件_V1.7.16_T3交接独立版` 永久只读。
+    - 严格遵守 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md) 12 条防走样红线。
 
 ## 3. 常用 PowerShell 命令（工程根目录执行）
 
@@ -76,8 +75,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\send_esc.ps1
 
 # 版本递增与同号转正
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\bump_version.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\release.ps1 -Promote
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\release.ps1 -Promote -DryRun
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\release.ps1 -Promote -Archive
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\release.ps1 -Promote -Archive -DryRun
 ```
 
 > **Git 远端提醒**：`github`（`https://github.com/hahaha-66/CAD.git`）与 `gitee`（`https://gitee.com/hahaha1998/cad.git`）已绑定原 V2 仓库。首次推送前须先决定归档旧 V2 `main` 分支或推送至新 `v3` 分支，**严禁盲目 `force-push`**。
@@ -87,7 +86,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\release.ps1 -Promote
 1. 确认 `src\Contracts\Version.cs` 为当前新周期版本且全量离线门禁 `tools\gate.ps1 verify` 全绿；
 2. 同步核查并更新 `README.md`、`START_HERE_FOR_AI.md`、`AI_HANDOFF.md`、`VERSION_SUMMARY.md`、`CHANGELOG.md`、`BUGFIX_LOG.md`、`package_info.json`、`README_TEMPLATE.txt`；
 3. 在 Windows XP SP3 虚拟机运行 `tools\xp_full_suite.ps1`（执行 `tools\xp_tests\run_xp_exe_e2e.py`，参见 [`XP虚拟机实测避坑指南.md`](XP虚拟机实测避坑指南.md)）完成端到端实测与人工验图，产出 `build\state\xp_pass_receipt.json`；
-4. 运行 `tools\release.ps1 -Promote`（校验指纹一致后零重编同号转正、写入 `release_history.json` 封版），生成双 zip（正式版程序包 + AI 交接存档包）并校验完整性；
+4. 运行 `tools\release.ps1 -Promote -Archive`（校验指纹一致后零重编同号转正、写入 `release_history.json` 封版），生成双 zip（正式版程序包 + AI 交接存档包）并校验完整性；
 5. 本地 `git commit` 并打 Tag 后上传 GitHub + Gitee，API 回查双端双包齐全。
 
 ## 5. C# 2.0 / WinXP / AutoCAD 2007 高频暗坑速查
@@ -98,4 +97,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\release.ps1 -Promote
 - **WinForms 高分屏与 XP 字体发虚**：窗体必须设置 `AutoScaleMode = AutoScaleMode.None`，自绘文本启用 `ClearTypeGridFit`，字号统一走 `ThemePalette` 三档缩放。
 - **引擎 DLL 被占用替换失败**：AutoCAD 进程锁定已加载 DLL，释放时需先校验哈希、遇占用给出纯中文提示（`ChineseErrorFormatter`）并清理 `.tmp` 临时文件。
 - **选图高亮与撤销组顺序**：任务 3 等交互任务必须先执行 `ResolveInputs(...)` 与 `CadSelectionGuard.ClearImpliedSelection`，再 `UndoGuard.Begin()` 与关闭 `HIGHLIGHT`。
+- **AutoCAD 2007 `REGENAUTO`/`REGENMODE` 读写异常**：部分环境下直接读写 `REGENAUTO` 会抛出异常，`SysVarGuard` 已自动重定向映射为 `REGENMODE`（仍须通过 `SysVarGuard` 统一守卫恢复，禁止裸读写）。
 - **精雕跨线程与向导残留**：同步/探测禁止阻塞 UI 线程（使用 `ThreadPool.QueueUserWorkItem`），取消时需检查并关闭残留向导，`ToolpathWizardBridge.Register()` 必须在双处完成注册。

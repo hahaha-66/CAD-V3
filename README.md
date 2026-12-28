@@ -15,24 +15,17 @@
 ## 快速构建与门禁
 
 ```powershell
-# 一键编译（先编引擎 DLL，再内嵌编译单文件 EXE，并自动跑 parity_gate.ps1）
-.\build.bat
-# 或
+# 一键编译（先编引擎 DLL，再内嵌编译单文件 EXE，构建末尾自动执行 parity_gate.ps1 + arch_rules.ps1 + static_check.ps1 三重门禁）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
-# 统一门禁入口
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 fast
+# 全量离线验证（静态检查 + 架构门禁 + 单测 + 构建 + 12 条防走样）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 verify
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 release
 
-# 夹具同步、精雕回归、XP 实测与发版预演
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\ensure_fixtures.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\jdpaint_regression_live.ps1 -Offline
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\xp_full_suite.ps1 -DryRun
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\release.ps1 -Promote -DryRun
+# 提交前快检
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 fast
 ```
 
-> **Git 远端说明**：`github`（`https://github.com/hahaha-66/CAD.git`）与 `gitee`（`https://gitee.com/hahaha1998/cad.git`）已绑定原仓库。首次推送前须先决定归档旧 V2 `main` 或推 `v3` 分支，**严禁盲目 `force-push`**。
+> 完整命令清单（夹具同步、精雕回归、XP 实测、发版 `-Promote -Archive` 及 Git 远端说明）以 [`AGENTS.md`](AGENTS.md) 为唯一事实源。
 
 ## 目录结构
 

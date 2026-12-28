@@ -134,6 +134,41 @@ function Test-NsMatch {
     return $false
 }
 
+function Test-FqnRef {
+    param(
+        [string]$Body,
+        [string]$Prefix
+    )
+    $escaped = [regex]::Escape($Prefix)
+    $pattern = '(?<![A-Za-z0-9_\.])' + $escaped + '(?=\.)'
+    return ([regex]::IsMatch($Body, $pattern))
+}
+
+function Add-ForbiddenRefViolations {
+    param(
+        [string]$RuleTag,
+        [string]$RelPath,
+        [string[]]$Usings,
+        [string]$BodyNoDecl,
+        [string[]]$Prefixes,
+        [string]$MessagePrefix
+    )
+    foreach ($prefix in $Prefixes) {
+        $hitUsing = $false
+        foreach ($ns in $Usings) {
+            if (Test-NsMatch $ns $prefix) {
+                Add-Violation ($RuleTag + " " + $RelPath + " " + $MessagePrefix + " using: " + $ns)
+                $hitUsing = $true
+            }
+        }
+        if (-not $hitUsing) {
+            if (Test-FqnRef -Body $BodyNoDecl -Prefix $prefix) {
+                Add-Violation ($RuleTag + " " + $RelPath + " " + $MessagePrefix + " FQN reference: " + $prefix)
+            }
+        }
+    }
+}
+
 function Get-LayerInfo {
     param([string]$RelPath)
     # Returns LayerName, Rank (0..5, or -1 for Jdpaint domain), IsHostRoot, IsTaskCommon, TaskPrefix
@@ -161,6 +196,9 @@ function Get-LayerInfo {
     if ($RelPath -match '^src/App/Host/') {
         return @{ Name = "App.Host"; Rank = 4; IsHostRoot = $false; IsTaskCommon = $false; TaskPrefix = "" }
     }
+    if ($RelPath -match '^src/App/Engine/') {
+        return @{ Name = "App.Engine"; Rank = 4; IsHostRoot = $false; IsTaskCommon = $false; TaskPrefix = "" }
+    }
     if ($RelPath -match '^src/App/') {
         return @{ Name = "App"; Rank = 4; IsHostRoot = $false; IsTaskCommon = $false; TaskPrefix = "" }
     }
@@ -181,6 +219,7 @@ foreach ($item in $targets) {
     $content = $item.Content
     $codeOnly = Strip-CSharpCommentsAndStrings -Text $content
     $usings = Get-UsingNamespaces -CodeOnly $codeOnly
+    $bodyNoDecl = [regex]::Replace($codeOnly, '(?m)^\s*(?:namespace\s+[A-Za-z0-9_\.]+|using\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*=\s*)?[A-Za-z0-9_\.]+\s*;)', '')
     $info = Get-LayerInfo -RelPath $rel
 
     # Rule 6: Single file <= 1,200 lines (zero waiver baseline)
@@ -194,82 +233,59 @@ foreach ($item in $targets) {
         continue
     }
 
-    # Rule 1: Core purity
+    # Rule 1: Core purity (using + FQN)
     if ($info.Name -eq "Core") {
-        foreach ($ns in $usings) {
-            if ((Test-NsMatch $ns "System.Windows.Forms") -or
-                (Test-NsMatch $ns "Autodesk") -or
-                (Test-NsMatch $ns "PureCS.Infra") -or
-                (Test-NsMatch $ns "PureCS.Tasks") -or
-                (Test-NsMatch $ns "PureCS.App") -or
-                (Test-NsMatch $ns "PureCS.Ui") -or
-                (Test-NsMatch $ns "PureCS.Jdpaint")) {
-                Add-Violation ("[Rule 1 CorePurity] " + $rel + " forbidden using: " + $ns)
-            }
-        }
+        Add-ForbiddenRefViolations -RuleTag "[Rule 1 CorePurity]" -RelPath $rel -Usings $usings -BodyNoDecl $bodyNoDecl `
+            -Prefixes @("System.Windows.Forms", "Autodesk", "PureCS.Infra", "PureCS.Tasks", "PureCS.App", "PureCS.Ui", "PureCS.Jdpaint") `
+            -MessagePrefix "forbidden"
     }
 
     # Rule 1b: L0-L4 zero UI (with explicit composition-root whitelist for App\Host\Program.cs and HostCoordinator.cs)
     if ($info.Rank -ge 0 -and $info.Rank -le 4 -and (-not $info.IsHostRoot)) {
-        foreach ($ns in $usings) {
-            if ((Test-NsMatch $ns "System.Windows.Forms") -or (Test-NsMatch $ns "PureCS.Ui")) {
-                Add-Violation ("[Rule 1b ZeroUI] " + $rel + " forbidden UI using: " + $ns)
-            }
-        }
+        Add-ForbiddenRefViolations -RuleTag "[Rule 1b ZeroUI]" -RelPath $rel -Usings $usings -BodyNoDecl $bodyNoDecl `
+            -Prefixes @("System.Windows.Forms", "PureCS.Ui") `
+            -MessagePrefix "forbidden UI"
     }
 
     # App\Host\* (including Program.cs and HostCoordinator.cs) must never reference Autodesk.*, Infra.Cad, Core*, Tasks*
     if ($info.Name -eq "App.Host") {
-        foreach ($ns in $usings) {
-            if ((Test-NsMatch $ns "Autodesk") -or
-                (Test-NsMatch $ns "PureCS.Infra.Cad") -or
-                (Test-NsMatch $ns "PureCS.Core") -or
-                (Test-NsMatch $ns "PureCS.Tasks")) {
-                Add-Violation ("[Rule 1b HostIsolation] " + $rel + " forbidden using: " + $ns)
-            }
-        }
+        Add-ForbiddenRefViolations -RuleTag "[Rule 1b HostIsolation]" -RelPath $rel -Usings $usings -BodyNoDecl $bodyNoDecl `
+            -Prefixes @("Autodesk", "PureCS.Infra.Cad", "PureCS.Core", "PureCS.Tasks") `
+            -MessagePrefix "forbidden"
     }
 
-    # Rule 2: No upward dependencies across PureCS.* layers
-    foreach ($ns in $usings) {
-        if (-not (Test-NsMatch $ns "PureCS")) { continue }
+    # App\Engine\* must never reference PureCS.Jdpaint (App\Host\* is allowed to reference PureCS.Jdpaint)
+    if ($info.Name -eq "App.Engine") {
+        Add-ForbiddenRefViolations -RuleTag "[Rule 1c EngineIsolation]" -RelPath $rel -Usings $usings -BodyNoDecl $bodyNoDecl `
+            -Prefixes @("PureCS.Jdpaint") `
+            -MessagePrefix "forbidden"
+    }
 
-        if ($info.Name -eq "Contracts") {
-            if (-not (Test-NsMatch $ns "PureCS.Contracts")) {
+    # Rule 2: No upward dependencies across PureCS.* layers (using + FQN)
+    if ($info.Name -eq "Contracts") {
+        foreach ($ns in $usings) {
+            if ((Test-NsMatch $ns "PureCS") -and (-not (Test-NsMatch $ns "PureCS.Contracts"))) {
                 Add-Violation ("[Rule 2 Upward] " + $rel + " (Contracts/L0) forbidden using: " + $ns)
             }
         }
-        elseif ($info.Name -eq "Infra") {
-            if ((Test-NsMatch $ns "PureCS.Core") -or
-                (Test-NsMatch $ns "PureCS.Tasks") -or
-                (Test-NsMatch $ns "PureCS.App") -or
-                (Test-NsMatch $ns "PureCS.Ui") -or
-                (Test-NsMatch $ns "PureCS.Jdpaint")) {
-                Add-Violation ("[Rule 2 Upward] " + $rel + " (Infra/L1) forbidden using: " + $ns)
-            }
-        }
-        elseif ($info.Name -eq "Core") {
-            if ((Test-NsMatch $ns "PureCS.Tasks") -or
-                (Test-NsMatch $ns "PureCS.App") -or
-                (Test-NsMatch $ns "PureCS.Ui") -or
-                (Test-NsMatch $ns "PureCS.Jdpaint") -or
-                (Test-NsMatch $ns "PureCS.Infra")) {
-                # Covered by Rule 1; kept explicit for defense in depth without duplicating
-                continue
-            }
-        }
-        elseif ($info.Name -eq "Tasks" -or $info.Name -eq "Tasks.Common") {
-            if ((Test-NsMatch $ns "PureCS.App") -or
-                (Test-NsMatch $ns "PureCS.Ui") -or
-                (Test-NsMatch $ns "PureCS.Jdpaint")) {
-                Add-Violation ("[Rule 2 Upward] " + $rel + " (Tasks/L3) forbidden using: " + $ns)
-            }
-        }
-        elseif ($info.Name -eq "App") {
-            if (Test-NsMatch $ns "PureCS.Ui") {
-                Add-Violation ("[Rule 2 Upward] " + $rel + " (App/L4) forbidden using: " + $ns)
-            }
-        }
+        Add-ForbiddenRefViolations -RuleTag "[Rule 2 Upward]" -RelPath $rel -Usings @() -BodyNoDecl $bodyNoDecl `
+            -Prefixes @("PureCS.Infra", "PureCS.Core", "PureCS.Tasks", "PureCS.App", "PureCS.Ui", "PureCS.Jdpaint") `
+            -MessagePrefix "(Contracts/L0) forbidden"
+    }
+    elseif ($info.Name -eq "Infra") {
+        Add-ForbiddenRefViolations -RuleTag "[Rule 2 Upward]" -RelPath $rel -Usings $usings -BodyNoDecl $bodyNoDecl `
+            -Prefixes @("PureCS.Core", "PureCS.Tasks", "PureCS.App", "PureCS.Ui", "PureCS.Jdpaint") `
+            -MessagePrefix "(Infra/L1) forbidden"
+    }
+    elseif ($info.Name -eq "Tasks" -or $info.Name -eq "Tasks.Common") {
+        Add-ForbiddenRefViolations -RuleTag "[Rule 2 Upward]" -RelPath $rel -Usings $usings -BodyNoDecl $bodyNoDecl `
+            -Prefixes @("PureCS.App", "PureCS.Ui", "PureCS.Jdpaint") `
+            -MessagePrefix "(Tasks/L3) forbidden"
+    }
+    elseif ($info.Name -eq "App" -or $info.Name -eq "App.Engine") {
+        Add-ForbiddenRefViolations -RuleTag "[Rule 2 Upward]" -RelPath $rel -Usings $usings -BodyNoDecl $bodyNoDecl `
+            -Prefixes @("PureCS.Ui") `
+            -MessagePrefix "(App/L4) forbidden"
     }
 
     # Rule 3: Cross-task isolation (Task0X must not reference Task0Y; Tasks.Common must not reference Task01..08)
@@ -297,28 +313,18 @@ foreach ($item in $targets) {
         }
     }
 
-    # Rule 4: UI must not directly reference Autodesk.*, PureCS.Infra.Cad, or PureCS.Tasks*
+    # Rule 4: UI must not directly reference Autodesk.*, PureCS.Infra.Cad, or PureCS.Tasks* (using + FQN)
     if ($info.Name -eq "Ui") {
-        foreach ($ns in $usings) {
-            if ((Test-NsMatch $ns "Autodesk") -or
-                (Test-NsMatch $ns "PureCS.Infra.Cad") -or
-                (Test-NsMatch $ns "PureCS.Tasks")) {
-                Add-Violation ("[Rule 4 UiIsolation] " + $rel + " forbidden using: " + $ns)
-            }
-        }
+        Add-ForbiddenRefViolations -RuleTag "[Rule 4 UiIsolation]" -RelPath $rel -Usings $usings -BodyNoDecl $bodyNoDecl `
+            -Prefixes @("Autodesk", "PureCS.Infra.Cad", "PureCS.Tasks") `
+            -MessagePrefix "forbidden"
     }
 
-    # Rule 5: Jdpaint domain isolation (实测 src\Jdpaint\ 无 System.Windows.Forms 引用，一并禁导)
+    # Rule 5: Jdpaint domain isolation (using + FQN, incl. PureCS.App and PureCS.Core)
     if ($info.Name -eq "Jdpaint") {
-        foreach ($ns in $usings) {
-            if ((Test-NsMatch $ns "Autodesk") -or
-                (Test-NsMatch $ns "PureCS.Infra.Cad") -or
-                (Test-NsMatch $ns "PureCS.Tasks") -or
-                (Test-NsMatch $ns "PureCS.Ui") -or
-                (Test-NsMatch $ns "System.Windows.Forms")) {
-                Add-Violation ("[Rule 5 JdpaintIsolation] " + $rel + " forbidden using: " + $ns)
-            }
-        }
+        Add-ForbiddenRefViolations -RuleTag "[Rule 5 JdpaintIsolation]" -RelPath $rel -Usings $usings -BodyNoDecl $bodyNoDecl `
+            -Prefixes @("Autodesk", "PureCS.Infra.Cad", "PureCS.Tasks", "PureCS.Ui", "System.Windows.Forms", "PureCS.App", "PureCS.Core") `
+            -MessagePrefix "forbidden"
     }
 }
 

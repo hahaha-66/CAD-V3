@@ -292,24 +292,12 @@ namespace PureCS.Ui
 
         private void OnGlobalThemeChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
-            {
-                BeginInvoke(new MethodInvoker(delegate { ApplyTheme(ThemePalette.Current); }));
-                return;
-            }
-            ApplyTheme(ThemePalette.Current);
+            Win32WindowHelper.PostUiSafe(this, delegate { ApplyTheme(ThemePalette.Current); });
         }
 
         private void OnGlobalFontScaleChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
-            {
-                BeginInvoke(new MethodInvoker(delegate { RefreshFonts(); }));
-                return;
-            }
-            RefreshFonts();
+            Win32WindowHelper.PostUiSafe(this, delegate { RefreshFonts(); });
         }
 
         private bool IsItemVisible(RailItem item)

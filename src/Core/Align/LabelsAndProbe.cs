@@ -106,6 +106,7 @@ namespace PureCS.Core.Align
         // V2 Source: src/core/align/labels_and_probe.py:104-104 (_QUANTITY_UNIT_REGEX_CACHE)
         private static readonly Dictionary<string, Regex> _QUANTITY_UNIT_REGEX_CACHE =
             new Dictionary<string, Regex>();
+        private static readonly object _REGEX_CACHE_LOCK = new object();
         // V2 Source: src/core/align/labels_and_probe.py:105-106 (_DEFAULT_QTY_SUFFIX_RE)
         private static readonly Regex _DEFAULT_QTY_SUFFIX_RE =
             new Regex("[-－_—]+\\s*(\\d+)\\s*(?:GE|个|套|件|PCS)\\s*$",
@@ -268,7 +269,7 @@ namespace PureCS.Core.Align
             }
             string cacheKey = BuildCacheKey(configured);
             CopyFeaturePattern[] compiled;
-            if (!_COPY_FEATURE_REGEX_CACHE.TryGetValue(cacheKey, out compiled))
+            lock (_REGEX_CACHE_LOCK) { if (!_COPY_FEATURE_REGEX_CACHE.TryGetValue(cacheKey, out compiled))
             {
                 List<string> ordered = new List<string>();
                 for (int index = 0; index < configured.Length; index++)
@@ -299,7 +300,7 @@ namespace PureCS.Core.Align
                     _COPY_FEATURE_REGEX_CACHE.Clear();
                 }
                 _COPY_FEATURE_REGEX_CACHE[cacheKey] = compiled;
-            }
+            } }
             for (int index = 0; index < compiled.Length; index++)
             {
                 Match match = compiled[index].Pattern.Match(text);
@@ -479,7 +480,7 @@ namespace PureCS.Core.Align
         {
             string cacheKey = BuildCacheKey(unitList);
             Regex regex;
-            if (!_QUANTITY_UNIT_REGEX_CACHE.TryGetValue(cacheKey, out regex))
+            lock (_REGEX_CACHE_LOCK) { if (!_QUANTITY_UNIT_REGEX_CACHE.TryGetValue(cacheKey, out regex))
             {
                 List<string> ordered = new List<string>();
                 for (int index = 0; index < unitList.Length; index++)
@@ -507,7 +508,7 @@ namespace PureCS.Core.Align
                     _QUANTITY_UNIT_REGEX_CACHE.Clear();
                 }
                 _QUANTITY_UNIT_REGEX_CACHE[cacheKey] = regex;
-            }
+            } }
             return regex;
         }
 

@@ -434,13 +434,21 @@ namespace PureCS.Ui
         /// </summary>
         public void SetJdpaintHomeControl(Control control)
         {
-            _jdpaintHostPanel.Controls.Clear();
+            if (_jdpaintPlaceholderLabel != null && _jdpaintHostPanel.Controls.Contains(_jdpaintPlaceholderLabel))
+            {
+                _jdpaintHostPanel.Controls.Remove(_jdpaintPlaceholderLabel);
+            }
+            if (control != null && _jdpaintHostPanel.Controls.Contains(control))
+            {
+                _jdpaintHostPanel.Controls.Remove(control);
+            }
+            Win32WindowHelper.ClearAndDisposeChildren(_jdpaintHostPanel);
             if (control != null)
             {
                 control.Dock = DockStyle.Fill;
                 _jdpaintHostPanel.Controls.Add(control);
             }
-            else
+            else if (_jdpaintPlaceholderLabel != null)
             {
                 _jdpaintHostPanel.Controls.Add(_jdpaintPlaceholderLabel);
             }
@@ -1019,29 +1027,16 @@ namespace PureCS.Ui
 
         private void OnGlobalThemeChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
-            {
-                BeginInvoke(new MethodInvoker(delegate { ApplyTheme(ThemePalette.Current); }));
-                return;
-            }
-            ApplyTheme(ThemePalette.Current);
+            Win32WindowHelper.PostUiSafe(this, delegate { ApplyTheme(ThemePalette.Current); });
         }
 
         private void OnGlobalFontScaleChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
+            Win32WindowHelper.PostUiSafe(this, delegate
             {
-                BeginInvoke(new MethodInvoker(delegate
-                {
-                    ApplyAdaptiveMinSize(true);
-                    ApplyTheme(_pal);
-                }));
-                return;
-            }
-            ApplyAdaptiveMinSize(true);
-            ApplyTheme(_pal);
+                ApplyAdaptiveMinSize(true);
+                ApplyTheme(_pal);
+            });
         }
 
         protected override void OnShown(EventArgs e)

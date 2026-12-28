@@ -5,10 +5,10 @@ if (-not (Test-Path -LiteralPath $csc)) {
     throw "csc.exe not found at $csc"
 }
 
-$root = "C:\Users\HaHa\Desktop\ge\CAD插件_PureCS"
-$testDir = Join-Path $root "tools\test_host_assembly"
-$shotDir = Join-Path $testDir "shots"
-$previewExe = Join-Path $testDir "PureCS_Preview.exe"
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$tmpDir = Join-Path $env:TEMP ("PureCS_HostSmoke_" + $PID + "_" + [Guid]::NewGuid().ToString("N"))
+$shotDir = Join-Path $tmpDir "shots"
+$previewExe = Join-Path $tmpDir "PureCS_Preview.exe"
 $engineDll = Join-Path $root "build\PureCS.Engine.dll"
 $genHashCs = Join-Path $root "build\gen\EmbeddedPluginHash.cs"
 
@@ -71,6 +71,7 @@ try {
         "/r:System.dll",
         "/r:System.Drawing.dll",
         "/r:System.Windows.Forms.dll",
+        "/r:System.Xml.dll",
         ("/resource:" + $engineDll + ",PureCS.Engine.dll"),
         ("/out:" + $previewExe)
     ) + $sources
@@ -108,6 +109,7 @@ try {
     }
 
     Write-Host "=== 4. Verifying screenshots ==="
+    Add-Type -AssemblyName System.Drawing
     $expectedShots = @(
         "home_cad.png",
         "home_jdpaint.png",
@@ -123,7 +125,30 @@ try {
         if ($fi.Length -le 0) {
             throw "Empty screenshot file: $p"
         }
-        Write-Host ("SHOT_OK path={0} bytes={1}" -f $fi.FullName, $fi.Length)
+        $bmp = New-Object System.Drawing.Bitmap($p)
+        try {
+            if ($bmp.Width -le 0 -or $bmp.Height -le 0) {
+                throw "Invalid screenshot dimensions ($($bmp.Width)x$($bmp.Height)): $p"
+            }
+            $firstArgb = $bmp.GetPixel(0, 0).ToArgb()
+            $nonBlank = $false
+            $stepX = [Math]::Max(1, [int]($bmp.Width / 24))
+            $stepY = [Math]::Max(1, [int]($bmp.Height / 24))
+            for ($y = 0; $y -lt $bmp.Height -and (-not $nonBlank); $y += $stepY) {
+                for ($x = 0; $x -lt $bmp.Width; $x += $stepX) {
+                    if ($bmp.GetPixel($x, $y).ToArgb() -ne $firstArgb) {
+                        $nonBlank = $true
+                        break
+                    }
+                }
+            }
+            if (-not $nonBlank) {
+                throw "Screenshot appears to be blank solid color: $p"
+            }
+            Write-Host ("SHOT_OK path={0} size={1}x{2} bytes={3}" -f $fi.Name, $bmp.Width, $bmp.Height, $fi.Length)
+        } finally {
+            $bmp.Dispose()
+        }
     }
 
     Write-Host "=== 5. Static checks on src\App\Host\*.cs ==="
@@ -146,8 +171,8 @@ try {
     Write-Host "STATIC_CHECK_OK"
 }
 finally {
-    if (Test-Path -LiteralPath $previewExe) {
-        Remove-Item -LiteralPath $previewExe -Force -ErrorAction SilentlyContinue
-        Write-Host "CLEANUP_OK removed $previewExe"
+    if (Test-Path -LiteralPath $tmpDir) {
+        Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host "CLEANUP_OK removed $tmpDir"
     }
 }

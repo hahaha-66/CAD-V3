@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 
 namespace PureCS.Core.Align
 {
@@ -245,18 +246,59 @@ namespace PureCS.Core.Align
             {
                 string part = matches[index].Value;
                 bool isDigits = part.Length > 0;
+                StringBuilder normDigits = null;
                 for (int charIndex = 0; charIndex < part.Length; charIndex++)
                 {
-                    if (part[charIndex] < '0' || part[charIndex] > '9')
+                    char ch = part[charIndex];
+                    if (ch >= '0' && ch <= '9')
                     {
-                        isDigits = false;
-                        break;
+                        if (normDigits != null)
+                        {
+                            normDigits.Append(ch);
+                        }
+                        continue;
                     }
+                    int digitValue = CharUnicodeInfo.GetDecimalDigitValue(ch);
+                    if (digitValue >= 0 && digitValue <= 9)
+                    {
+                        if (normDigits == null)
+                        {
+                            normDigits = new StringBuilder(
+                                part, 0, charIndex, part.Length);
+                        }
+                        normDigits.Append((char)('0' + digitValue));
+                        continue;
+                    }
+                    isDigits = false;
+                    break;
                 }
                 if (isDigits)
                 {
-                    tokens.Add(NaturalToken.Numeric(
-                        long.Parse(part, CultureInfo.InvariantCulture)));
+                    string asciiDigits = normDigits != null
+                        ? normDigits.ToString()
+                        : part;
+                    string trimmed = asciiDigits.TrimStart('0');
+                    long parsed;
+                    if (trimmed.Length == 0)
+                    {
+                        tokens.Add(NaturalToken.Numeric(0L));
+                    }
+                    else if (long.TryParse(
+                        trimmed,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out parsed))
+                    {
+                        tokens.Add(NaturalToken.Numeric(parsed));
+                    }
+                    else
+                    {
+                        tokens.Add(NaturalToken.Textual(
+                            "#" +
+                            trimmed.Length.ToString(
+                                "D10", CultureInfo.InvariantCulture) +
+                            ":" + trimmed));
+                    }
                 }
                 else
                 {

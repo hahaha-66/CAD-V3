@@ -44,6 +44,14 @@ namespace PureCS.Tasks
                 opts.CleanLayer,
                 Defaults.CLEAN_DEFAULT_LAYER);
 
+            if (Defaults.IsSameLayer(result.CutLayer, cleanLayer))
+            {
+                result.Message = "切割输出层不能与隔离层同名：" + result.CutLayer + "。";
+                result.Problems.Add(result.Message);
+                PluginLog.Error("Task03Cut: " + result.Message);
+                return result;
+            }
+
             Document document = Application.DocumentManager.MdiActiveDocument;
             if (document == null || document.Database == null || document.Editor == null)
             {
@@ -563,10 +571,22 @@ namespace PureCS.Tasks
                     sr.Holes.AddRange(pl.Holes);
 
                     int pieceColor = 256;
+                    Autodesk.AutoCAD.Colors.Color pieceTrueColor = null;
                     CutDumpEntity srcEnt;
                     if (dumpByHandle.TryGetValue(pl.Handle, out srcEnt) && srcEnt != null)
                     {
                         pieceColor = (srcEnt.Color == 0 || srcEnt.Color == 256) ? 256 : srcEnt.Color;
+                    }
+                    ObjectId srcObjId;
+                    if (TryResolveObjectId(database, pl.Handle, out srcObjId))
+                    {
+                        Entity srcCadEnt = tr.GetObject(srcObjId, OpenMode.ForRead) as Entity;
+                        if (srcCadEnt != null &&
+                            srcCadEnt.Color != null &&
+                            srcCadEnt.Color.ColorMethod == Autodesk.AutoCAD.Colors.ColorMethod.ByColor)
+                        {
+                            pieceTrueColor = srcCadEnt.Color;
+                        }
                     }
 
                     double wantSum = 0.0;
@@ -595,7 +615,14 @@ namespace PureCS.Tasks
                             }
                             poly.Closed = true;
                             poly.Layer = targetLayer;
-                            poly.ColorIndex = pieceColor;
+                            if (pieceTrueColor != null)
+                            {
+                                poly.Color = pieceTrueColor;
+                            }
+                            else
+                            {
+                                poly.ColorIndex = pieceColor;
+                            }
                             ObjectId newId = ms.AppendEntity(poly);
                             tr.AddNewlyCreatedDBObject(poly, true);
 

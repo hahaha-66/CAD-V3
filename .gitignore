@@ -11,18 +11,25 @@ dist/
 tests/golden/
 tests/live/fixtures/real_dwg/
 tools/test_*/out/
+tools/test_*/shots/
+tools/test_*/compare_report.txt
 tools/test_*/*.exe
 tools/test_*/*.dll
 tools/test_*/*.pdb
 tools/probe_*/*.exe
 tools/probe_*/*.dll
 tools/probe_*/*.pdb
+tools/probe_*/*.txt
 
-# Temp, backup, logs, and local user settings
+# Temp, backup, logs, archives, and local user settings
 *.tmp
 *.bak
 *.log
+*.zip
+settings.json
+settings.json.bak
 gui_settings_*.json
+ARCHIVE_MANIFEST_SHA256.txt
 logs/
 
 # IDE user state

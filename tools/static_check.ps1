@@ -7,6 +7,14 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# Force UTF-8 when reading external tool (git) stdout
+$prevConsoleOutputEncoding = [Console]::OutputEncoding
+try {
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+} catch {
+    # Non-interactive host without console handle
+}
+
 $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $toolsDir
 $srcDir = Join-Path $root "src"
@@ -129,10 +137,52 @@ foreach ($item in $csFiles) {
     }
 }
 
-# Check 2b: DiffGuard for broad silent catches in added lines
+# Check 2b: DiffGuard for broad silent catches in added lines (per-catch +/-1 line noqa context)
 if ($DiffGuard) {
     $gitDir = Join-Path $root ".git"
     if (Test-Path -LiteralPath $gitDir) {
+        $silentCatchBodyRx = [regex]'catch\s*(\(\s*(?:System\.)?Exception[^)]*\))?\s*\{\s*(?:return(?:\s+(?:null|false|0|""))?|continue|break)\s*;\s*\}'
+        $noqaRx = [regex]'//\s*noqa:\s*silent-catch'
+
+        $checkAddedBuffer = {
+            param([string]$FilePath, [System.Collections.Generic.List[string]]$Lines)
+            if (-not $FilePath -or $Lines.Count -eq 0) { return }
+            $joined = ($Lines -join "`n")
+            $matches = $silentCatchBodyRx.Matches($joined)
+            if ($matches.Count -eq 0) { return }
+
+            # Precompute line start offsets for accurate +/-1 line context lookup
+            $lineStarts = New-Object System.Collections.Generic.List[int]
+            [void]$lineStarts.Add(0)
+            for ($ci = 0; $ci -lt $joined.Length; $ci++) {
+                if ($joined[$ci] -eq "`n") {
+                    [void]$lineStarts.Add($ci + 1)
+                }
+            }
+            $totalLines = $Lines.Count
+            foreach ($m in $matches) {
+                $startLine = 0
+                $endIdx = $m.Index + $m.Length
+                $endLine = 0
+                for ($li = 0; $li -lt $lineStarts.Count; $li++) {
+                    if ($lineStarts[$li] -le $m.Index) { $startLine = $li }
+                    if ($lineStarts[$li] -lt $endIdx) { $endLine = $li }
+                }
+                $ctxStart = [Math]::Max(0, $startLine - 1)
+                $ctxEnd = [Math]::Min($totalLines - 1, $endLine + 1)
+                $hasNoqa = $false
+                for ($li = $ctxStart; $li -le $ctxEnd; $li++) {
+                    if ($noqaRx.IsMatch($Lines[$li])) {
+                        $hasNoqa = $true
+                        break
+                    }
+                }
+                if (-not $hasNoqa) {
+                    Add-CheckError ("[Check 2b DiffGuard] " + $FilePath + ": newly added broad silent catch block (missing // noqa: silent-catch)")
+                }
+            }
+        }
+
         $diffArgsList = New-Object System.Collections.Generic.List[object]
         if ($Staged) {
             [void]$diffArgsList.Add(@("diff", "--cached", "-U3", "--", "src"))
@@ -156,30 +206,19 @@ if ($DiffGuard) {
             foreach ($dl in $diffLines) {
                 $s = [string]$dl
                 if ($s.StartsWith("+++ b/")) {
-                    # Flush previous file buffer
-                    if ($curFile -and $addedBuf.Count -gt 0) {
-                        $joined = ($addedBuf -join "`n")
-                        if ($joined -match 'catch\s*(\(\s*(?:System\.)?Exception[^)]*\))?\s*\{\s*(return\s+null|continue|break)\s*;\s*\}') {
-                            if ($joined -notmatch '//\s*noqa:\s*silent-catch') {
-                                Add-CheckError ("[Check 2b DiffGuard] " + $curFile + ": newly added broad silent catch block (missing // noqa: silent-catch)")
-                            }
-                        }
-                    }
+                    & $checkAddedBuffer $curFile $addedBuf
                     $curFile = $s.Substring(6).Trim()
+                    $addedBuf = New-Object System.Collections.Generic.List[string]
+                }
+                elseif ($s.StartsWith("@@ ")) {
+                    & $checkAddedBuffer $curFile $addedBuf
                     $addedBuf = New-Object System.Collections.Generic.List[string]
                 }
                 elseif ($s.StartsWith("+") -and (-not $s.StartsWith("+++"))) {
                     [void]$addedBuf.Add($s.Substring(1))
                 }
             }
-            if ($curFile -and $addedBuf.Count -gt 0) {
-                $joined = ($addedBuf -join "`n")
-                if ($joined -match 'catch\s*(\(\s*(?:System\.)?Exception[^)]*\))?\s*\{\s*(return\s+null|continue|break)\s*;\s*\}') {
-                    if ($joined -notmatch '//\s*noqa:\s*silent-catch') {
-                        Add-CheckError ("[Check 2b DiffGuard] " + $curFile + ": newly added broad silent catch block (missing // noqa: silent-catch)")
-                    }
-                }
-            }
+            & $checkAddedBuffer $curFile $addedBuf
         }
     }
 }
@@ -366,6 +405,27 @@ if (Test-Path -LiteralPath (Join-Path $v2RepoPath ".git")) {
             Add-CheckError ("[Check 5 V2Readonly] V2 reference repo is dirty: " + ($dirty -join "; "))
         }
     }
+}
+
+# Check 6: PowerShell scripts (build.ps1 + tools\*.ps1 + tools\**\*.ps1) must be UTF-8 with BOM
+$ps1Targets = @()
+if (Test-Path -LiteralPath $buildPs1Path) {
+    $ps1Targets += Get-Item -LiteralPath $buildPs1Path
+}
+if (Test-Path -LiteralPath $toolsDir) {
+    $ps1Targets += Get-ChildItem -LiteralPath $toolsDir -Recurse -Filter "*.ps1" -File | Sort-Object FullName
+}
+foreach ($pf in $ps1Targets) {
+    $bytes = [System.IO.File]::ReadAllBytes($pf.FullName)
+    $hasBom = ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
+    if (-not $hasBom) {
+        $rel = $pf.FullName.Substring($root.Length + 1).Replace("\", "/")
+        Add-CheckError ("[Check 6 Ps1Bom] " + $rel + ": missing UTF-8 BOM")
+    }
+}
+
+if ($null -ne $prevConsoleOutputEncoding) {
+    try { [Console]::OutputEncoding = $prevConsoleOutputEncoding } catch { }
 }
 
 if ($errors.Count -gt 0) {

@@ -434,7 +434,7 @@ namespace PureCS.Ui
             }
 
             // Items list
-            _itemsFlow.Controls.Clear();
+            Win32WindowHelper.ClearAndDisposeChildren(_itemsFlow);
             bool hasItems = _advice.Items != null && _advice.Items.Count > 0;
             _itemsHeader.Visible = hasItems;
             _itemsOuter.Visible = hasItems;
@@ -449,7 +449,7 @@ namespace PureCS.Ui
             }
 
             // Steps card
-            _stepsCard.Controls.Clear();
+            Win32WindowHelper.ClearAndDisposeChildren(_stepsCard);
             bool hasSteps = _advice.Steps != null && _advice.Steps.Count > 0;
             _stepsHeader.Visible = hasSteps;
             _stepsCard.Visible = hasSteps;
@@ -768,24 +768,12 @@ namespace PureCS.Ui
 
         private void OnGlobalThemeChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
-            {
-                BeginInvoke(new MethodInvoker(delegate { ApplyTheme(ThemePalette.Current); }));
-                return;
-            }
-            ApplyTheme(ThemePalette.Current);
+            Win32WindowHelper.PostUiSafe(this, delegate { ApplyTheme(ThemePalette.Current); });
         }
 
         private void OnGlobalFontScaleChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
-            {
-                BeginInvoke(new MethodInvoker(delegate { RefreshFonts(); }));
-                return;
-            }
-            RefreshFonts();
+            Win32WindowHelper.PostUiSafe(this, delegate { RefreshFonts(); });
         }
 
         protected override void Dispose(bool disposing)

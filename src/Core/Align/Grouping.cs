@@ -239,10 +239,12 @@ namespace PureCS.Core.Align
             double frameArea = options.FrameArea;
             string[] copyFeatures =
                 LabelsAndProbe.NormalizeCopyFeatures(options.LayoutPianFeatures);
-            string alignLayer = string.IsNullOrEmpty(options.AlignLayer)
-                ? LabelsAndProbe.ALIGN_LAYER
-                : options.AlignLayer;
-            string alignLayerUp = AlignValueHelpers.UpperNoTrim(alignLayer);
+            string alignLayer = (options.AlignLayer ?? "").Trim();
+            if (alignLayer.Length == 0)
+            {
+                alignLayer = LabelsAndProbe.ALIGN_LAYER;
+            }
+            string alignLayerUp = AlignValueHelpers.StripUpper(alignLayer);
             string cleanRaw = options.CleanLayer;
             if (cleanRaw == null)
             {
@@ -300,7 +302,7 @@ namespace PureCS.Core.Align
                 {
                     ScanText text = texts[index];
                     string textLayer = text.Layer ?? "";
-                    if (AlignValueHelpers.UpperNoTrim(textLayer) ==
+                    if (AlignValueHelpers.StripUpper(textLayer) ==
                         alignLayerUp)
                     {
                         continue;
@@ -370,7 +372,7 @@ namespace PureCS.Core.Align
                 {
                     ScanContour shape = contours[index];
                     string shapeLayer = shape.Layer ?? "";
-                    if (AlignValueHelpers.UpperNoTrim(shapeLayer) ==
+                    if (AlignValueHelpers.StripUpper(shapeLayer) ==
                         alignLayerUp)
                     {
                         continue;

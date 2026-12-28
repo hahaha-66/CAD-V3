@@ -24,6 +24,9 @@ namespace PureCS.Host
     {
         private const int PROBE_INTERVAL_MS = 4000;
         private const int LOG_TAIL_INTERVAL_MS = 350;
+        private const int CAD_DISCONNECT_RESET_THRESHOLD = 2;
+        private const long MaxHostLogBytes = 2L * 1024L * 1024L;
+        private static readonly object _hostLogLock = new object();
 
         private static readonly string[] StatusMarkerPrefixes = new string[]
         {
@@ -55,6 +58,7 @@ namespace PureCS.Host
         private System.Windows.Forms.Timer _logTailTimer;
         private long _logTailOffset = 0;
         private int _probeRunning = 0;
+        private int _cadDisconnectStreak = 0;
         private volatile bool _disposing = false;
         private bool _disposed = false;
         private bool _liveServicesEnabled = false;
@@ -116,10 +120,20 @@ namespace PureCS.Host
             _mainForm.SettingsSaved += OnSettingsSaved;
             _mainForm.RestoreImpurityRequested += OnRestoreImpurityRequested;
             _mainForm.FormClosed += OnMainFormClosed;
+            if (_mainForm.Rail != null)
+            {
+                _mainForm.Rail.PageSelected += OnMainFormPageSelected;
+            }
+            if (_mainForm.JdpaintHostPanel != null)
+            {
+                _mainForm.JdpaintHostPanel.VisibleChanged += OnMainFormPageHostChanged;
+            }
+            SyncActivePageFromMainForm();
 
             // 4. Mount JDPaint workspace controller + home panel.
             _jdpaintController = new JdpaintWorkspaceController(_schemePath, _templateConfigPath, null);
             _jdpaintController.LogMessage += OnJdpaintLogMessage;
+            _jdpaintController.BusyChanged += OnJdpaintBusyChanged;
             _jdpaintController.AttachMainForm(_mainForm);
             _jdpaintController.Initialize(startLiveServices);
             SyncJdpaintSettingsFromHost(loadedSettings, true);
@@ -266,6 +280,29 @@ namespace PureCS.Host
             WriteHostLog(e.Message);
         }
 
+        private void OnJdpaintBusyChanged(object sender, JdpaintBusyEventArgs e)
+        {
+            if (_disposing || e == null || _stateMachine == null) return;
+            _stateMachine.SetSamecolorBusy(e.Busy);
+        }
+
+        private void OnMainFormPageSelected(object sender, SideRailEventArgs e)
+        {
+            SyncActivePageFromMainForm();
+        }
+
+        private void OnMainFormPageHostChanged(object sender, EventArgs e)
+        {
+            SyncActivePageFromMainForm();
+        }
+
+        private void SyncActivePageFromMainForm()
+        {
+            if (_disposing || _mainForm == null || _mainForm.IsDisposed || _stateMachine == null) return;
+            string pageKey = _mainForm.ActivePage == MainForm.PAGE_SAMECOLOR ? "samecolor" : "cad";
+            _stateMachine.SetActivePage(pageKey, true);
+        }
+
         private void OnJdpaintRetryRequested(object sender, EventArgs e)
         {
             if (_disposing || _jdpaintController == null) return;
@@ -397,6 +434,7 @@ namespace PureCS.Host
             _activeTaskId = taskId;
             _activeCommand = cmd;
             _lastEngineSummaryLine = "";
+            _cadDisconnectStreak = 0;
             _mainForm.SetTaskRunning(taskId, 15, "正在连接 AutoCAD 并加载引擎，准备执行 " + cmd + "…");
             AppendMainLog("===== [" + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + "] 启动 CAD 任务：" + taskId + " (" + cmd + ") =====");
 
@@ -406,10 +444,17 @@ namespace PureCS.Host
                 return;
             }
 
+            AcadComLauncher launcher = _acadLauncher;
+            if (launcher == null)
+            {
+                FinishActiveCadTask("error", "AutoCAD 调度器已释放，无法发送命令。", true);
+                return;
+            }
+
             StartStaBackgroundWork(delegate
             {
                 string dispatchError;
-                bool ok = _acadLauncher.LaunchTaskCommand(cmd, settingsSnap, out dispatchError);
+                bool ok = launcher.LaunchTaskCommand(cmd, settingsSnap, out dispatchError);
                 PostUi(delegate
                 {
                     if (_disposing) return;
@@ -440,10 +485,16 @@ namespace PureCS.Host
             {
                 _stateMachine.RequestCancel();
                 SetMainStatus("正在向 AutoCAD 发送 Esc 取消当前命令…", MainForm.STATUS_WARNING);
+                AcadComLauncher launcher = _acadLauncher;
+                if (launcher == null)
+                {
+                    FinishActiveCadTask("cancelled", "用户已请求取消任务。", false);
+                    return;
+                }
                 StartStaBackgroundWork(delegate
                 {
                     string err;
-                    bool ok = _acadLauncher.CancelCurrentCommand(out err);
+                    bool ok = launcher.CancelCurrentCommand(out err);
                     PostUi(delegate
                     {
                         if (_disposing) return;
@@ -465,12 +516,18 @@ namespace PureCS.Host
                 AppendMainLog("[提示] 当前离线模式，跳过句柄定位。");
                 return;
             }
+            AcadComLauncher launcher = _acadLauncher;
+            if (launcher == null)
+            {
+                SetMainStatus("AutoCAD 调度器已释放，无法定位图元。", MainForm.STATUS_WARNING);
+                return;
+            }
             string[] handlesCopy = (string[])e.Handles.Clone();
             SetMainStatus("正在 AutoCAD 中定位 " + handlesCopy.Length.ToString(CultureInfo.InvariantCulture) + " 个问题图元…", MainForm.STATUS_INFO);
             StartStaBackgroundWork(delegate
             {
                 string err;
-                bool ok = _acadLauncher.FocusHandles(handlesCopy, out err);
+                bool ok = launcher.FocusHandles(handlesCopy, out err);
                 PostUi(delegate
                 {
                     if (_disposing) return;
@@ -495,6 +552,8 @@ namespace PureCS.Host
         private void TriggerAutoCadProbeAsync()
         {
             if (_disposing || !_liveServicesEnabled) return;
+            AcadComLauncher launcher = _acadLauncher;
+            if (launcher == null) return;
             if (Interlocked.CompareExchange(ref _probeRunning, 1, 0) != 0) return;
 
             ThreadPool.QueueUserWorkItem(delegate
@@ -504,7 +563,7 @@ namespace PureCS.Host
                 try
                 {
                     string err;
-                    connected = _acadLauncher.ProbeStatus(out drawingName, out err);
+                    connected = launcher.ProbeStatus(out drawingName, out err);
                 }
                 catch (Exception ex)
                 {
@@ -518,9 +577,24 @@ namespace PureCS.Host
 
                 PostUi(delegate
                 {
-                    if (!_disposing && _mainForm != null && !_mainForm.IsDisposed)
+                    if (_disposing || _mainForm == null || _mainForm.IsDisposed) return;
+                    _mainForm.SetCadConnected(connected, drawingName);
+                    if (connected)
                     {
-                        _mainForm.SetCadConnected(connected, drawingName);
+                        _cadDisconnectStreak = 0;
+                    }
+                    else if (_stateMachine != null && _stateMachine.CadBusy)
+                    {
+                        _cadDisconnectStreak++;
+                        if (_cadDisconnectStreak >= CAD_DISCONNECT_RESET_THRESHOLD)
+                        {
+                            _cadDisconnectStreak = 0;
+                            FinishActiveCadTask("error", "检测到 AutoCAD 已关闭或断开连接，已自动重置任务状态。", false);
+                        }
+                    }
+                    else
+                    {
+                        _cadDisconnectStreak = 0;
                     }
                 });
             });
@@ -739,6 +813,7 @@ namespace PureCS.Host
             _activeTaskId = "";
             _activeCommand = "";
             _lastEngineSummaryLine = "";
+            _cadDisconnectStreak = 0;
 
             if (_stateMachine.CadBusy)
             {
@@ -882,25 +957,37 @@ namespace PureCS.Host
 
         internal static void WriteHostLog(string message)
         {
-            try
+            lock (_hostLogLock)
             {
-                string logPath = AcadComLauncher.GetHostLogPath();
-                string dir = Path.GetDirectoryName(logPath);
-                if (!Directory.Exists(dir))
+                try
                 {
-                    Directory.CreateDirectory(dir);
+                    string logPath = AcadComLauncher.GetHostLogPath();
+                    string dir = Path.GetDirectoryName(logPath);
+                    if (!Directory.Exists(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                    }
+                    if (File.Exists(logPath) && new FileInfo(logPath).Length > MaxHostLogBytes)
+                    {
+                        string backupPath = logPath + ".1";
+                        if (File.Exists(backupPath))
+                        {
+                            File.Delete(backupPath);
+                        }
+                        File.Move(logPath, backupPath);
+                    }
+                    string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) + "] " + (message ?? "");
+                    using (FileStream fs = new FileStream(logPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                    {
+                        byte[] bytes = new UTF8Encoding(false).GetBytes(line + Environment.NewLine);
+                        fs.Write(bytes, 0, bytes.Length);
+                        fs.Flush();
+                    }
                 }
-                string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) + "] " + (message ?? "");
-                using (FileStream fs = new FileStream(logPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                catch (Exception ex)
                 {
-                    byte[] bytes = new UTF8Encoding(false).GetBytes(line + Environment.NewLine);
-                    fs.Write(bytes, 0, bytes.Length);
-                    fs.Flush();
+                    Trace.TraceError("WriteHostLog failed: " + ex.Message);
                 }
-            }
-            catch (Exception ex)
-            {
-                Trace.TraceError("WriteHostLog failed: " + ex.Message);
             }
         }
 
@@ -962,6 +1049,7 @@ namespace PureCS.Host
                 try
                 {
                     _jdpaintController.LogMessage -= OnJdpaintLogMessage;
+                    _jdpaintController.BusyChanged -= OnJdpaintBusyChanged;
                     _jdpaintController.Dispose();
                 }
                 catch (Exception ex)
@@ -982,6 +1070,14 @@ namespace PureCS.Host
                     _mainForm.SettingsSaved -= OnSettingsSaved;
                     _mainForm.RestoreImpurityRequested -= OnRestoreImpurityRequested;
                     _mainForm.FormClosed -= OnMainFormClosed;
+                    if (_mainForm.Rail != null)
+                    {
+                        _mainForm.Rail.PageSelected -= OnMainFormPageSelected;
+                    }
+                    if (_mainForm.JdpaintHostPanel != null)
+                    {
+                        _mainForm.JdpaintHostPanel.VisibleChanged -= OnMainFormPageHostChanged;
+                    }
                 }
                 catch (Exception ex)
                 {

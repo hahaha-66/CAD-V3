@@ -14,6 +14,11 @@ namespace PureCS.Jdpaint
             : base(message)
         {
         }
+
+        public WindowError(string message, Exception innerException)
+            : base(message, innerException)
+        {
+        }
     }
 
     // V2 Source: src/jdpaint_samecolor/win32_input.py:87-94 (WindowInfo)
@@ -45,7 +50,7 @@ namespace PureCS.Jdpaint
     public static partial class Win32Input
     {
         private static readonly uint _currentPid = Win32Defs.GetCurrentProcessId();
-        private static WindowInfo _lastMainWindowCache;
+        private static volatile WindowInfo _lastMainWindowCache;
 
         // V2 Source: src/jdpaint_samecolor/win32_input.py:97-103 (initialize_dpi_awareness)
         public static void InitializeDpiAwareness()

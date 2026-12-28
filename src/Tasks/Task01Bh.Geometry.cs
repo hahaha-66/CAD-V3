@@ -498,12 +498,13 @@ namespace PureCS.Tasks
                         transaction,
                         database,
                         handle,
-                        OpenMode.ForWrite);
+                        OpenMode.ForRead);
                     if (entity == null ||
                         layerFilter.IsEntityBlocked(entity))
                     {
                         continue;
                     }
+                    entity.UpgradeOpen();
 
                     Polyline light = entity as Polyline;
                     Polyline2d old = entity as Polyline2d;

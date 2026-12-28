@@ -154,22 +154,13 @@ namespace PureCS.Ui
 
         private void EnsureFlushTimerRunning()
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
+            Win32WindowHelper.PostUiSafe(this, delegate
             {
-                BeginInvoke(new MethodInvoker(delegate
+                if (!_flushTimer.Enabled)
                 {
-                    if (!IsDisposed && !_flushTimer.Enabled)
-                    {
-                        _flushTimer.Start();
-                    }
-                }));
-                return;
-            }
-            if (!_flushTimer.Enabled)
-            {
-                _flushTimer.Start();
-            }
+                    _flushTimer.Start();
+                }
+            });
         }
 
         public void FlushPendingNow()
@@ -1064,24 +1055,12 @@ namespace PureCS.Ui
 
         private void OnGlobalThemeChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
-            {
-                BeginInvoke(new MethodInvoker(delegate { ApplyTheme(ThemePalette.Current); }));
-                return;
-            }
-            ApplyTheme(ThemePalette.Current);
+            Win32WindowHelper.PostUiSafe(this, delegate { ApplyTheme(ThemePalette.Current); });
         }
 
         private void OnGlobalFontScaleChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
-            {
-                BeginInvoke(new MethodInvoker(delegate { RefreshFonts(); }));
-                return;
-            }
-            RefreshFonts();
+            Win32WindowHelper.PostUiSafe(this, delegate { RefreshFonts(); });
         }
 
         protected override void Dispose(bool disposing)
@@ -1090,8 +1069,18 @@ namespace PureCS.Ui
             {
                 ThemePalette.ThemeChanged -= OnGlobalThemeChanged;
                 ThemePalette.FontScaleChanged -= OnGlobalFontScaleChanged;
-                _flushTimer.Dispose();
-                _clearConfirmTimer.Dispose();
+                if (_flushTimer != null)
+                {
+                    _flushTimer.Stop();
+                    _flushTimer.Tick -= OnFlushTimerTick;
+                    _flushTimer.Dispose();
+                }
+                if (_clearConfirmTimer != null)
+                {
+                    _clearConfirmTimer.Stop();
+                    _clearConfirmTimer.Tick -= OnClearConfirmTimeout;
+                    _clearConfirmTimer.Dispose();
+                }
             }
             base.Dispose(disposing);
         }

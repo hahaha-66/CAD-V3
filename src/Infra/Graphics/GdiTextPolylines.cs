@@ -339,7 +339,11 @@ namespace PureCS.Infra.Graphics
         // V2 Source: src/layout_cad_text.py:104-112 (_sample_qbezier)
         public static List<GdiPoint> SampleQBezier(GdiPoint p0, GdiPoint p1, GdiPoint p2, int steps)
         {
-            List<GdiPoint> output = new List<GdiPoint>(steps > 0 ? steps : 0);
+            if (steps < 1)
+            {
+                steps = 1;
+            }
+            List<GdiPoint> output = new List<GdiPoint>(steps);
             for (int k = 1; k <= steps; k++)
             {
                 double t = (double)k / (double)steps;
@@ -515,6 +519,10 @@ namespace PureCS.Infra.Graphics
             int curveSteps,
             IntPtr hdc)
         {
+            if (curveSteps < 1)
+            {
+                curveSteps = 1;
+            }
             string actualFont = fontName ?? DEFAULT_FONT_NAME;
             GlyphCacheKey key = new GlyphCacheKey(actualFont, codePoint, curveSteps);
             lock (CacheLock)
@@ -748,6 +756,7 @@ namespace PureCS.Infra.Graphics
                 return new List<List<GdiPoint>>();
             }
 
+            int actualCurveSteps = curveSteps < 1 ? 1 : curveSteps;
             string actualFont = fontName ?? DEFAULT_FONT_NAME;
             List<int> codePoints = EnumerateCodePoints(raw);
             bool hasUncached = false;
@@ -755,7 +764,7 @@ namespace PureCS.Infra.Graphics
             {
                 for (int i = 0; i < codePoints.Count; i++)
                 {
-                    GlyphCacheKey key = new GlyphCacheKey(actualFont, codePoints[i], curveSteps);
+                    GlyphCacheKey key = new GlyphCacheKey(actualFont, codePoints[i], actualCurveSteps);
                     if (!GlyphCache.ContainsKey(key))
                     {
                         hasUncached = true;
@@ -789,13 +798,34 @@ namespace PureCS.Infra.Graphics
                         {
                             DeleteDC(hdc);
                             hdc = IntPtr.Zero;
+                            gdiOk = false;
                         }
+                    }
+                    else
+                    {
+                        gdiOk = false;
                     }
                 }
 
                 for (int i = 0; i < codePoints.Count; i++)
                 {
-                    GlyphData glyph = GetCharGlyph(codePoints[i], actualFont, curveSteps, hdc);
+                    GlyphData glyph;
+                    bool cachedHit = false;
+                    lock (CacheLock)
+                    {
+                        cachedHit = GlyphCache.TryGetValue(
+                            new GlyphCacheKey(actualFont, codePoints[i], actualCurveSteps),
+                            out glyph);
+                    }
+                    if (!cachedHit)
+                    {
+                        if (!gdiOk)
+                        {
+                            penX += (double)GLYPH_SAMPLE_PX * 0.5;
+                            continue;
+                        }
+                        glyph = GetCharGlyph(codePoints[i], actualFont, actualCurveSteps, hdc);
+                    }
                     List<List<GdiPoint>> contours = glyph.Contours;
                     for (int c = 0; c < contours.Count; c++)
                     {

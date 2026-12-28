@@ -569,8 +569,9 @@ namespace PureCS.Ui.Jdpaint
             {
                 _schemes = new List<Scheme>();
                 _storeIssues = new List<SchemeIssue>();
-                _schemeStatusText = "方案加载失败：" + error.Message;
-                EmitLog("方案加载失败：" + error.Message);
+                _schemeStatusText = ChineseErrorFormatter.Format("方案加载失败：", error);
+                Trace.TraceWarning("LoadSchemes failed: " + error.Message);
+                EmitLog(_schemeStatusText);
                 RaiseSchemesChanged();
                 return;
             }
@@ -714,7 +715,7 @@ namespace PureCS.Ui.Jdpaint
             catch (Exception error)
             {
                 _library = null;
-                _libraryError = error.Message;
+                _libraryError = ChineseErrorFormatter.Format("", error);
                 Trace.TraceInformation("JDPaint ToolLib not loaded: " + error.Message);
                 return false;
             }
@@ -734,7 +735,8 @@ namespace PureCS.Ui.Jdpaint
             }
             catch (Exception ex)
             {
-                EmitLog("刀具库路径未能保存：" + ex.Message);
+                Trace.TraceWarning("SaveLibraryPath failed: " + ex.Message);
+                EmitLog(ChineseErrorFormatter.Format("刀具库路径未能保存：", ex));
             }
             RaiseStateChanged();
             return true;
@@ -758,7 +760,8 @@ namespace PureCS.Ui.Jdpaint
             }
             catch (Exception ex)
             {
-                EmitLog("模板库路径未能保存：" + ex.Message);
+                Trace.TraceWarning("SaveMthPath failed: " + ex.Message);
+                EmitLog(ChineseErrorFormatter.Format("模板库路径未能保存：", ex));
             }
             ClearMthParseCache();
             LoadCachedNativeTemplates();

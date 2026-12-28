@@ -126,6 +126,7 @@ namespace PureCS.Tasks
                     document, cleanLayer, layoutLayer, frameLayer, opts.ExcludedLayers);
                 if (pick.Canceled)
                 {
+                    result.Canceled = true;
                     result.Success = true;
                     result.Message = pick.Message;
                     return result;

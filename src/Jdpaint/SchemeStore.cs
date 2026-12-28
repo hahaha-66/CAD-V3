@@ -89,10 +89,10 @@ namespace PureCS.Jdpaint
                 issues = new List<SchemeIssue>();
                 return new List<Scheme>();
             }
-            string rawText;
+            byte[] rawBytes;
             try
             {
-                rawText = File.ReadAllText(FilePath, Encoding.UTF8);
+                rawBytes = ReadAllBytesShared(FilePath);
             }
             catch (IOException error)
             {
@@ -105,7 +105,7 @@ namespace PureCS.Jdpaint
 
             try
             {
-                object root = MiniJson.Parse(rawText);
+                object root = MiniJson.Parse(rawBytes);
                 return ParseRoot(root, out issues);
             }
             catch (SchemeStoreError error)
@@ -120,13 +120,28 @@ namespace PureCS.Jdpaint
             }
         }
 
+        private static byte[] ReadAllBytesShared(string path)
+        {
+            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (MemoryStream ms = new MemoryStream())
+            {
+                byte[] buffer = new byte[4096];
+                int read;
+                while ((read = fs.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    ms.Write(buffer, 0, read);
+                }
+                return ms.ToArray();
+            }
+        }
+
         // V2 Source: src/jdpaint_samecolor/scheme_store.py:70-80 (SchemeStore._read_root)
         private object ReadRoot(string path)
         {
-            string rawText;
+            byte[] rawBytes;
             try
             {
-                rawText = File.ReadAllText(path, Encoding.UTF8);
+                rawBytes = ReadAllBytesShared(path);
             }
             catch (IOException error)
             {
@@ -139,7 +154,7 @@ namespace PureCS.Jdpaint
 
             try
             {
-                return MiniJson.Parse(rawText);
+                return MiniJson.Parse(rawBytes);
             }
             catch (FormatException error)
             {
@@ -365,9 +380,8 @@ namespace PureCS.Jdpaint
             byte[] raw;
             try
             {
-                raw = File.ReadAllBytes(FilePath);
-                string text = new UTF8Encoding(false, true).GetString(raw);
-                Dictionary<string, object> root = MiniJson.Parse(text) as Dictionary<string, object>;
+                raw = ReadAllBytesShared(FilePath);
+                Dictionary<string, object> root = MiniJson.Parse(raw) as Dictionary<string, object>;
                 if (root == null)
                 {
                     return;

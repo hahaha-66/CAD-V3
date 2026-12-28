@@ -374,6 +374,7 @@ namespace PureCS.Tasks
                 }
             }
             objects.Clear();
+            objects.Dispose();
         }
 
         // V2 Source: src/infra/cad/autocut_dump_io.py:300-325 (acut:eff / acut:tc)

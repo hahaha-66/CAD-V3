@@ -28,7 +28,7 @@ namespace PureCS.Ui
     /// <summary>
     /// Unified 12-page non-modal settings window shared by CAD (1 general + 8 tasks) and JDPaint (3 pages).
     /// Mirrored 1:1 from V2 src/ui/settings/ and DESIGN.md:
-    /// - Group 1: 通用设置 (1.1 选图反馈, 1.2 临时变色, 1.3 界面字号, 1.4 界面主题)
+    /// - Group 1: 通用设置 (1.1 选图反馈与临时变色, 1.2 界面字号, 1.3 界面主题)
     /// - Group 2: 轮廓切割 (2.1 闭合多段线 .. 2.8 净图隔离)
     /// - Group 3: 精雕 (3.1 设起点并生成刀路, 3.2 真实刀具库, 3.3 精雕模板库)
     /// Fits 800x600 work area (min 760x540), scrollable nav & pages, zero hover bounce.
@@ -403,7 +403,7 @@ namespace PureCS.Ui
         private void BuildNavItems()
         {
             _navEntries.Clear();
-            _navScrollPanel.Controls.Clear();
+            Win32WindowHelper.ClearAndDisposeChildren(_navScrollPanel);
 
             AddNavEntry(true, "1", "通用设置", 0, "通用 选图 反馈 虚线 变色 高亮 字号 主题 浅色 深色");
 
@@ -558,7 +558,7 @@ namespace PureCS.Ui
         private void BuildPageHosts()
         {
             _pageHosts.Clear();
-            _pageStackPanel.Controls.Clear();
+            Win32WindowHelper.ClearAndDisposeChildren(_pageStackPanel);
             for (int i = 0; i < PAGE_COUNT; i++)
             {
                 Panel page = new Panel();
@@ -958,24 +958,12 @@ namespace PureCS.Ui
 
         private void OnGlobalThemeChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
-            {
-                BeginInvoke(new MethodInvoker(delegate { ApplyTheme(ThemePalette.Current); }));
-                return;
-            }
-            ApplyTheme(ThemePalette.Current);
+            Win32WindowHelper.PostUiSafe(this, delegate { ApplyTheme(ThemePalette.Current); });
         }
 
         private void OnGlobalFontScaleChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
-            {
-                BeginInvoke(new MethodInvoker(delegate { RefreshFonts(); }));
-                return;
-            }
-            RefreshFonts();
+            Win32WindowHelper.PostUiSafe(this, delegate { RefreshFonts(); });
         }
 
         protected override void Dispose(bool disposing)

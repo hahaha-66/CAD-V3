@@ -487,22 +487,43 @@ namespace PureCS.Core.Align
         // V2 Source: src/core/align/spatial_and_geometry.py:150-163 (_grid_cells)
         internal static List<GridCell> GridCells(BBox? box, double cellSize, int maxCells)
         {
-            if (!box.HasValue || cellSize <= 0.0)
+            const double maxSafeCoord = 1.0e15;
+            if (!box.HasValue || !AlignMath.IsFinite(cellSize) || cellSize <= 0.0)
             {
                 return null;
             }
-            long left = (long)Math.Floor(box.Value.X0 / cellSize);
-            long bottom = (long)Math.Floor(box.Value.Y0 / cellSize);
-            long right = (long)Math.Floor(box.Value.X1 / cellSize);
-            long top = (long)Math.Floor(box.Value.Y1 / cellSize);
-            long columns = right - left + 1;
-            long rows = top - bottom + 1;
-            if (columns <= 0 || rows <= 0 ||
-                columns > maxCells || rows > maxCells ||
-                columns * rows > maxCells)
+            double bx0 = box.Value.X0;
+            double by0 = box.Value.Y0;
+            double bx1 = box.Value.X1;
+            double by1 = box.Value.Y1;
+            if (!AlignMath.IsFinite(bx0) || !AlignMath.IsFinite(by0) ||
+                !AlignMath.IsFinite(bx1) || !AlignMath.IsFinite(by1))
             {
                 return null;
             }
+            double dLeft = Math.Floor(bx0 / cellSize);
+            double dBottom = Math.Floor(by0 / cellSize);
+            double dRight = Math.Floor(bx1 / cellSize);
+            double dTop = Math.Floor(by1 / cellSize);
+            if (!AlignMath.IsFinite(dLeft) || !AlignMath.IsFinite(dBottom) ||
+                !AlignMath.IsFinite(dRight) || !AlignMath.IsFinite(dTop) ||
+                Math.Abs(dLeft) >= maxSafeCoord || Math.Abs(dBottom) >= maxSafeCoord ||
+                Math.Abs(dRight) >= maxSafeCoord || Math.Abs(dTop) >= maxSafeCoord)
+            {
+                return null;
+            }
+            double dColumns = dRight - dLeft + 1.0;
+            double dRows = dTop - dBottom + 1.0;
+            if (dColumns <= 0.0 || dRows <= 0.0 ||
+                dColumns > (double)maxCells || dRows > (double)maxCells ||
+                dColumns * dRows > (double)maxCells)
+            {
+                return null;
+            }
+            long left = (long)dLeft;
+            long bottom = (long)dBottom;
+            long right = (long)dRight;
+            long top = (long)dTop;
             List<GridCell> cells = new List<GridCell>();
             for (long column = left; column <= right; column++)
             {
@@ -572,21 +593,29 @@ namespace PureCS.Core.Align
         {
             Dictionary<GridCell, List<ScanText>> buckets =
                 new Dictionary<GridCell, List<ScanText>>();
-            if (rows == null)
+            if (rows == null || !AlignMath.IsFinite(cellSize) || cellSize <= 0.0)
             {
                 return buckets;
             }
+            const double maxSafeCoord = 1.0e15;
             for (int index = 0; index < rows.Count; index++)
             {
                 ScanText row = rows[index];
                 Point2D? point = LabelsAndProbe.TextAnchor(row);
-                if (!point.HasValue)
+                if (!point.HasValue ||
+                    !AlignMath.IsFinite(point.Value.X) ||
+                    !AlignMath.IsFinite(point.Value.Y))
                 {
                     continue;
                 }
-                GridCell key = new GridCell(
-                    (long)Math.Floor(point.Value.X / cellSize),
-                    (long)Math.Floor(point.Value.Y / cellSize));
+                double gx = Math.Floor(point.Value.X / cellSize);
+                double gy = Math.Floor(point.Value.Y / cellSize);
+                if (!AlignMath.IsFinite(gx) || !AlignMath.IsFinite(gy) ||
+                    Math.Abs(gx) >= maxSafeCoord || Math.Abs(gy) >= maxSafeCoord)
+                {
+                    continue;
+                }
+                GridCell key = new GridCell((long)gx, (long)gy);
                 List<ScanText> bucket;
                 if (!buckets.TryGetValue(key, out bucket))
                 {

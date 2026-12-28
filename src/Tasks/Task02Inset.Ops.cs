@@ -369,131 +369,143 @@ namespace PureCS.Tasks
             result.WorkCurve = workCurve;
 
             DBObjectCollection offsetCurves = null;
-            bool offsetFailed = false;
             try
             {
-                offsetCurves = workCurve.GetOffsetCurves(offsetDist);
-            }
-            catch (Exception ex)
-            {
-                PluginLog.Warn(
-                    "Task02Inset: GetOffsetCurves(" + offsetDist.ToString("F4", CultureInfo.InvariantCulture) +
-                    ") failed on " + sourceHandle + ": " + ex.Message);
-                offsetFailed = true;
-            }
-
-            if ((offsetFailed || offsetCurves == null || offsetCurves.Count == 0) &&
-                (workCurve is Ellipse || workCurve is Spline))
-            {
-                DisposeCollection(offsetCurves);
-                offsetCurves = null;
-                Curve polyFallback = CurveToClosedLwPolyline(workCurve, InsetConstants.CURVE_FALLBACK_SEGMENTS);
-                if (polyFallback != null)
+                bool offsetFailed = false;
+                try
                 {
-                    workCurve.Dispose();
-                    workCurve = polyFallback;
-                    result.WorkCurve = workCurve;
-                    result.UsedCurveFallback = true;
-                    try
+                    offsetCurves = workCurve.GetOffsetCurves(offsetDist);
+                }
+                catch (Exception ex)
+                {
+                    PluginLog.Warn(
+                        "Task02Inset: GetOffsetCurves(" + offsetDist.ToString("F4", CultureInfo.InvariantCulture) +
+                        ") failed on " + sourceHandle + ": " + ex.Message);
+                    offsetFailed = true;
+                }
+
+                if ((offsetFailed || offsetCurves == null || offsetCurves.Count == 0) &&
+                    (workCurve is Ellipse || workCurve is Spline))
+                {
+                    DisposeCollection(offsetCurves);
+                    offsetCurves = null;
+                    Curve polyFallback = CurveToClosedLwPolyline(workCurve, InsetConstants.CURVE_FALLBACK_SEGMENTS);
+                    if (polyFallback != null)
                     {
-                        offsetCurves = workCurve.GetOffsetCurves(offsetDist);
-                    }
-                    catch (Exception ex)
-                    {
-                        PluginLog.Warn(
-                            "Task02Inset: fallback polyline GetOffsetCurves failed on " + sourceHandle + ": " + ex.Message);
-                        offsetCurves = null;
-                    }
-                }
-            }
-
-            if (offsetCurves == null || offsetCurves.Count == 0)
-            {
-                DisposeCollection(offsetCurves);
-                result.Error = "offset 失败(自交/锁定图层/圆弧半径不够)";
-                return result;
-            }
-
-            List<Curve> keep = new List<Curve>();
-            List<double> candidateAreas = new List<double>();
-            List<Curve> allCurves = new List<Curve>();
-            for (int i = 0; i < offsetCurves.Count; i++)
-            {
-                Curve c = offsetCurves[i] as Curve;
-                if (c == null)
-                {
-                    offsetCurves[i].Dispose();
-                    continue;
-                }
-                allCurves.Add(c);
-                double xa = SafeCurveArea(c);
-                candidateAreas.Add(xa);
-                if (IsFinite(xa) && xa > InsetConstants.MIN_VALID_AREA)
-                {
-                    keep.Add(c);
-                }
-            }
-
-            double keptTotalArea;
-            int keptCount;
-            int droppedCount;
-            bool valid = InsetPlanner.ValidateOffsetResult(
-                origArea, candidateAreas, want, out keptTotalArea, out keptCount, out droppedCount);
-            if (!valid || keep.Count == 0)
-            {
-                DisposeCurves(allCurves);
-                result.Error = "offset 方向面积校验未通过";
-                return result;
-            }
-
-            try
-            {
-                origCurve.UpgradeOpen();
-                origCurve.Erase(true);
-            }
-            catch (Exception ex)
-            {
-                PluginLog.Warn("Task02Inset: erase original failed on " + sourceHandle + ": " + ex.Message);
-                DisposeCurves(allCurves);
-                result.Error = "offset 失败(原对象无法删除/锁定图层?)";
-                return result;
-            }
-
-            // Dispose dropped curves (those not in keep).
-            for (int i = 0; i < allCurves.Count; i++)
-            {
-                if (!keep.Contains(allCurves[i]))
-                {
-                    allCurves[i].Dispose();
-                }
-            }
-
-            double finalTotalArea = 0.0;
-            for (int i = 0; i < keep.Count; i++)
-            {
-                Curve outCurve = keep[i];
-                if (outCurve is Spline || outCurve is Ellipse)
-                {
-                    Curve converted = CurveToClosedLwPolyline(outCurve, InsetConstants.CURVE_FALLBACK_SEGMENTS);
-                    if (converted != null)
-                    {
-                        outCurve.Dispose();
-                        outCurve = converted;
+                        workCurve.Dispose();
+                        workCurve = polyFallback;
+                        result.WorkCurve = workCurve;
                         result.UsedCurveFallback = true;
+                        try
+                        {
+                            offsetCurves = workCurve.GetOffsetCurves(offsetDist);
+                        }
+                        catch (Exception ex)
+                        {
+                            PluginLog.Warn(
+                                "Task02Inset: fallback polyline GetOffsetCurves failed on " + sourceHandle + ": " + ex.Message);
+                            offsetCurves = null;
+                        }
                     }
                 }
-                ApplyOutputProps(outCurve, targetLayer, toColor);
-                ms.AppendEntity(outCurve);
-                tr.AddNewlyCreatedDBObject(outCurve, true);
-                double outArea = SafeCurveArea(outCurve);
-                string outHandle = SafeHandle(outCurve);
-                result.CreatedItems.Add(new InsetCreatedItem(outHandle, outArea));
-                finalTotalArea += outArea;
-            }
 
-            result.TotalArea = finalTotalArea;
-            result.Ok = true;
-            return result;
+                if (offsetCurves == null || offsetCurves.Count == 0)
+                {
+                    DisposeCollection(offsetCurves);
+                    offsetCurves = null;
+                    result.Error = "offset 失败(自交/锁定图层/圆弧半径不够)";
+                    return result;
+                }
+
+                List<Curve> keep = new List<Curve>();
+                List<double> candidateAreas = new List<double>();
+                List<Curve> allCurves = new List<Curve>();
+                for (int i = 0; i < offsetCurves.Count; i++)
+                {
+                    Curve c = offsetCurves[i] as Curve;
+                    if (c == null)
+                    {
+                        offsetCurves[i].Dispose();
+                        continue;
+                    }
+                    allCurves.Add(c);
+                    double xa = SafeCurveArea(c);
+                    candidateAreas.Add(xa);
+                    if (IsFinite(xa) && xa > InsetConstants.MIN_VALID_AREA)
+                    {
+                        keep.Add(c);
+                    }
+                }
+
+                double keptTotalArea;
+                int keptCount;
+                int droppedCount;
+                bool valid = InsetPlanner.ValidateOffsetResult(
+                    origArea, candidateAreas, want, out keptTotalArea, out keptCount, out droppedCount);
+                if (!valid || keep.Count == 0)
+                {
+                    DisposeCurves(allCurves);
+                    result.Error = "offset 方向面积校验未通过";
+                    return result;
+                }
+
+                try
+                {
+                    origCurve.UpgradeOpen();
+                    origCurve.Erase(true);
+                }
+                catch (Exception ex)
+                {
+                    PluginLog.Warn("Task02Inset: erase original failed on " + sourceHandle + ": " + ex.Message);
+                    DisposeCurves(allCurves);
+                    result.Error = "offset 失败(原对象无法删除/锁定图层?)";
+                    return result;
+                }
+
+                // Dispose dropped curves (those not in keep).
+                for (int i = 0; i < allCurves.Count; i++)
+                {
+                    if (!keep.Contains(allCurves[i]))
+                    {
+                        allCurves[i].Dispose();
+                    }
+                }
+
+                double finalTotalArea = 0.0;
+                for (int i = 0; i < keep.Count; i++)
+                {
+                    Curve outCurve = keep[i];
+                    if (outCurve is Spline || outCurve is Ellipse)
+                    {
+                        Curve converted = CurveToClosedLwPolyline(outCurve, InsetConstants.CURVE_FALLBACK_SEGMENTS);
+                        if (converted != null)
+                        {
+                            outCurve.Dispose();
+                            outCurve = converted;
+                            result.UsedCurveFallback = true;
+                        }
+                    }
+                    ApplyOutputProps(outCurve, targetLayer, toColor);
+                    ms.AppendEntity(outCurve);
+                    tr.AddNewlyCreatedDBObject(outCurve, true);
+                    double outArea = SafeCurveArea(outCurve);
+                    string outHandle = SafeHandle(outCurve);
+                    result.CreatedItems.Add(new InsetCreatedItem(outHandle, outArea));
+                    finalTotalArea += outArea;
+                }
+
+                result.TotalArea = finalTotalArea;
+                result.Ok = true;
+                return result;
+            }
+            finally
+            {
+                if (offsetCurves != null)
+                {
+                    offsetCurves.Clear();
+                    offsetCurves.Dispose();
+                }
+            }
         }
 
         // V2 Source: src/autoinset_lisp.py:463-503 (ad:curve->lwpoly)
@@ -824,6 +836,8 @@ namespace PureCS.Tasks
                     col[i].Dispose();
                 }
             }
+            col.Clear();
+            col.Dispose();
         }
 
         // V2 Source: src/autoinset_lisp.py:535,563 (cleanup temporary curve list)

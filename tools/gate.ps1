@@ -84,7 +84,7 @@ switch ($cmdLower) {
         Invoke-Stage -Label "static_check" -ScriptPath $staticScript -Arguments $sArgs
         Invoke-Stage -Label "arch_rules" -ScriptPath $archScript -Arguments @()
         Invoke-Stage -Label "parity_gate" -ScriptPath $parityScript -Arguments @()
-        $tArgs = @()
+        $tArgs = @("-Strict")
         if ($Fast) { $tArgs += "-Fast" }
         if ($SkipSelfCheck) { $tArgs += "-SkipSelfCheck" }
         Invoke-Stage -Label "run_tests" -ScriptPath $testsScript -Arguments $tArgs

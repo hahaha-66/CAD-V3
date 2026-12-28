@@ -474,6 +474,10 @@ namespace PureCS.Jdpaint
                         string.Format("{0}选中项读回不一致：期望第 {1} 行。", label, targetIndex + 1));
                 }
             }
+            catch (JdpaintCancelledException)
+            {
+                throw;
+            }
             catch (ToolpathWizardError)
             {
                 throw;

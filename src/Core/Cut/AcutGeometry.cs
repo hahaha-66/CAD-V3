@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace PureCS.Core.Cut
 {
@@ -10,6 +11,14 @@ namespace PureCS.Core.Cut
 
         public static double Hypot(double dx, double dy)
         {
+            if (double.IsNaN(dx) || double.IsNaN(dy))
+            {
+                return double.NaN;
+            }
+            if (double.IsInfinity(dx) || double.IsInfinity(dy))
+            {
+                return double.PositiveInfinity;
+            }
             double ax = Math.Abs(dx);
             double ay = Math.Abs(dy);
             if (ax < ay)
@@ -751,7 +760,11 @@ namespace PureCS.Core.Cut
             }
             else
             {
-                if (!double.TryParse(value.ToString(), out number))
+                if (!double.TryParse(
+                    value.ToString().Trim(),
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out number))
                 {
                     return null;
                 }

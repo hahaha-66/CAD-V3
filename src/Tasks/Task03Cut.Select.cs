@@ -58,13 +58,8 @@ namespace PureCS.Tasks
             List<string> extraExcl = new List<string>();
             if (!string.IsNullOrEmpty(cutLayer)) extraExcl.Add(cutLayer);
             if (opts.ExcludedLayers != null) extraExcl.AddRange(opts.ExcludedLayers);
-            List<string> exclAll = LayerFilter.ExcludedLayers(cleanLayer, extraExcl);
-            SelectionFilter excludeFilter = exclAll.Count > 0
-                ? new SelectionFilter(new TypedValue[] {
-                    new TypedValue((int)DxfCode.Operator, "<NOT"),
-                    new TypedValue((int)DxfCode.LayerName, string.Join(",", exclAll.ToArray())),
-                    new TypedValue((int)DxfCode.Operator, "NOT>") })
-                : null;
+            SelectionFilter excludeFilter =
+                LayerFilter.CreateExcludeSelectionFilter(cleanLayer, extraExcl);
 
             // Step 1: pick color baseline objects
             CadSelectionGuard.ClearImpliedSelection(editor);
@@ -259,8 +254,24 @@ namespace PureCS.Tasks
                     tr.Commit();
                     return false;
                 }
+                if (containers != null && containers.Length > 0)
+                {
+                    for (int ci = 0; ci < containers.Length; ci++)
+                    {
+                        if (containers[ci].IsNull || containers[ci].IsErased) continue;
+                        Entity container = tr.GetObject(containers[ci], OpenMode.ForRead) as Entity;
+                        if (container != null && lf.IsEntityBlocked(container))
+                        {
+                            tr.Commit();
+                            return false;
+                        }
+                    }
+                }
                 Polyline pl = ent as Polyline;
-                geomOk = (ent is Line) || (ent is Arc) || (pl != null && !pl.Closed);
+                Polyline2d pl2d = ent as Polyline2d;
+                geomOk = (ent is Line) || (ent is Arc) ||
+                    (pl != null && !pl.Closed) ||
+                    (pl2d != null && !pl2d.Closed);
                 int parentEff = 0;
                 int parentTc = 0;
                 if (containers != null && containers.Length > 0 && ent.ColorIndex == 0)

@@ -157,35 +157,27 @@ namespace PureCS.Ui
                 104, 118, 130);
             AddLabel(g2, "默认 P  ·  留空 = 关闭复制识别", 242, 118, 220, 24, "muted");
 
-            Panel helpBox = new Panel();
-            helpBox.Tag = "note_info";
-            helpBox.SetBounds(S(14), S(148), Math.Max(S(360), S(w - 28)), S(68));
-            helpBox.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-            Panel helpBar = new Panel();
-            helpBar.Tag = "accent_bar";
-            helpBar.Dock = DockStyle.Left;
-            helpBar.Width = S(3);
-            Label helpLbl = new Label();
-            helpLbl.Tag = "note_info_text";
-            helpLbl.Dock = DockStyle.Fill;
-            helpLbl.Padding = new Padding(S(8), S(4), S(6), S(4));
-            helpLbl.Font = ThemePalette.CreateFont("small", 8.3f, FontStyle.Regular, null);
-            helpLbl.Text =
+            string helpText =
                 "标签末尾写成 -数字+特征（如 A1-4P 表示生成 4 份，A1-1FZ 表示单份独立图框，大小写不敏感）。\r\n" +
                 "多个特征用 , ， ; ； 空格 / | 分隔；留空关闭识别，填回 P 恢复。带复制特征图形独立开框，100% 重合复制框自动合并显示重复套数。";
-            helpBox.Controls.Add(helpLbl);
-            helpBox.Controls.Add(helpBar);
-            g2.Controls.Add(helpBox);
+            Panel helpBox = CreateNoteBanner(g2, helpText, false, 148, 48);
+            helpBox.Left = S(14);
+            helpBox.Width = Math.Max(S(240), S(w - 28));
+            AdjustNoteHeight(helpBox, helpBox.Width);
 
-            AddLabel(g2, "图形输出图层", 14, 224, 96, 24, null);
-            _layoutLayerBox = AddTextBox(g2, GetStr("layout_layer", SettingsSchema.LAYOUT_DEFAULT_LAYER), 114, 224, 150);
-            AddLabel(g2, "板框输出图层", 280, 224, 96, 24, null);
-            _frameLayerBox = AddTextBox(g2, GetStr("frame_layer", SettingsSchema.FRAME_DEFAULT_LAYER), 380, 224, Math.Max(100, w - 398));
+            int layerRowY = Math.Max(224, L(helpBox.Bottom) + 8);
+            int g2H = Math.Max(286, layerRowY + 38);
+            g2.Height = S(g2H);
+
+            AddLabel(g2, "图形输出图层", 14, layerRowY, 96, 24, null);
+            _layoutLayerBox = AddTextBox(g2, GetStr("layout_layer", SettingsSchema.LAYOUT_DEFAULT_LAYER), 114, layerRowY, 150);
+            AddLabel(g2, "板框输出图层", 280, layerRowY, 96, 24, null);
+            _frameLayerBox = AddTextBox(g2, GetStr("frame_layer", SettingsSchema.FRAME_DEFAULT_LAYER), 380, layerRowY, Math.Max(100, w - 398));
 
             CreateNoteBanner(
                 host,
                 "板下参数按“材质 -> 数量 -> 客户”白色居中显示（留空项不绘制）；全部 3 种策略严格遵循仅排框选图形原则，默认零漏件。",
-                false, g2Top + 296, 46);
+                false, g2Top + g2H + 10, 46);
         }
 
         private void SetLayoutParamText(string key, string val)
@@ -548,12 +540,31 @@ namespace PureCS.Ui
                 EventHandler handler = RestoreImpurityRequested;
                 if (handler != null) handler(this, EventArgs.Empty);
             });
-            AddLabel(g2, "存盘重开后也可还原原图层与原颜色", 14 + restoreBtnW + 10, 100, 240, 24, "muted");
+            string restoreHint = "存盘重开后也可还原原图层与原颜色";
+            Font restoreHintFont = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
+            int restoreHintX = 14 + restoreBtnW + 10;
+            int restoreHintAvail = w - restoreHintX - 14;
+            int restoreHintNeed = (int)Math.Ceiling(TextRenderer.MeasureText(restoreHint, restoreHintFont).Width / _dpiScale) + 6;
+            int g2H = 138;
+            if (restoreHintAvail >= restoreHintNeed)
+            {
+                AddLabel(g2, restoreHint, restoreHintX, 100, restoreHintAvail, 24, "muted");
+            }
+            else
+            {
+                int wrapW = Math.Max(180, w - 28);
+                int wrapH = (int)Math.Ceiling(TextRenderer.MeasureText(
+                    restoreHint, restoreHintFont, new Size(S(wrapW), int.MaxValue), TextFormatFlags.WordBreak).Height / _dpiScale) + 4;
+                int hintY = 132;
+                AddLabel(g2, restoreHint, 14, hintY, wrapW, Math.Max(22, wrapH), "muted");
+                g2H = Math.Max(138, hintY + Math.Max(22, wrapH) + 10);
+            }
+            g2.Height = S(g2H);
 
             CreateNoteBanner(
                 host,
                 "移入隔离图层（默认“" + SettingsSchema.CLEAN_DEFAULT_LAYER + "”）的杂质改为灰色、置底并锁定，任务 1～8 通过锁定层 + 隔离层名 + XDATA 三重防线自动跳过。",
-                true, 362, 52);
+                true, 214 + g2H + 10, 52);
         }
 
         private void ApplyCleanHotkeyStatusVisuals()

@@ -33,6 +33,20 @@ public static class PureCsSendEscWin {
     public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
     [DllImport("user32.dll")]
+    public static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("user32.dll")]
+    public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll")]
     public static extern bool IsWindowVisible(IntPtr hWnd);
 
     [DllImport("user32.dll")]
@@ -49,6 +63,39 @@ public static class PureCsSendEscWin {
 
     [DllImport("user32.dll")]
     public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    public static IntPtr FindCommandLineEdit(IntPtr mainHwnd) {
+        if (mainHwnd == IntPtr.Zero) return IntPtr.Zero;
+        IntPtr best = IntPtr.Zero;
+        int bestScore = -1;
+        RECT mainRect;
+        int mainMidY = 0;
+        if (GetWindowRect(mainHwnd, out mainRect)) {
+            mainMidY = mainRect.Top + (mainRect.Bottom - mainRect.Top) / 2;
+        }
+        EnumChildWindows(mainHwnd, delegate(IntPtr hChild, IntPtr lParam) {
+            if (!IsWindowVisible(hChild)) return true;
+            StringBuilder clsSb = new StringBuilder(128);
+            GetClassNameW(hChild, clsSb, clsSb.Capacity);
+            string cls = clsSb.ToString();
+            bool isEdit = cls.Equals("Edit", StringComparison.OrdinalIgnoreCase) ||
+                          cls.StartsWith("RichEdit20", StringComparison.OrdinalIgnoreCase);
+            if (!isEdit) return true;
+            RECT r;
+            if (!GetWindowRect(hChild, out r)) return true;
+            int w = r.Right - r.Left;
+            int h = r.Bottom - r.Top;
+            if (w < 80 || h < 12) return true;
+            if (mainMidY > 0 && r.Bottom < mainMidY) return true;
+            int score = r.Bottom * 10 + w;
+            if (score > bestScore) {
+                bestScore = score;
+                best = hChild;
+            }
+            return true;
+        }, IntPtr.Zero);
+        return best;
+    }
 
     public static List<PureCsEscTarget> FindTargets(int[] pids) {
         HashSet<int> pidSet = new HashSet<int>(pids);
@@ -110,9 +157,14 @@ if ($null -eq $target) {
     exit 1
 }
 
+$cmdEditHwnd = [IntPtr]::Zero
+if (-not $target.IsModalDialog) {
+    $cmdEditHwnd = [PureCsSendEscWin]::FindCommandLineEdit($target.Hwnd)
+}
+
 $kind = if ($target.IsModalDialog) { "modal dialog #32770" } else { "main window" }
 if ($DryRun) {
-    Write-Host ("[DRYRUN] Would send ESC x" + $Count + " to " + $kind + " hwnd=" + $target.Hwnd + " pid=" + $target.Pid + " title=" + $target.Title)
+    Write-Host ("[DRYRUN] Would send ESC x" + $Count + " to " + $kind + " hwnd=" + $target.Hwnd + " cmdEdit=" + $cmdEditHwnd + " pid=" + $target.Pid + " title=" + $target.Title)
     exit 0
 }
 
@@ -121,11 +173,16 @@ Start-Sleep -Milliseconds 120
 
 $vk = [IntPtr][int][PureCsSendEscWin]::VK_ESCAPE
 for ($i = 1; $i -le $Count; $i++) {
+    if ($cmdEditHwnd -ne [IntPtr]::Zero) {
+        [void][PureCsSendEscWin]::PostMessage($cmdEditHwnd, [PureCsSendEscWin]::WM_KEYDOWN, $vk, [IntPtr]0x00010001)
+        Start-Sleep -Milliseconds 20
+        [void][PureCsSendEscWin]::PostMessage($cmdEditHwnd, [PureCsSendEscWin]::WM_KEYUP, $vk, [IntPtr]([int]0xC0010001))
+    }
     [void][PureCsSendEscWin]::PostMessage($target.Hwnd, [PureCsSendEscWin]::WM_KEYDOWN, $vk, [IntPtr]0x00010001)
     Start-Sleep -Milliseconds 40
     [void][PureCsSendEscWin]::PostMessage($target.Hwnd, [PureCsSendEscWin]::WM_KEYUP, $vk, [IntPtr]([int]0xC0010001))
     Start-Sleep -Milliseconds 120
 }
 
-Write-Host ("SEND_ESC_OK count=" + $Count + " kind=" + $kind + " hwnd=" + $target.Hwnd + " pid=" + $target.Pid)
+Write-Host ("SEND_ESC_OK count=" + $Count + " kind=" + $kind + " hwnd=" + $target.Hwnd + " cmdEdit=" + $cmdEditHwnd + " pid=" + $target.Pid)
 exit 0

@@ -76,7 +76,7 @@ namespace PureCS.Jdpaint
                 {
                     return state;
                 }
-                System.Threading.Thread.Sleep(50);
+                ToolpathWizard.SleepOrCancel(0.05);
             }
             return last;
         }
@@ -489,6 +489,10 @@ namespace PureCS.Jdpaint
                             string.Format("选中“{0}”后参数面板没有出现控件 {1}。", name, comboId));
                     }
                 }
+                catch (JdpaintCancelledException)
+                {
+                    throw;
+                }
                 catch (ToolpathWizardError)
                 {
                     throw;
@@ -729,6 +733,10 @@ namespace PureCS.Jdpaint
                 {
                     throw new ToolpathWizardError("生成刀路后精雕主窗口没有恢复。");
                 }
+            }
+            catch (JdpaintCancelledException)
+            {
+                throw;
             }
             catch (ToolpathWizardError)
             {

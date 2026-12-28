@@ -88,7 +88,7 @@ function Write-Utf8Atomic {
     try {
         [System.IO.File]::WriteAllText($tmp, $Content, (New-Object System.Text.UTF8Encoding($false)))
         if (Test-Path -LiteralPath $Path) {
-            [System.IO.File]::Replace($tmp, $Path, $null)
+            [System.IO.File]::Replace($tmp, $Path, [System.Management.Automation.Language.NullString]::Value)
         } else {
             Move-Item -LiteralPath $tmp -Destination $Path -Force
         }
@@ -290,8 +290,8 @@ if ($Release) {
         Write-Host ">>> Running build.ps1"
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root "build.ps1")
         if ($LASTEXITCODE -ne 0) { throw "RELEASE_FAIL: build.ps1 failed" }
-        Write-Host ">>> Running tools\run_tests.ps1"
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $toolsDir "run_tests.ps1")
+        Write-Host ">>> Running tools\run_tests.ps1 -Strict"
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $toolsDir "run_tests.ps1") -Strict
         if ($LASTEXITCODE -ne 0) { throw "RELEASE_FAIL: run_tests.ps1 failed" }
     }
 } else {

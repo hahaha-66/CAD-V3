@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param()
 
 $ErrorActionPreference = "Stop"
@@ -36,7 +36,7 @@ $overLimit = @()
 $maxLines = 0
 $maxFile = ""
 foreach ($file in $allCsFiles) {
-    $lineCount = (Get-Content -LiteralPath $file.FullName).Count
+    $lineCount = [System.IO.File]::ReadAllLines($file.FullName).Length
     if ($lineCount -gt $maxLines) {
         $maxLines = $lineCount
         $maxFile = $file.FullName.Substring($root.Length + 1)

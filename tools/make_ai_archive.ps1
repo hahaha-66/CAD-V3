@@ -68,11 +68,15 @@ function Should-ExcludeRelPath {
     if ($norm -match '^(build|dist)/') { return $true }
     if ($norm -match '^tests/golden/') { return $true }
     if ($norm -match '^tests/live/fixtures/real_dwg/') { return $true }
-    if ($norm -match '^tools/test_[^/]+/out/') { return $true }
+    if ($norm -match '^tools/test_[^/]+/(out|shots)/') { return $true }
+    if ($norm -match '^tools/test_[^/]+/compare_report\.txt$') { return $true }
+    if ($norm -match '^tools/probe_[^/]+/') { return $true }
     if ($norm -match '^tools/(test|probe)_[^/]+/.*\.(exe|dll|pdb)$') { return $true }
-    if ($norm -match '\.(pyc|pyo|tmp|log)$') { return $true }
+    if ($norm -match '\.(pyc|pyo|tmp|log|zip)$') { return $true }
 
     $leaf = $parts[$parts.Length - 1].ToLowerInvariant()
+    if ($leaf -eq "settings.json" -or $leaf -eq "settings.json.bak") { return $true }
+    if ($leaf -eq "archive_manifest_sha256.txt") { return $true }
     if ($leaf -eq "gui_settings.json" -or $leaf -eq "gui_settings.json.bak") { return $true }
     if ($leaf.StartsWith("gui_settings_") -and ($leaf.EndsWith(".json") -or $leaf.EndsWith(".json.bak"))) { return $true }
     return $false
@@ -188,7 +192,7 @@ $utf8Out = New-Object System.Text.UTF8Encoding($false)
 $pkgTmp = $pkgPath + ".tmp"
 [System.IO.File]::WriteAllText($pkgTmp, (($pkgObj | ConvertTo-Json -Depth 10) + "`n"), $utf8Out)
 if (Test-Path -LiteralPath $pkgPath) {
-    [System.IO.File]::Replace($pkgTmp, $pkgPath, $null)
+    [System.IO.File]::Replace($pkgTmp, $pkgPath, [System.Management.Automation.Language.NullString]::Value)
 } else {
     Move-Item -LiteralPath $pkgTmp -Destination $pkgPath -Force
 }

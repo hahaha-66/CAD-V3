@@ -53,7 +53,7 @@ namespace PureCS.Core.Layout
         {
             "按编号顺序排版（默认，尾板不自动拼合）",
             "板尾智能重排（按原图顺序，板尾自动拼合）",
-            "紧凑优先（全局优先填补空隙，省板材）"
+            "紧凑优先（全局优先填补空腔，省板材）"
         };
 
         public static readonly string[] VALID_PACK_MODES = new string[]
@@ -321,6 +321,16 @@ namespace PureCS.Core.Layout
                 !double.IsInfinity(value);
         }
 
+        private static string ParamDisplayName(string key)
+        {
+            string name;
+            if (key != null && PARAM_NAMES.TryGetValue(key, out name))
+            {
+                return name;
+            }
+            return key ?? "";
+        }
+
         private static double ParseOptionNumber(object raw, string key)
         {
             try
@@ -349,12 +359,14 @@ namespace PureCS.Core.Layout
             catch (FormatException)
             {
                 throw new ArgumentException(
-                    "排版参数“" + key + "”不是有效数字：" + PyText(raw));
+                    "排版参数“" + ParamDisplayName(key) +
+                    "”不是有效数字：" + PyText(raw));
             }
             catch (OverflowException)
             {
                 throw new ArgumentException(
-                    "排版参数“" + key + "”不是有效数字：" + PyText(raw));
+                    "排版参数“" + ParamDisplayName(key) +
+                    "”不是有效数字：" + PyText(raw));
             }
         }
 
@@ -439,8 +451,8 @@ namespace PureCS.Core.Layout
                 if (!IsFinite(value))
                 {
                     throw new ArgumentException(
-                        "排版参数“" + key + "”不是有效数字：" +
-                        PyText(raw));
+                        "排版参数“" + ParamDisplayName(key) +
+                        "”不是有效数字：" + PyText(raw));
                 }
                 values[key] = value;
             }

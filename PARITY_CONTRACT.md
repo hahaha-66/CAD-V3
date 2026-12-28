@@ -1,7 +1,7 @@
 # CAD 插件 PureCS — V2 1:1 防走样契约（PARITY_CONTRACT.md）
 
 本文件固化 PureCS 版与只读基准仓 `CAD插件_V1.7.16_T3交接独立版` 之间 **1:1 对齐的 12 条生产死规矩**。
-所有规则由 [`tools/parity_gate.ps1`](tools/parity_gate.ps1) 在每次执行 `build.ps1` 时自动强校验；任一违例直接 `throw` 并以非零退出码拦截打包。
+所有规则由 [`tools/parity_gate.ps1`](tools/parity_gate.ps1) 在每次执行 `build.ps1` 构建末尾（与 `arch_rules.ps1`、`static_check.ps1` 组成三重门禁）自动强校验；任一违例直接 `throw` 并以非零退出码拦截打包。
 
 ## 12 条硬性防走样契约
 
@@ -34,6 +34,6 @@
 # 单独运行防走样门禁
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\parity_gate.ps1
 
-# 完整构建（自动触发 parity_gate.ps1）
+# 完整构建（构建末尾自动执行 parity_gate.ps1 + arch_rules.ps1 + static_check.ps1 三重门禁）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```

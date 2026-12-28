@@ -176,12 +176,20 @@ namespace PureCS.Core.Overlap
                         if (useX)
                         {
                             cands.Sort(delegate(SegItem a, SegItem b) { return a.X0.CompareTo(b.X0); });
-                            sList.Sort(delegate(SegItem a, SegItem b) { return a.X0.CompareTo(b.X0); });
+                            sList.Sort(delegate(SegItem a, SegItem b)
+                            {
+                                int c = a.X0.CompareTo(b.X0);
+                                return c != 0 ? c : CompareHandleOrder(a.Handle, b.Handle);
+                            });
                         }
                         else
                         {
                             cands.Sort(delegate(SegItem a, SegItem b) { return a.Y0.CompareTo(b.Y0); });
-                            sList.Sort(delegate(SegItem a, SegItem b) { return a.Y0.CompareTo(b.Y0); });
+                            sList.Sort(delegate(SegItem a, SegItem b)
+                            {
+                                int c = a.Y0.CompareTo(b.Y0);
+                                return c != 0 ? c : CompareHandleOrder(a.Handle, b.Handle);
+                            });
                         }
                         SegMinHeap activeHeap = new SegMinHeap();
                         int cPos = 0;
@@ -789,6 +797,12 @@ namespace PureCS.Core.Overlap
                 }
             }
 
+            Dictionary<OverlapPlanItem, int> itemOrder =
+                new Dictionary<OverlapPlanItem, int>(items.Count);
+            for (int i = 0; i < items.Count; i++)
+            {
+                itemOrder[items[i]] = i;
+            }
             items.Sort(delegate(OverlapPlanItem a, OverlapPlanItem b)
             {
                 int c = string.CompareOrdinal(a.Type, b.Type);
@@ -807,7 +821,12 @@ namespace PureCS.Core.Overlap
                 {
                     return ka.Length < kb.Length ? -1 : 1;
                 }
-                return string.CompareOrdinal(ka, kb);
+                c = string.CompareOrdinal(ka, kb);
+                if (c != 0)
+                {
+                    return c;
+                }
+                return itemOrder[a].CompareTo(itemOrder[b]);
             });
             deleteHandles.Sort(CompareHandleOrder);
 

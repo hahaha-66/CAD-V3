@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
+using System.Text;
 using Autodesk.AutoCAD.Colors;
 using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.EditorInput;
 using PureCS.Contracts;
 
 namespace PureCS.Infra.Cad
@@ -26,8 +27,7 @@ namespace PureCS.Infra.Cad
 
         private readonly Transaction _transaction;
         private readonly LayerTable _layerTable;
-        private readonly List<string> _excluded =
-            new List<string>();
+        private readonly List<string> _excluded;
         private readonly Dictionary<string, LayerInfo> _cache =
             new Dictionary<string, LayerInfo>(
                 StringComparer.OrdinalIgnoreCase);
@@ -52,28 +52,7 @@ namespace PureCS.Infra.Cad
             _layerTable = (LayerTable)transaction.GetObject(
                 database.LayerTableId,
                 OpenMode.ForRead);
-
-            string clean = NormalizeUpper(cleanLayer);
-            if (clean.Length == 0)
-            {
-                clean = NormalizeUpper(DefaultCleanLayer);
-            }
-            if (clean.Length > 0)
-            {
-                _excluded.Add(clean);
-            }
-            if (extraLayers != null)
-            {
-                foreach (string layer in extraLayers)
-                {
-                    string normalized = NormalizeUpper(layer);
-                    if (normalized.Length > 0 &&
-                        !_excluded.Contains(normalized))
-                    {
-                        _excluded.Add(normalized);
-                    }
-                }
-            }
+            _excluded = ExcludedLayers(cleanLayer, extraLayers);
         }
 
         // V2 Source: src/cad_runtime.py:373-394 (excluded_layers)
@@ -121,10 +100,66 @@ namespace PureCS.Infra.Cad
                 normalized);
         }
 
+        // Escape AutoCAD wcmatch special characters with backtick.
+        public static string EscapeWcmatchLayer(string layerName)
+        {
+            if (string.IsNullOrEmpty(layerName))
+            {
+                return "";
+            }
+            StringBuilder sb = new StringBuilder(layerName.Length + 8);
+            for (int i = 0; i < layerName.Length; i++)
+            {
+                char ch = layerName[i];
+                if (ch == '`' || ch == '#' || ch == '@' || ch == '.' ||
+                    ch == '*' || ch == '?' || ch == '~' || ch == '[' ||
+                    ch == ']' || ch == ',')
+                {
+                    sb.Append('`');
+                }
+                sb.Append(ch);
+            }
+            return sb.ToString();
+        }
+
+        public static SelectionFilter CreateExcludeSelectionFilter(
+            string cleanLayer)
+        {
+            return CreateExcludeSelectionFilter(cleanLayer, null);
+        }
+
+        public static SelectionFilter CreateExcludeSelectionFilter(
+            string cleanLayer,
+            IList<string> extraExcluded)
+        {
+            List<string> excluded = ExcludedLayers(cleanLayer, extraExcluded);
+            if (excluded.Count == 0)
+            {
+                return null;
+            }
+            StringBuilder csv = new StringBuilder();
+            for (int i = 0; i < excluded.Count; i++)
+            {
+                if (i > 0)
+                {
+                    csv.Append(',');
+                }
+                csv.Append(EscapeWcmatchLayer(excluded[i]));
+            }
+            TypedValue[] values = new TypedValue[]
+            {
+                new TypedValue((int)DxfCode.Operator, "<NOT"),
+                new TypedValue((int)DxfCode.LayerName, csv.ToString()),
+                new TypedValue((int)DxfCode.Operator, "NOT>")
+            };
+            return new SelectionFilter(values);
+        }
+
         // V2 Source: src/autobh_lisp.py:107-123 (bh:layer-info)
         public LayerInfo GetLayerInfo(string layerName)
         {
-            string normalized = NormalizeUpper(layerName);
+            string lookup = (layerName ?? "").Trim();
+            string normalized = lookup.ToUpperInvariant();
             if (normalized.Length == 0)
             {
                 return CreateInfo(false, 7, 0);
@@ -141,9 +176,9 @@ namespace PureCS.Infra.Cad
             int trueColor = 0;
             try
             {
-                if (_layerTable != null && _layerTable.Has(layerName))
+                if (_layerTable != null && _layerTable.Has(lookup))
                 {
-                    ObjectId recordId = _layerTable[layerName];
+                    ObjectId recordId = _layerTable[lookup];
                     LayerTableRecord record =
                         (LayerTableRecord)_transaction.GetObject(
                             recordId,
@@ -152,11 +187,11 @@ namespace PureCS.Infra.Cad
                         record.IsLocked ||
                         record.IsFrozen ||
                         record.IsOff;
-                    EntityColor layerColor = record.EntityColor;
-                    int colorIndex = layerColor.ColorIndex;
-                    aci = colorIndex > 0
+                    int colorIndex = record.Color.ColorIndex;
+                    aci = colorIndex != 0
                         ? Math.Abs(colorIndex)
                         : 7;
+                    EntityColor layerColor = record.EntityColor;
                     if (layerColor.IsByColor)
                     {
                         trueColor = layerColor.TrueColor & 0xFFFFFF;
@@ -166,7 +201,7 @@ namespace PureCS.Infra.Cad
             catch (Exception ex)
             {
                 PluginLog.Warn(
-                    "Unable to inspect layer '" + (layerName ?? "") +
+                    "Unable to inspect layer '" + lookup +
                     "': " + ex.Message);
             }
 

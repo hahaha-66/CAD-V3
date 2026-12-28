@@ -37,22 +37,22 @@ namespace PureCS.App.Host
 
         public string CurrentCanonical
         {
-            get { return _currentCanonical; }
+            get { lock (_sync) { return _currentCanonical; } }
         }
 
         public bool IsRegistered
         {
-            get { return _isRegistered; }
+            get { lock (_sync) { return _isRegistered; } }
         }
 
         public string StatusText
         {
-            get { return _statusText; }
+            get { lock (_sync) { return _statusText; } }
         }
 
         public string StatusLevel
         {
-            get { return _statusLevel; }
+            get { lock (_sync) { return _statusLevel; } }
         }
 
         public void ApplySettings(Dictionary<string, object> settings)
@@ -126,6 +126,7 @@ namespace PureCS.App.Host
                         }
                         else
                         {
+                            StopManagerUnlocked();
                             _currentCanonical = res.Canonical ?? "";
                             _isRegistered = false;
                             string reason = string.IsNullOrEmpty(res.Message)
@@ -219,11 +220,11 @@ namespace PureCS.App.Host
 
         private static string ReadJdpaintCanonicalHotkey(Dictionary<string, object> settings)
         {
-            if (settings == null || !settings.ContainsKey("jdpaint_hotkey"))
+            if (settings == null || !settings.ContainsKey("jdpaint_trigger_key"))
             {
                 return "";
             }
-            object raw = settings["jdpaint_hotkey"];
+            object raw = settings["jdpaint_trigger_key"];
             if (raw == null)
             {
                 return "";

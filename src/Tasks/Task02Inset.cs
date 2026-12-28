@@ -313,6 +313,14 @@ namespace PureCS.Tasks
             result.CleanLayer = cleanLayer;
             result.CheckOnly = opts.CheckOnly;
 
+            if (Defaults.IsSameLayer(insetLayer, cleanLayer))
+            {
+                result.Message = "内缩输出层不能与隔离层同名：" + insetLayer + "。";
+                result.Problems.Add(result.Message);
+                PluginLog.Error("Task02Inset: " + result.Message);
+                return result;
+            }
+
             Document document;
             try
             {

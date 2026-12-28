@@ -5,8 +5,8 @@ if (-not (Test-Path $csc)) {
     throw "csc.exe not found at $csc"
 }
 
-$root = "C:\Users\HaHa\Desktop\ge\CAD插件_PureCS"
-$testDir = Join-Path $root "tools\test_ui_part2"
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$testDir = $PSScriptRoot
 $tmpDir = Join-Path $env:TEMP ("purecs_ui_part2_" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tmpDir | Out-Null
 
@@ -29,6 +29,7 @@ try {
         "/platform:x86",
         "/warn:4",
         "/warnaserror+",
+        "/codepage:65001",
         "/r:System.dll",
         "/r:System.Drawing.dll",
         "/r:System.Windows.Forms.dll",
@@ -42,7 +43,7 @@ try {
     Write-Host "Library compiled cleanly: 0 errors, 0 warnings."
 
     Write-Host "=== 2. Compiling & running offscreen part-2 self-test ==="
-    & $csc /nologo /target:exe /platform:x86 /warn:4 /warnaserror+ /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "/r:$dllPath" "/out:$exePath" (Join-Path $testDir "OffscreenPart2Test.cs")
+    & $csc /nologo /target:exe /platform:x86 /warn:4 /warnaserror+ /codepage:65001 /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "/r:$dllPath" "/out:$exePath" (Join-Path $testDir "OffscreenPart2Test.cs")
     if ($LASTEXITCODE -ne 0) {
         throw "Offscreen self-test compilation failed with exit code $LASTEXITCODE"
     }

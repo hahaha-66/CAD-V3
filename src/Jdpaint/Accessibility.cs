@@ -179,9 +179,9 @@ namespace PureCS.Jdpaint
         }
 
         // V2 Source: src/jdpaint_samecolor/accessibility.py:252-255 (add_ref)
-        public void AddRef()
+        public uint AddRef()
         {
-            Accessibility.CheckHResult((int)Accessibility.CallAddRef(_pointer), "AddRef");
+            return Accessibility.CallAddRef(_pointer);
         }
 
         // V2 Source: src/jdpaint_samecolor/accessibility.py:257-267 (release)
@@ -219,13 +219,11 @@ namespace PureCS.Jdpaint
 
         ~Accessible()
         {
-            try
+            if (_pointer != IntPtr.Zero)
             {
-                Release();
-            }
-            catch (Exception ex)
-            {
-                Win32DebugLog.DebugThrottled("jdpaint.accessibility.finalizer", ex);
+                Trace.TraceWarning("Accessible leaked without Dispose.");
+                _closed = true;
+                _pointer = IntPtr.Zero;
             }
         }
 

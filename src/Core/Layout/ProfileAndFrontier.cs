@@ -19,8 +19,12 @@ namespace PureCS.Core.Layout
             new Dictionary<KernelCacheKey, List<KernelBand>>();
         public static readonly Dictionary<KernelSignature, List<KernelWorkItem>> _KERNEL_WORK_CACHE =
             new Dictionary<KernelSignature, List<KernelWorkItem>>();
+        public static readonly object _KERNEL_WORK_CACHE_LOCK = new object();
+        public const int _KERNEL_WORK_CACHE_LIMIT = 512;
         public static readonly Dictionary<BaseCandidateKey, List<int>> _BASE_CANDIDATE_CACHE =
             new Dictionary<BaseCandidateKey, List<int>>();
+        private static readonly object _BASE_CANDIDATE_CACHE_LOCK = new object();
+        public const int _BASE_CANDIDATE_CACHE_LIMIT = 512;
         public static readonly OrderedCache<GlobalDilationKey, GlobalDilationEntry> _GLOBAL_DILATION_CACHE =
             new OrderedCache<GlobalDilationKey, GlobalDilationEntry>();
         public static readonly OrderedCache<ProfileCacheKey, PieceProfile> _PIECE_PROFILE_CACHE =
@@ -1001,21 +1005,39 @@ namespace PureCS.Core.Layout
             return _piece_profile(piece, vertices, PROFILE_STEP, false);
         }
 
+        private static List<int> StoreBaseCandidateCache(
+            BaseCandidateKey key,
+            List<int> result)
+        {
+            lock (_BASE_CANDIDATE_CACHE_LOCK)
+            {
+                if (_BASE_CANDIDATE_CACHE.Count >=
+                    _BASE_CANDIDATE_CACHE_LIMIT)
+                {
+                    _BASE_CANDIDATE_CACHE.Clear();
+                }
+                _BASE_CANDIDATE_CACHE[key] = result;
+            }
+            return new List<int>(result);
+        }
+
         // V2 Source: src/core/layout/profile_and_frontier.py:458-477 (_base_candidates)
         public static List<int> _base_candidates(int maxBase, int trials)
         {
             BaseCandidateKey key = new BaseCandidateKey(maxBase, trials);
             List<int> cached;
-            if (_BASE_CANDIDATE_CACHE.TryGetValue(key, out cached))
+            lock (_BASE_CANDIDATE_CACHE_LOCK)
             {
-                return cached;
+                if (_BASE_CANDIDATE_CACHE.TryGetValue(key, out cached))
+                {
+                    return new List<int>(cached);
+                }
             }
             List<int> result = new List<int>();
             if (maxBase <= 0)
             {
                 result.Add(0);
-                _BASE_CANDIDATE_CACHE[key] = result;
-                return result;
+                return StoreBaseCandidateCache(key, result);
             }
             if (maxBase <= trials)
             {
@@ -1023,8 +1045,7 @@ namespace PureCS.Core.Layout
                 {
                     result.Add(index);
                 }
-                _BASE_CANDIDATE_CACHE[key] = result;
-                return result;
+                return StoreBaseCandidateCache(key, result);
             }
             Dictionary<int, bool> values = new Dictionary<int, bool>();
             values[0] = true;
@@ -1038,9 +1059,7 @@ namespace PureCS.Core.Layout
             }
             List<int> sorted = new List<int>(values.Keys);
             sorted.Sort();
-            result = sorted;
-            _BASE_CANDIDATE_CACHE[key] = result;
-            return result;
+            return StoreBaseCandidateCache(key, sorted);
         }
 
         // V2 Source: src/core/layout/profile_and_frontier.py:458-477 (_base_candidates)

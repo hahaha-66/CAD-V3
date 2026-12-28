@@ -1,17 +1,17 @@
 # AI_HANDOFF — PureCS V3.0.0 当前交接状态
 
 > **当前版本**：`V3.0.0`（**开发联调中 / 未封版**）
-> **更新日期**：2026-12-28
-> **只读参考仓**：`C:\Users\HaHa\Desktop\ge\CAD插件_V1.7.16_T3交接独立版`（永久只读）
+> **更新日期**：2026-12-29
+> **只读参考仓**：`..\CAD插件_V1.7.16_T3交接独立版`（永久只读）
 
 ## 1. 最新构建产物信息
 
 | 产物 | 路径 | 体积 | 校验值 |
 | :--- | :--- | ---: | :--- |
-| 单文件便携版主程序 | `dist\CAD插件.exe` | `1,617,920` 字节 | MD5：`6020af5e83d97e3c8cefb4e3c1967ba5`<br>SHA256：`3E413438507B45FF6957D0095C1D6C21A337561757FA0983E3446AB0153A0492` |
-| 内嵌 CAD 引擎 DLL | `build\PureCS.Engine.dll` | `999,424` 字节 | MD5：`c1cede9352880131b3b78ffc46a3c649`<br>SHA256：`A886904153DA5513F9C6C0D773F8841AF2BCB14DA3CF445E80ACBF2F29677533` |
+| 单文件便携版主程序 | `dist\CAD插件.exe` | `1,638,400` 字节 | MD5：`25396405deeacf67dfe572292ba349fe`<br>SHA256：`6A7873F37612F6E2610B1712D0EFE1477E732C6A0D8D87E6E93B8FF8CB659AF5` |
+| 内嵌 CAD 引擎 DLL | `build\PureCS.Engine.dll` | `1,007,616` 字节 | MD5：`23031a013937fab619c8eb984db596c4`<br>SHA256：`41FD29378A067497E6344758FE62A8D4D72BC02D6B7DAEA3257D0C104A0A17E3` |
 
-- 源码规模：170 个 `.cs` 文件，125,678 行，最大单文件 `1,199` 行（`src\Core\Align\AlignPlanRunner.cs`），零超限、零编译警告（`/warn:4 /warnaserror+`）。
+- 源码规模：170 个 `.cs` 源文件，全 `src\` 单文件严格 `≤ 1,200` 行，零超限、零编译警告（`/warn:4 /warnaserror+`）。
 - 目标环境：Windows XP SP3 · AutoCAD 2007 · JDPaint 5.21 · `.NET Framework 2.0`（x86）。
 
 ## 2. 已完成并验证的能力与门禁
@@ -29,7 +29,7 @@
 
 1. **已完成**：`CadScanner.cs` / `CadScanner.Part2.cs` 已归位至 `src\Tasks\Common\`（消除 `Infra -> Core` 分层倒挂），`build.ps1` 已接入防走样 + 架构 + 静态三重硬门禁，已完成 Git 初始化与 `pre-commit` Hook 挂载。
 2. **本机真实图纸试用**：用户在本机 AutoCAD 2007 / JDPaint 5.21 环境验收全部 8 张 CAD 卡 + 2 张精雕卡。
-3. **XP SP3 虚拟机终验封版**：在 Windows XP SP3 虚拟机完成端到端实测与人工验图，生成 `build\state\xp_pass_receipt.json` 后执行 `tools\release.ps1 -Promote` 同号转正封版并上传双端双 zip。
+3. **XP SP3 虚拟机终验封版**：在 Windows XP SP3 虚拟机完成端到端实测与人工验图，生成 `build\state\xp_pass_receipt.json` 后执行 `tools\release.ps1 -Promote -Archive` 同号转正封版并生成/上传双端双 zip。
 
 ## 4. 风险提醒
 

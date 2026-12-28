@@ -25,7 +25,7 @@ function Write-Utf8Atomic {
         $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
         [System.IO.File]::WriteAllText($tmp, $Content, $utf8NoBom)
         if (Test-Path -LiteralPath $Path) {
-            [System.IO.File]::Replace($tmp, $Path, $null)
+            [System.IO.File]::Replace($tmp, $Path, [System.Management.Automation.Language.NullString]::Value)
         } else {
             Move-Item -LiteralPath $tmp -Destination $Path -Force
         }

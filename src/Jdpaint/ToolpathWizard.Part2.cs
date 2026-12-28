@@ -22,7 +22,7 @@ namespace PureCS.Jdpaint
                 {
                     return match.Value.Text;
                 }
-                System.Threading.Thread.Sleep(40);
+                SleepOrCancel(0.04);
             }
             if (readings.Count == 0)
             {
@@ -71,7 +71,7 @@ namespace PureCS.Jdpaint
                 {
                     firstMatch = null;
                 }
-                System.Threading.Thread.Sleep(40);
+                SleepOrCancel(0.04);
             }
             if (readings.Count == 0)
             {
@@ -98,7 +98,7 @@ namespace PureCS.Jdpaint
                 {
                     return expected;
                 }
-                System.Threading.Thread.Sleep(40);
+                SleepOrCancel(0.04);
             }
             if (readings.Count == 0)
             {
@@ -138,6 +138,10 @@ namespace PureCS.Jdpaint
                 {
                     throw new ToolpathWizardError(string.Format("选择进刀方式后“{0}”仍不可输入。", label));
                 }
+            }
+            catch (JdpaintCancelledException)
+            {
+                throw;
             }
             catch (ToolpathWizardError)
             {
@@ -643,6 +647,10 @@ namespace PureCS.Jdpaint
                     throw new ToolpathWizardError("展开下拉框后没有找到选项列表。");
                 }
             }
+            catch (JdpaintCancelledException)
+            {
+                throw;
+            }
             catch (ToolpathWizardError)
             {
                 throw;
@@ -679,6 +687,10 @@ namespace PureCS.Jdpaint
                 {
                     throw new ToolpathWizardError("关闭下拉选项后列表没有消失。");
                 }
+            }
+            catch (JdpaintCancelledException)
+            {
+                throw;
             }
             catch (ToolpathWizardError)
             {

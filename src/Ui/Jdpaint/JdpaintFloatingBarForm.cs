@@ -123,6 +123,7 @@ namespace PureCS.Ui.Jdpaint
             _savedY = savedY;
 
             FormBorderStyle = FormBorderStyle.None;
+            AutoScaleMode = AutoScaleMode.None;
             ShowInTaskbar = false;
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
@@ -769,24 +770,12 @@ namespace PureCS.Ui.Jdpaint
 
         private void OnGlobalThemeChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
-            {
-                BeginInvoke(new MethodInvoker(delegate { ApplyTheme(ThemePalette.Current); }));
-                return;
-            }
-            ApplyTheme(ThemePalette.Current);
+            Win32WindowHelper.PostUiSafe(this, delegate { ApplyTheme(ThemePalette.Current); });
         }
 
         private void OnGlobalFontScaleChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
-            {
-                BeginInvoke(new MethodInvoker(delegate { ApplyTheme(_pal); }));
-                return;
-            }
-            ApplyTheme(_pal);
+            Win32WindowHelper.PostUiSafe(this, delegate { ApplyTheme(_pal); });
         }
 
         protected override void Dispose(bool disposing)
@@ -802,6 +791,7 @@ namespace PureCS.Ui.Jdpaint
         private sealed class MiniStepButton : Control
         {
             private readonly string _iconKey;
+            private readonly float _dpiScale;
             private ThemePalette _pal = ThemePalette.Current;
             private Color _border = Color.Gray;
             private bool _hovered = false;
@@ -809,6 +799,7 @@ namespace PureCS.Ui.Jdpaint
             public MiniStepButton(string iconKey)
             {
                 _iconKey = iconKey;
+                _dpiScale = Win32WindowHelper.GetSystemDpiScale();
                 Cursor = Cursors.Hand;
                 SetStyle(
                     ControlStyles.AllPaintingInWmPaint |
@@ -858,9 +849,8 @@ namespace PureCS.Ui.Jdpaint
                 {
                     e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
                 }
-                float s = Win32WindowHelper.GetDpiScale(this);
                 VectorIcons.DrawUiIcon(
-                    e.Graphics, _iconKey, Width * 0.5f, Height * 0.5f, 11.0f * s, fg, bg, Color.Empty);
+                    e.Graphics, _iconKey, Width * 0.5f, Height * 0.5f, 11.0f * _dpiScale, fg, bg, Color.Empty);
             }
         }
     }

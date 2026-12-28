@@ -101,6 +101,7 @@ namespace PureCS.Ui.Jdpaint
             _pal = ThemePalette.Current;
 
             Text = "精雕方案管理与 4 页参数核对";
+            AutoScaleMode = AutoScaleMode.None;
             ShowInTaskbar = false;
             Win32WindowHelper.FitToWorkArea(this, null, 760, 560, 620, 460);
             Win32WindowHelper.EnableDoubleBuffer(this);
@@ -900,7 +901,8 @@ namespace PureCS.Ui.Jdpaint
                     {
                         string msg = FormatUserMessage(error, "同步到精雕模板时发生系统异常，请查看运行日志。");
                         SetBanner("同步失败：" + msg, true);
-                        _controller.EmitLog("同步到精雕模板失败：" + error.Message);
+                        Trace.TraceWarning("Sync to JDPaint template failed: " + error.Message);
+                        _controller.EmitLog("同步到精雕模板失败：" + msg);
                     }
                     else if (res != null)
                     {
@@ -915,47 +917,22 @@ namespace PureCS.Ui.Jdpaint
             });
         }
 
-        private static bool ContainsChinese(string text)
-        {
-            if (string.IsNullOrEmpty(text)) return false;
-            for (int i = 0; i < text.Length; i++)
-            {
-                char ch = text[i];
-                if (ch >= '\u4e00' && ch <= '\u9fff') return true;
-            }
-            return false;
-        }
-
         private string FormatUserMessage(Exception ex, string fallbackChinese)
         {
             if (ex == null) return fallbackChinese;
             string raw = (ex.Message ?? "").Trim();
-            if (ContainsChinese(raw))
+            string formatted = PureCS.Contracts.ChineseErrorFormatter.FormatMessage("", raw);
+            if (formatted == PureCS.Contracts.ChineseErrorFormatter.GENERIC_SYSTEM_ERROR)
             {
-                return raw;
+                Trace.TraceWarning(fallbackChinese + " (" + ex.GetType().Name + ": " + raw + ")");
+                return fallbackChinese;
             }
-            _controller.EmitLog(fallbackChinese + "（原始异常：" + ex.GetType().Name + " - " + raw + "）");
-            return fallbackChinese;
+            return formatted;
         }
 
         private void PostUiSafe(MethodInvoker action)
         {
-            if (action == null || IsDisposed || !IsHandleCreated)
-            {
-                return;
-            }
-            try
-            {
-                BeginInvoke(action);
-            }
-            catch (ObjectDisposedException ex)
-            {
-                Trace.TraceInformation("JdpaintSchemeEditorForm PostUiSafe disposed: " + ex.Message);
-            }
-            catch (InvalidOperationException ex)
-            {
-                Trace.TraceInformation("JdpaintSchemeEditorForm PostUiSafe invalid op: " + ex.Message);
-            }
+            Win32WindowHelper.PostUiSafe(this, action);
         }
 
         public void RefreshVerifyPreview()
@@ -1032,13 +1009,7 @@ namespace PureCS.Ui.Jdpaint
 
         private void OnControllerSchemesChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
-            {
-                BeginInvoke(new MethodInvoker(delegate { RefreshSchemeList(""); }));
-                return;
-            }
-            RefreshSchemeList("");
+            Win32WindowHelper.PostUiSafe(this, delegate { RefreshSchemeList(""); });
         }
 
         public void ApplyTheme(ThemePalette palette)
@@ -1106,24 +1077,12 @@ namespace PureCS.Ui.Jdpaint
 
         private void OnGlobalThemeChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
-            {
-                BeginInvoke(new MethodInvoker(delegate { ApplyTheme(ThemePalette.Current); }));
-                return;
-            }
-            ApplyTheme(ThemePalette.Current);
+            Win32WindowHelper.PostUiSafe(this, delegate { ApplyTheme(ThemePalette.Current); });
         }
 
         private void OnGlobalFontScaleChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
-            {
-                BeginInvoke(new MethodInvoker(delegate { ApplyTheme(_pal); }));
-                return;
-            }
-            ApplyTheme(_pal);
+            Win32WindowHelper.PostUiSafe(this, delegate { ApplyTheme(_pal); });
         }
 
         protected override void Dispose(bool disposing)

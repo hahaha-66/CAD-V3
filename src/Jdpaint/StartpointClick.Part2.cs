@@ -327,9 +327,25 @@ namespace PureCS.Jdpaint
     /// Mirrored 1:1 from V2 src/jdpaint_samecolor/startpoint_click.py:860-1100.
     /// </summary>
     // V2 Source: src/jdpaint_samecolor/startpoint_click.py:860-1100 (StartPointClickMonitor)
-    public sealed class StartPointClickMonitor
+    public sealed class StartPointClickMonitor : IDisposable
     {
         public delegate bool PointTriggerPredicate(int x, int y);
+
+        private sealed class HookStartState
+        {
+            public readonly ManualResetEvent Ready = new ManualResetEvent(false);
+            public bool Ok;
+            public string ErrMsg = string.Empty;
+            private int _refs = 2;
+
+            public void Release()
+            {
+                if (Interlocked.Decrement(ref _refs) == 0)
+                {
+                    Ready.Close();
+                }
+            }
+        }
 
         private readonly StartpointClickCallback _onClick;
         private readonly StartpointBoolCallback _foregroundFn;
@@ -394,6 +410,8 @@ namespace PureCS.Jdpaint
                 return new StartpointMonitorStartResult(false, canonical, "不支持的触发键：" + canonical);
             }
 
+            HookStartState startState;
+            Thread worker;
             lock (_lock)
             {
                 StopUnlocked();
@@ -401,28 +419,50 @@ namespace PureCS.Jdpaint
                 _currentKey = canonical;
                 _vk = vk;
                 _swallowNextUp = false;
+
+                startState = new HookStartState();
+                Thread created = null;
+                created = new Thread(delegate()
+                {
+                    RunHookLoop(startState, created);
+                });
+                created.IsBackground = true;
+                worker = created;
+                _thread = worker;
+                worker.Start();
             }
 
-            ManualResetEvent ready = new ManualResetEvent(false);
+            bool signaled;
             bool ok = false;
             string errMsg = string.Empty;
-
-            Thread worker = new Thread(delegate()
+            try
             {
-                RunHookLoop(ready, out ok, out errMsg);
-            });
-            worker.IsBackground = true;
-            _thread = worker;
-            worker.Start();
-            ready.WaitOne(2000, false);
+                signaled = startState.Ready.WaitOne(2000, false);
+                if (signaled)
+                {
+                    ok = startState.Ok;
+                    errMsg = startState.ErrMsg;
+                }
+                else
+                {
+                    errMsg = "安装鼠标低级钩子超时";
+                }
+            }
+            finally
+            {
+                startState.Release();
+            }
 
-            if (ok)
+            if (signaled && ok)
             {
                 bool isRunning;
                 lock (_lock)
                 {
-                    isRunning = !_stopRequested;
-                    _running = isRunning;
+                    isRunning = (_thread == worker && !_stopRequested);
+                    if (isRunning)
+                    {
+                        _running = true;
+                    }
                 }
                 if (isRunning)
                 {
@@ -434,7 +474,11 @@ namespace PureCS.Jdpaint
 
             lock (_lock)
             {
-                _running = false;
+                if (_thread == worker)
+                {
+                    _stopRequested = true;
+                    _running = false;
+                }
             }
             string failMessage = string.IsNullOrEmpty(errMsg) ? "安装鼠标低级钩子失败" : errMsg;
             NotifyStatus(failMessage);
@@ -449,6 +493,11 @@ namespace PureCS.Jdpaint
                 StopUnlocked();
             }
             NotifyStatus("起点点击监视已停止");
+        }
+
+        public void Dispose()
+        {
+            Stop();
         }
 
         // V2 Source: src/jdpaint_samecolor/startpoint_click.py:937-944 (update_trigger_key)
@@ -507,14 +556,15 @@ namespace PureCS.Jdpaint
         }
 
         // V2 Source: src/jdpaint_samecolor/startpoint_click.py:946-1008 (_run_hook_loop)
-        private void RunHookLoop(ManualResetEvent ready, out bool ok, out string errMsg)
+        private void RunHookLoop(HookStartState startState, Thread selfThread)
         {
-            ok = false;
-            errMsg = string.Empty;
+            startState.Ok = false;
+            startState.ErrMsg = string.Empty;
 
             Win32Defs.MSG msg;
             Win32Defs.PeekMessageW(out msg, IntPtr.Zero, 0, 0, Win32Defs.PM_REMOVE);
-            _threadId = Win32Defs.GetCurrentThreadId();
+            uint myTid = Win32Defs.GetCurrentThreadId();
+            _threadId = myTid;
 
             IntPtr hhook = IntPtr.Zero;
             try
@@ -536,9 +586,9 @@ namespace PureCS.Jdpaint
                 hhook = StartpointClick.InstallMouseLowLevelHook(_hookProc, out lastErr);
                 if (hhook == IntPtr.Zero)
                 {
-                    ok = false;
-                    errMsg = string.Format("安装鼠标低级钩子失败（错误码 {0}）", lastErr);
-                    ready.Set();
+                    startState.Ok = false;
+                    startState.ErrMsg = string.Format("安装鼠标低级钩子失败（错误码 {0}）", lastErr);
+                    startState.Ready.Set();
                     return;
                 }
 
@@ -546,19 +596,22 @@ namespace PureCS.Jdpaint
                 bool stopEarly;
                 lock (_lock)
                 {
-                    stopEarly = _stopRequested;
-                    _running = !stopEarly;
+                    stopEarly = _stopRequested || (_thread != selfThread);
+                    if (!stopEarly)
+                    {
+                        _running = true;
+                    }
                 }
                 if (stopEarly)
                 {
-                    ok = false;
-                    errMsg = "起点点击监视已停止";
-                    ready.Set();
+                    startState.Ok = false;
+                    startState.ErrMsg = "起点点击监视已停止";
+                    startState.Ready.Set();
                     return;
                 }
-                ok = true;
-                errMsg = string.Empty;
-                ready.Set();
+                startState.Ok = true;
+                startState.ErrMsg = string.Empty;
+                startState.Ready.Set();
 
                 while (true)
                 {
@@ -577,7 +630,10 @@ namespace PureCS.Jdpaint
             }
             finally
             {
-                _hhook = IntPtr.Zero;
+                if (_hhook == hhook)
+                {
+                    _hhook = IntPtr.Zero;
+                }
                 if (hhook != IntPtr.Zero)
                 {
                     try
@@ -589,19 +645,29 @@ namespace PureCS.Jdpaint
                         Win32DebugLog.DebugThrottled("jdpaint.startpoint_click.unhook", ex);
                     }
                 }
-                _hookProc = null;
-                _threadId = 0U;
                 lock (_lock)
                 {
-                    _running = false;
+                    if (_thread == selfThread)
+                    {
+                        _hookProc = null;
+                        _running = false;
+                    }
+                    if (_threadId == myTid)
+                    {
+                        _threadId = 0U;
+                    }
                 }
                 try
                 {
-                    ready.Set();
+                    startState.Ready.Set();
                 }
                 catch (Exception ex)
                 {
                     Win32DebugLog.DebugThrottled("jdpaint.startpoint_click.ready_set", ex);
+                }
+                finally
+                {
+                    startState.Release();
                 }
             }
         }

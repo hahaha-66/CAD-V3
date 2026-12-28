@@ -445,7 +445,8 @@ namespace PureCS.Tasks.Common
                 }
                 Vertex2d vertex = transaction.GetObject(
                     vertexId, OpenMode.ForRead) as Vertex2d;
-                if (vertex == null)
+                if (vertex == null ||
+                    vertex.VertexType == Vertex2dType.SplineControlVertex)
                 {
                     continue;
                 }
@@ -526,6 +527,30 @@ namespace PureCS.Tasks.Common
         {
             if (curve == null)
             {
+                return;
+            }
+            if (curve is Line)
+            {
+                try
+                {
+                    Line line = (Line)curve;
+                    Point2D? startPt = FinitePoint(line.StartPoint);
+                    Point2D? endPt = FinitePoint(line.EndPoint);
+                    if (startPt.HasValue)
+                    {
+                        vertices.Add(startPt.Value);
+                    }
+                    if (endPt.HasValue)
+                    {
+                        vertices.Add(endPt.Value);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    PluginLog.Warn(
+                        "CadScanner: unable to read Line endpoints " +
+                        SafeHandle(curve) + ": " + ex.Message);
+                }
                 return;
             }
             try

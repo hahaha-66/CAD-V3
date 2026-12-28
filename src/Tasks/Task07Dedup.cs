@@ -20,6 +20,7 @@ namespace PureCS.Tasks
         public bool Interactive;
         public bool CheckOnly;
         public bool RemoveSubsumed;
+        public bool OverlapConfirm;
 
         // V2 Source: src/overlap_cleanup_cad.py:332-365 (run_once options, remove_subsumed=True)
         public QcRunOptions()
@@ -30,6 +31,7 @@ namespace PureCS.Tasks
             Interactive = false;
             CheckOnly = false;
             RemoveSubsumed = true;
+            OverlapConfirm = true;
         }
     }
 
@@ -312,6 +314,36 @@ namespace PureCS.Tasks
                 return result;
             }
 
+            if (opts.Interactive && opts.OverlapConfirm && document.Editor != null)
+            {
+                PromptKeywordOptions pko = new PromptKeywordOptions(
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        "\n【删除重叠线/图形】发现 {0} 组重叠，预计删除 {1} 个对象，是否确认删除？",
+                        result.GroupCount, result.ExpectedDeleteCount));
+                pko.Keywords.Add("Yes");
+                pko.Keywords.Add("No");
+                pko.Keywords.Default = "No";
+                pko.AllowNone = true;
+
+                PluginLog.StopRunTimer();
+                PromptResult pr = document.Editor.GetKeywords(pko);
+                if (pr.Status != PromptStatus.OK ||
+                    !string.Equals(pr.StringResult, "Yes", StringComparison.OrdinalIgnoreCase))
+                {
+                    result.Success = true;
+                    result.Canceled = true;
+                    result.Applied = false;
+                    result.Message = "【删除重叠线/图形】已取消删除，图纸未修改。";
+                    PluginLog.Info("Task07Dedup: " + result.Message);
+                    return result;
+                }
+                if (PluginLog.HasRunTimer)
+                {
+                    PluginLog.StartRunTimer();
+                }
+            }
+
             using (UndoGuard undoGuard = UndoGuard.Begin())
             {
                 using (SysVarGuard sysVarGuard = new SysVarGuard())
@@ -381,7 +413,8 @@ namespace PureCS.Tasks
                 return handles;
             }
 
-            SelectionFilter excludeFilter = BuildExcludeLayerFilter(cleanLayer, extraExcluded);
+            SelectionFilter excludeFilter =
+                LayerFilter.CreateExcludeSelectionFilter(cleanLayer, extraExcluded);
 
             CadSelectionGuard.ClearImpliedSelection(editor);
             PromptSelectionOptions selOpts = CadSelectionGuard.CreateSelectionOptions(
@@ -803,23 +836,6 @@ namespace PureCS.Tasks
                     return false;
                 }
             }
-        }
-
-        // V2 Source: src/cad_runtime.py:424-441 (lisp_ssget_exclude_layer_filter)
-        private static SelectionFilter BuildExcludeLayerFilter(
-            string cleanLayer,
-            List<string> extraExcluded)
-        {
-            List<string> excluded = LayerFilter.ExcludedLayers(cleanLayer, extraExcluded);
-            if (excluded.Count == 0)
-            {
-                return null;
-            }
-            List<TypedValue> values = new List<TypedValue>();
-            values.Add(new TypedValue((int)DxfCode.Operator, "<NOT"));
-            values.Add(new TypedValue((int)DxfCode.LayerName, string.Join(",", excluded.ToArray())));
-            values.Add(new TypedValue((int)DxfCode.Operator, "NOT>"));
-            return new SelectionFilter(values.ToArray());
         }
 
         // V2 Source: src/overlap_cleanup_cad.py:369-388 (populate report from plan)

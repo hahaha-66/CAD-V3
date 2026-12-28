@@ -8,7 +8,7 @@ namespace PureCS.Jdpaint
     // V2 Source: src/jdpaint_samecolor/toolpath_wizard_session.py:29-30 (ToolpathWizardError)
     public class ToolpathWizardError : WindowError
     {
-        public readonly Exception InnerCause;
+        public Exception InnerCause { get { return InnerException; } }
 
         public ToolpathWizardError(string message)
             : base(message)
@@ -16,9 +16,8 @@ namespace PureCS.Jdpaint
         }
 
         public ToolpathWizardError(string message, Exception innerException)
-            : base(message)
+            : base(message, innerException)
         {
-            InnerCause = innerException;
         }
     }
 
@@ -500,6 +499,10 @@ namespace PureCS.Jdpaint
                     throw new ToolpathWizardError(string.Format("等待精雕路径向导页面“{0}”超时。", title));
                 }
             }
+            catch (JdpaintCancelledException)
+            {
+                throw;
+            }
             catch (ToolpathWizardError)
             {
                 throw;
@@ -537,6 +540,10 @@ namespace PureCS.Jdpaint
                     throw new ToolpathWizardError(string.Format("等待精雕参数页面“{0}”超时。", title));
                 }
             }
+            catch (JdpaintCancelledException)
+            {
+                throw;
+            }
             catch (ToolpathWizardError)
             {
                 throw;
@@ -571,6 +578,10 @@ namespace PureCS.Jdpaint
                 {
                     throw new ToolpathWizardError("等待精雕最后的“加工路径参数”确认页超时。");
                 }
+            }
+            catch (JdpaintCancelledException)
+            {
+                throw;
             }
             catch (ToolpathWizardError)
             {

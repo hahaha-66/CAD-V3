@@ -635,7 +635,7 @@ def main():
         ]
         cmd = [
             CSC_EXE, "/nologo", "/target:exe", "/platform:x86",
-            "/warn:4", "/warnaserror+", "/out:" + exe_path,
+            "/warn:4", "/warnaserror+", "/codepage:65001", "/out:" + exe_path,
         ] + sources
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         stdout, stderr = proc.communicate()

@@ -1,3 +1,7 @@
+﻿param(
+    [string]$OutPath
+)
+
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -6,7 +10,11 @@ if (-not (Test-Path -LiteralPath $csc)) {
     throw "csc.exe not found: $csc"
 }
 
-$output = Join-Path $PSScriptRoot 'LayoutGoldenRunner.exe'
+$output = if ($OutPath) { $OutPath } else { Join-Path $PSScriptRoot 'LayoutGoldenRunner.exe' }
+$outParent = Split-Path -Parent $output
+if ($outParent -and (-not (Test-Path -LiteralPath $outParent))) {
+    New-Item -ItemType Directory -Force -Path $outParent | Out-Null
+}
 $arguments = @(
     '/nologo',
     '/target:exe',

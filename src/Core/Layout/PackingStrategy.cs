@@ -1120,7 +1120,7 @@ namespace PureCS.Core.Layout
         // V2 Source: src/cancel_state.py:24-25 (requested)
         private static bool CancelRequested()
         {
-            return false;
+            return LayoutCancelBridge.IsCancelRequested();
         }
 
         // V2 Source: src/core/layout/packing_strategy.py:252-260 (tail_alt_orders)

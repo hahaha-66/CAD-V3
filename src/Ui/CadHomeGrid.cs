@@ -315,24 +315,12 @@ namespace PureCS.Ui
 
         private void OnGlobalThemeChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
-            {
-                BeginInvoke(new MethodInvoker(delegate { ApplyTheme(ThemePalette.Current); }));
-                return;
-            }
-            ApplyTheme(ThemePalette.Current);
+            Win32WindowHelper.PostUiSafe(this, delegate { ApplyTheme(ThemePalette.Current); });
         }
 
         private void OnGlobalFontScaleChanged(object sender, EventArgs e)
         {
-            if (IsDisposed) return;
-            if (InvokeRequired)
-            {
-                BeginInvoke(new MethodInvoker(delegate { RefreshFonts(); }));
-                return;
-            }
-            RefreshFonts();
+            Win32WindowHelper.PostUiSafe(this, delegate { RefreshFonts(); });
         }
 
         private void BuildCardsFromRegistry(IList<string> customOrder)
@@ -340,7 +328,7 @@ namespace PureCS.Ui
             List<TaskSpec> specs = TaskRegistry.ListCadTaskSpecs(customOrder);
             _cardsById.Clear();
             _order.Clear();
-            _gridHost.Controls.Clear();
+            Win32WindowHelper.ClearAndDisposeChildren(_gridHost);
 
             for (int i = 0; i < specs.Count; i++)
             {
@@ -360,7 +348,7 @@ namespace PureCS.Ui
                 string tip;
                 if (spec.TaskId == "layout")
                 {
-                    tip = "点击运行「" + spec.Title + "」；点击底部参数栏快捷改策略/复制特征/材质；点右上齿轮或右键直达设置";
+                    tip = "点击运行「" + spec.Title + "」；点击底部参数栏快捷改材质/数量/客户；点右上齿轮或右键直达设置";
                 }
                 else if (isQuickEdit)
                 {
@@ -387,7 +375,7 @@ namespace PureCS.Ui
             if (taskId == "cut") return "切割留量 3mm";
             if (taskId == "align") return "无号补 BH · 保原图";
             if (taskId == "layout") return "未设置";
-            if (taskId == "dimension") return "长宽直径 · 整数";
+            if (taskId == "dimension") return "切线分段 · 整数";
             if (taskId == "overlap") return "同层同色 · 删前确认";
             if (taskId == "clean_impurity") return "隔离后询问 · Alt+Q";
             return "";
@@ -587,9 +575,17 @@ namespace PureCS.Ui
             }
             int w = Math.Max(S(120), width);
             int h = Math.Max(S(136), height);
-            card.Size = new Size(w, h);
+            Rectangle oldBounds = card.Bounds;
             Bitmap bmp = new Bitmap(w, h);
-            card.DrawToBitmap(bmp, new Rectangle(0, 0, w, h));
+            try
+            {
+                card.Size = new Size(w, h);
+                card.DrawToBitmap(bmp, new Rectangle(0, 0, w, h));
+            }
+            finally
+            {
+                card.Bounds = oldBounds;
+            }
             return bmp;
         }
 

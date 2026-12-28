@@ -116,7 +116,7 @@ namespace PureCS.Jdpaint
             }
         }
 
-        private static CachedJdpaintEntry _lastJdpaintCache;
+        private static volatile CachedJdpaintEntry _lastJdpaintCache;
 
         static StartpointClick()
         {

@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
 $csc = 'C:\Windows\Microsoft.NET\Framework\v2.0.50727\csc.exe'
 if (-not (Test-Path $csc)) {
@@ -26,6 +26,7 @@ $compileArgs = @(
     '/platform:x86',
     '/warn:4',
     '/warnaserror+',
+    '/codepage:65001',
     "/out:$outExe",
     '/r:System.dll',
     '/r:System.Drawing.dll',

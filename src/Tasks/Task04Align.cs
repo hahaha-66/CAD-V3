@@ -159,6 +159,7 @@ namespace PureCS.Tasks
         public bool Success;
         public bool Applied;
         public bool CheckOnly;
+        public bool Canceled;
         public bool Completed;
         public string AlignLayer;
         public string Message;
@@ -196,6 +197,7 @@ namespace PureCS.Tasks
             root["success"] = Success;
             root["applied"] = Applied;
             root["check_only"] = CheckOnly;
+            root["canceled"] = Canceled;
             root["completed"] = Completed;
             root["align_layer"] = AlignLayer ?? "";
             root["message"] = Message ?? "";
@@ -433,6 +435,7 @@ namespace PureCS.Tasks
                     opts.ExcludedLayers);
                 if (pick.Canceled)
                 {
+                    result.Canceled = true;
                     result.Message = pick.Message;
                     result.Success = true;
                     return result;

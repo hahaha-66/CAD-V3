@@ -51,7 +51,8 @@ namespace PureCS.Tasks
                 return state;
             }
 
-            SelectionFilter excludeFilter = BuildExcludeLayerFilter(cleanLayer, extraExcluded);
+            SelectionFilter excludeFilter =
+                LayerFilter.CreateExcludeSelectionFilter(cleanLayer, extraExcluded);
             List<ObjectId> highlighted = new List<ObjectId>();
 
             try
@@ -381,18 +382,6 @@ namespace PureCS.Tasks
                     RestoreCleanLayerVisibility(database, cleanLayer, savedOn, savedLock, savedFrozen);
                 }
             }
-        }
-
-        // V2 Source: src/cad_runtime.py:424-441 (lisp_ssget_exclude_layer_filter)
-        private static SelectionFilter BuildExcludeLayerFilter(string cleanLayer, List<string> extraExcluded)
-        {
-            List<string> excluded = LayerFilter.ExcludedLayers(cleanLayer, extraExcluded);
-            if (excluded.Count == 0) return null;
-            List<TypedValue> values = new List<TypedValue>();
-            values.Add(new TypedValue((int)DxfCode.Operator, "<NOT"));
-            values.Add(new TypedValue((int)DxfCode.LayerName, string.Join(",", excluded.ToArray())));
-            values.Add(new TypedValue((int)DxfCode.Operator, "NOT>"));
-            return new SelectionFilter(values.ToArray());
         }
 
         // V2 Source: src/impurity_cleanup_cad_lisp_scan.py:293-330 (highlight helpers)

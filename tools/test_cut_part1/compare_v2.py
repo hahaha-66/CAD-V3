@@ -698,7 +698,7 @@ def main():
     ]
     try:
         comp = subprocess.Popen(
-            [CSC_EXE, "/nologo", "/platform:x86", "/warn:4", "/warnaserror+", "/out:" + exe] + cs_files,
+            [CSC_EXE, "/nologo", "/platform:x86", "/warn:4", "/warnaserror+", "/codepage:65001", "/out:" + exe] + cs_files,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )

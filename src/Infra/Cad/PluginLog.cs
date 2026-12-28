@@ -14,6 +14,9 @@ namespace PureCS.Infra.Cad
     /// </summary>
     public static class PluginLog
     {
+        private const long MaxLogFileBytes = 2L * 1024L * 1024L;
+        private const int MaxLogBackups = 7;
+        private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
         private static readonly object SyncRoot = new object();
         private static readonly Stopwatch _runTimer = new Stopwatch();
         private static bool _runTimerStarted = false;
@@ -97,6 +100,11 @@ namespace PureCS.Infra.Cad
                     Environment.SpecialFolder.LocalApplicationData);
                 if (string.IsNullOrEmpty(baseDir))
                 {
+                    baseDir = Environment.GetFolderPath(
+                        Environment.SpecialFolder.ApplicationData);
+                }
+                if (string.IsNullOrEmpty(baseDir))
+                {
                     baseDir = Path.GetTempPath();
                 }
                 return Path.Combine(
@@ -132,15 +140,19 @@ namespace PureCS.Infra.Cad
             Write("ERROR", context + ": " + detail);
         }
 
-        // V2 Source: src/app_logging.py:51-83 (_ensure_initialized)
-        private static void Write(string level, string message)
+        private static string FormatLine(string level, string text)
         {
-            string text = message ?? "";
-            string line = "[" +
+            return "[" +
                 DateTime.Now.ToString(
                     "yyyy-MM-dd HH:mm:ss.fff",
                     CultureInfo.InvariantCulture) +
-                "] [" + level + "] " + text;
+                "] [" + level + "] " + (text ?? "");
+        }
+
+        // V2 Source: src/app_logging.py:51-83 (_ensure_initialized)
+        private static void Write(string level, string message)
+        {
+            string line = FormatLine(level, message);
 
             lock (SyncRoot)
             {
@@ -168,12 +180,9 @@ namespace PureCS.Infra.Cad
             }
             catch (Exception ex)
             {
-                string line = "[" +
-                    DateTime.Now.ToString(
-                        "yyyy-MM-dd HH:mm:ss.fff",
-                        CultureInfo.InvariantCulture) +
-                    "] [WARN] PluginLog.CadMessage failed to get editor: " +
-                    ex.Message;
+                string line = FormatLine(
+                    "WARN",
+                    "PluginLog.CadMessage failed to get editor: " + ex.Message);
                 lock (SyncRoot)
                 {
                     WriteFile(line);
@@ -199,14 +208,70 @@ namespace PureCS.Infra.Cad
             }
             catch (Exception ex)
             {
-                string line = "[" +
-                    DateTime.Now.ToString(
-                        "yyyy-MM-dd HH:mm:ss.fff",
-                        CultureInfo.InvariantCulture) +
-                    "] [WARN] PluginLog.CadMessage failed: " + ex.Message;
+                string line = FormatLine(
+                    "WARN",
+                    "PluginLog.CadMessage failed: " + ex.Message);
                 lock (SyncRoot)
                 {
                     WriteFile(line);
+                }
+            }
+        }
+
+        private static void RotateLogIfNeeded(string path)
+        {
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    return;
+                }
+                FileInfo info = new FileInfo(path);
+                if (info.Length < MaxLogFileBytes)
+                {
+                    return;
+                }
+                string oldest = path + "." +
+                    MaxLogBackups.ToString(CultureInfo.InvariantCulture);
+                if (File.Exists(oldest))
+                {
+                    File.Delete(oldest);
+                }
+                for (int i = MaxLogBackups - 1; i >= 1; i--)
+                {
+                    string src = path + "." +
+                        i.ToString(CultureInfo.InvariantCulture);
+                    if (File.Exists(src))
+                    {
+                        string dst = path + "." +
+                            (i + 1).ToString(CultureInfo.InvariantCulture);
+                        if (File.Exists(dst))
+                        {
+                            File.Delete(dst);
+                        }
+                        File.Move(src, dst);
+                    }
+                }
+                string firstBackup = path + ".1";
+                if (File.Exists(firstBackup))
+                {
+                    File.Delete(firstBackup);
+                }
+                File.Move(path, firstBackup);
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    Console.Error.WriteLine(
+                        "PluginLog: log rotation failed ('" + path + "'): " +
+                        ex.Message);
+                }
+                catch (Exception stderrEx)
+                {
+                    Trace.TraceError(
+                        "PluginLog: rotation error reporting failed: " +
+                        stderrEx.Message + " (original: " + ex.Message + ")");
                 }
             }
         }
@@ -222,13 +287,14 @@ namespace PureCS.Infra.Cad
                 {
                     Directory.CreateDirectory(directory);
                 }
+                RotateLogIfNeeded(path);
                 using (FileStream stream = new FileStream(
                     path,
                     FileMode.Append,
                     FileAccess.Write,
                     FileShare.ReadWrite))
                 {
-                    byte[] bytes = new UTF8Encoding(false).GetBytes(
+                    byte[] bytes = Utf8NoBom.GetBytes(
                         line + Environment.NewLine);
                     stream.Write(bytes, 0, bytes.Length);
                     stream.Flush();

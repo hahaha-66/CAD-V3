@@ -50,7 +50,8 @@ namespace PureCS.Tasks
                 cleanLayer, excludedLayers);
             AddLayerCaseInsensitive(excludedWithAlign, alignLayer);
             SelectionFilter excludeWithAlignFilter =
-                BuildExcludeLayerSelectionFilter(excludedWithAlign);
+                LayerFilter.CreateExcludeSelectionFilter(
+                    cleanLayer, excludedWithAlign);
 
             // Step 1/3: pick color reference entities
             CadSelectionGuard.ClearImpliedSelection(editor);
@@ -98,7 +99,8 @@ namespace PureCS.Tasks
             string pickedLabelLayer = "";
             string pickedLabelType = "";
             int pickedLabelEffColor = 7;
-            SelectionFilter labelFilter = BuildLabelSelectionFilter(cleanLayer);
+            SelectionFilter labelFilter = BuildLabelSelectionFilter(
+                cleanLayer, excludedWithAlign);
             PromptSelectionOptions labelOptions =
                 CadSelectionGuard.CreateSelectionOptions(
                     "【水平对齐 第2步/共3步】请点选一个参考编号文字（TEXT/MTEXT），选完按【回车/空格】确认，按 Esc 取消: ",
@@ -128,6 +130,8 @@ namespace PureCS.Tasks
                     document.Database,
                     labelPick.Value.GetObjectIds(),
                     cleanLayer,
+                    alignLayer,
+                    excludedLayers,
                     out pickedLabelLayer,
                     out pickedLabelType,
                     out pickedLabelEffColor,
@@ -261,6 +265,8 @@ namespace PureCS.Tasks
             Database database,
             ObjectId[] objectIds,
             string cleanLayer,
+            string alignLayer,
+            List<string> excludedLayers,
             out string labelLayer,
             out string labelType,
             out int labelEffColor,
@@ -284,7 +290,7 @@ namespace PureCS.Tasks
                     transaction,
                     database,
                     cleanLayer,
-                    null);
+                    excludedLayers);
                 for (int index = 0;
                     index < objectIds.Length; index++)
                 {
@@ -293,7 +299,8 @@ namespace PureCS.Tasks
                         OpenMode.ForRead) as Entity;
                     if (entity == null ||
                         layerFilter.IsEntityBlocked(entity) ||
-                        XDataIc.IsIsolated(entity))
+                        XDataIc.IsIsolated(entity) ||
+                        Defaults.IsSameLayer(entity.Layer, alignLayer))
                     {
                         continue;
                     }
@@ -357,42 +364,19 @@ namespace PureCS.Tasks
             return Math.Abs(rawColor);
         }
 
-        // V2 Source: src/cad_runtime.py (lisp_ssget_exclude_layer_filter)
-        private static SelectionFilter BuildExcludeLayerSelectionFilter(
-            List<string> excludedLayers)
-        {
-            List<string> cleaned = CleanLayerList(excludedLayers);
-            if (cleaned.Count == 0)
-            {
-                return null;
-            }
-            TypedValue[] values = new TypedValue[]
-            {
-                new TypedValue((int)DxfCode.Operator, "<NOT"),
-                new TypedValue(
-                    (int)DxfCode.LayerName,
-                    string.Join(",", cleaned.ToArray())),
-                new TypedValue((int)DxfCode.Operator, "NOT>")
-            };
-            return new SelectionFilter(values);
-        }
-
-        // V2 Source: src/autocut_align.py:118-139 (TEXT/MTEXT filter excluding cleanLayer)
+        // V2 Source: src/autocut_align.py:118-139 (TEXT/MTEXT filter excluding clean/align/excluded layers)
         private static SelectionFilter BuildLabelSelectionFilter(
-            string cleanLayer)
+            string cleanLayer,
+            List<string> extraExcluded)
         {
             List<TypedValue> values = new List<TypedValue>();
             values.Add(new TypedValue(
                 (int)DxfCode.Start, "TEXT,MTEXT"));
-            string clean = (cleanLayer ?? "").Trim();
-            if (clean.Length > 0)
+            SelectionFilter excl = LayerFilter.CreateExcludeSelectionFilter(
+                cleanLayer, extraExcluded);
+            if (excl != null)
             {
-                values.Add(new TypedValue(
-                    (int)DxfCode.Operator, "<NOT"));
-                values.Add(new TypedValue(
-                    (int)DxfCode.LayerName, clean));
-                values.Add(new TypedValue(
-                    (int)DxfCode.Operator, "NOT>"));
+                values.AddRange(excl.GetFilter());
             }
             return new SelectionFilter(values.ToArray());
         }

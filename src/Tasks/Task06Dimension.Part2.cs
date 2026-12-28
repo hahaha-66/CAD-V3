@@ -62,7 +62,8 @@ namespace PureCS.Tasks
                 return;
             }
 
-            SelectionFilter excludeFilter = BuildExcludeLayerFilter(cleanLayer, excludedLayers);
+            SelectionFilter excludeFilter =
+                LayerFilter.CreateExcludeSelectionFilter(cleanLayer, excludedLayers);
 
             // Step 1: pick baseline objects to determine color
             CadSelectionGuard.ClearImpliedSelection(editor);
@@ -205,7 +206,8 @@ namespace PureCS.Tasks
                 return;
             }
 
-            SelectionFilter excludeFilter = BuildExcludeLayerFilter(cleanLayer, excludedLayers);
+            SelectionFilter excludeFilter =
+                LayerFilter.CreateExcludeSelectionFilter(cleanLayer, excludedLayers);
 
             // Step 1: pick color reference entities
             CadSelectionGuard.ClearImpliedSelection(editor);
@@ -302,7 +304,24 @@ namespace PureCS.Tasks
                         {
                             layerBlocked = true;
                         }
-                        else
+                        else if (refContainers != null && refContainers.Length > 0)
+                        {
+                            for (int ci = 0; ci < refContainers.Length; ci++)
+                            {
+                                ObjectId cid = refContainers[ci];
+                                if (cid.IsNull || cid.IsErased)
+                                {
+                                    continue;
+                                }
+                                Entity container = tr.GetObject(cid, OpenMode.ForRead) as Entity;
+                                if (container != null && layerFilter.IsEntityBlocked(container))
+                                {
+                                    layerBlocked = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!layerBlocked && refEnt != null)
                         {
                             Polyline refPl = refEnt as Polyline;
                             bool isOpenPl = (refPl != null) && !refPl.Closed;
@@ -539,6 +558,51 @@ namespace PureCS.Tasks
                             DimensionCutLine cl = new DimensionCutLine();
                             cl.H = handle;
                             cl.Type = "LWPOLYLINE";
+                            cl.Eff = effColor;
+                            cl.Closed = isClosed;
+                            for (int i = 0; i < pts.Count; i++)
+                            {
+                                cl.Pts.Add(new object[] { pts[i].X, pts[i].Y });
+                                cl.Bul.Add(buls[i]);
+                            }
+                            cutLines.Add(cl);
+                        }
+                    }
+                    else if (entity is Polyline2d)
+                    {
+                        Polyline2d pl2 = (Polyline2d)entity;
+                        bool isClosed = pl2.Closed;
+                        List<Point2d> pts = new List<Point2d>();
+                        List<double> buls = new List<double>();
+                        if (!ReadPolyline2dWorldPoints(tr, pl2, handle, pts, buls))
+                        {
+                            continue;
+                        }
+                        if (isClosed)
+                        {
+                            double x0;
+                            double y0;
+                            double x1;
+                            double y1;
+                            if (TryExtentsOrPointsBBox(pl2, pts, handle, out x0, out y0, out x1, out y1))
+                            {
+                                DimensionContour row = new DimensionContour();
+                                row.Handle = handle;
+                                row.EntityType = "AcDb2dPolyline";
+                                row.Layer = layer;
+                                row.Color = rawColor;
+                                row.EffectiveColor = effColor;
+                                row.Closed = true;
+                                row.Ll = new object[] { x0, y0 };
+                                row.Ur = new object[] { x1, y1 };
+                                contours.Add(row);
+                            }
+                        }
+                        if (includeCutLines && pts.Count >= 2)
+                        {
+                            DimensionCutLine cl = new DimensionCutLine();
+                            cl.H = handle;
+                            cl.Type = "POLYLINE";
                             cl.Eff = effColor;
                             cl.Closed = isClosed;
                             for (int i = 0; i < pts.Count; i++)
@@ -941,6 +1005,66 @@ namespace PureCS.Tasks
             return IsFinite(x0) && IsFinite(y0) && IsFinite(x1) && IsFinite(y1);
         }
 
+        // V2 Source: src/infra/cad/scanner.py:234-286 (Polyline2d world vertices, skipping SplineControlVertex)
+        private static bool ReadPolyline2dWorldPoints(
+            Transaction tr,
+            Polyline2d pl2,
+            string handle,
+            List<Point2d> pts,
+            List<double> buls)
+        {
+            bool flip = false;
+            try
+            {
+                flip = pl2.Normal.Z < 0.0;
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Warn(
+                    "Task06Dimension: unable to read Polyline2d normal on " + handle + ": " + ex.Message);
+            }
+            foreach (ObjectId vid in pl2)
+            {
+                if (vid.IsNull || vid.IsErased)
+                {
+                    continue;
+                }
+                Vertex2d vertex = tr.GetObject(vid, OpenMode.ForRead) as Vertex2d;
+                if (vertex == null || vertex.VertexType == Vertex2dType.SplineControlVertex)
+                {
+                    continue;
+                }
+                Point3d worldPt;
+                try
+                {
+                    worldPt = pl2.VertexPosition(vertex);
+                }
+                catch (Exception ex)
+                {
+                    PluginLog.Warn(
+                        "Task06Dimension: unable to read Vertex2d on " + handle + ": " + ex.Message);
+                    continue;
+                }
+                if (!IsFinite(worldPt.X) || !IsFinite(worldPt.Y))
+                {
+                    return false;
+                }
+                pts.Add(new Point2d(worldPt.X, worldPt.Y));
+                double b = 0.0;
+                try
+                {
+                    b = vertex.Bulge;
+                }
+                catch (Exception ex)
+                {
+                    PluginLog.Warn(
+                        "Task06Dimension: unable to read Vertex2d bulge on " + handle + ": " + ex.Message);
+                }
+                buls.Add(IsFinite(b) ? (flip ? -b : b) : 0.0);
+            }
+            return pts.Count >= 2;
+        }
+
         // V2 Source: src/dimension_cad.py:498-514 (closed contour predicate)
         private static bool IsClosedContourEntity(Entity entity)
         {
@@ -951,6 +1075,10 @@ namespace PureCS.Tasks
             if (entity is Polyline)
             {
                 return ((Polyline)entity).Closed;
+            }
+            if (entity is Polyline2d)
+            {
+                return ((Polyline2d)entity).Closed;
             }
             return false;
         }
@@ -1015,23 +1143,6 @@ namespace PureCS.Tasks
                 return 7;
             }
             return rawColor;
-        }
-
-        // V2 Source: src/cad_runtime.py:424-441 (lisp_ssget_exclude_layer_filter)
-        private static SelectionFilter BuildExcludeLayerFilter(
-            string cleanLayer,
-            List<string> extraExcluded)
-        {
-            List<string> excluded = LayerFilter.ExcludedLayers(cleanLayer, extraExcluded);
-            if (excluded.Count == 0)
-            {
-                return null;
-            }
-            List<TypedValue> values = new List<TypedValue>();
-            values.Add(new TypedValue((int)DxfCode.Operator, "<NOT"));
-            values.Add(new TypedValue((int)DxfCode.LayerName, string.Join(",", excluded.ToArray())));
-            values.Add(new TypedValue((int)DxfCode.Operator, "NOT>"));
-            return new SelectionFilter(values.ToArray());
         }
 
         // V2 Source: src/infra/cad/scanner.py:551-560 (safe handle string)

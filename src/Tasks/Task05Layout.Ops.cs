@@ -400,14 +400,14 @@ namespace PureCS.Tasks
                 {
                     rec = new LayerTableRecord();
                     rec.Name = layerName;
+                    rec.Color = Autodesk.AutoCAD.Colors.Color.FromColorIndex(
+                        Autodesk.AutoCAD.Colors.ColorMethod.ByAci, colorIndex);
                     lt.Add(rec);
                     tr.AddNewlyCreatedDBObject(rec, true);
                 }
                 rec.IsOff = false;
                 rec.IsFrozen = false;
                 rec.IsLocked = false;
-                rec.Color = Autodesk.AutoCAD.Colors.Color.FromColorIndex(
-                    Autodesk.AutoCAD.Colors.ColorMethod.ByAci, colorIndex);
                 tr.Commit();
             }
         }

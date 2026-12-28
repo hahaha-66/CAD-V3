@@ -8,7 +8,7 @@
 
 1. **快捷、稳定、零卡顿优先**：界面服从高频一键直达，严禁为视觉装饰阻塞 UI 主线程。
 2. **高分屏与 XP 零发虚（强制）**：
-   - 全部核心窗体与自绘网格控件必须设置 **`AutoScaleMode = AutoScaleMode.None`**：`MainForm.cs`、`SettingsForm.cs`、`QuickParamDialog.cs`、`LogViewerForm.cs`、`FaultAdvisorForm.cs`、`CadHomeGrid.cs`；
+   - 全部核心窗体与自绘网格控件必须设置 **`AutoScaleMode = AutoScaleMode.None`**：`MainForm.cs`、`SettingsForm.cs`、`QuickParamDialog.cs`、`LogViewerForm.cs`、`FaultAdvisorForm.cs`、`CadHomeGrid.cs`、`JdpaintFloatingBarForm.cs`、`JdpaintSchemeEditorForm.cs`、`JdpaintHomePanel.cs`；
    - `CadHomeGrid.cs` 与 `SideRail.cs` 自绘文字强制使用 **`TextRenderingHint.ClearTypeGridFit`**，杜绝半像素发虚与锯齿。
 3. **三档字号统一管理（`src\Ui\ThemePalette.cs`）**：
    - 支持 **`standard`（标准）**、**`large`（大字）**、**`xlarge`（超大护眼，常量 `FONT_SCALE_XLARGE = "xlarge"`）** 三档；
@@ -17,7 +17,8 @@
    - 悬停态与完成态切换严禁改变控件几何尺寸；
    - 启用双缓冲绘制，严禁高频全量重建子控件树；
    - 兼容 Windows XP `800×600` / `1024×768` 工作区，所有文案零截断零遮挡。
-5. **纯中文视觉提示**：所有错误/状态文案经 `ChineseErrorFormatter` 转为纯中文，日志窗禁止暴露 `+ "pt"` 等英文单位；所有图标采用纯 GDI+ 矢量绘制（`src\Ui\VectorIcons.cs`），杜绝 XP 宋体缺字方框。
+5. **WCAG AA 对比度要求**：所有正文、提示字、齿轮图标与饱和色徽标文字对比度均须 **≥ 4.5:1**（浅色与暗色双主题均须达标）。
+6. **纯中文视觉提示与图标规范**：所有错误/状态文案经 `ChineseErrorFormatter` 转为纯中文，日志窗禁止暴露 `+ "pt"` 等英文单位；所有图标采用纯 GDI+ 矢量绘制（`src\Ui\VectorIcons.cs`），**严禁在生产 UI 文本中出现 XP 宋体易缺字/变方框的 Unicode 图标符号（如 `⚙`、`▾`、`▸`、`↻`、`⌖`、`✓`、`⚠` 等）**。
 
 ---
 
@@ -70,3 +71,4 @@
 
 ### 3.5 纯 GDI+ 矢量图标（`src\Ui\VectorIcons.cs`）
 - 所有图标由 24×24 虚拟栅格横平竖直 + 45° 工业矢量路径绘制，换肤与状态切换原地改色，零图片资源依赖、零缺字方框。
+- **禁止缺字 Unicode 符号**：严禁在可见生产 UI 控件文本中引入 XP 宋体缺字/变方框的 Unicode 图标符号（`⚙`、`▾`、`▸`、`↻`、`⌖`、`✓`、`⚠` 等）。

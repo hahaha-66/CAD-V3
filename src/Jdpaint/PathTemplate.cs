@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -26,6 +27,7 @@ namespace PureCS.Jdpaint
     // V2 Source: src/jdpaint_samecolor/path_template.py:168-705
     public static partial class PathTemplate
     {
+        private static readonly object _statusBarCacheLock = new object();
         private static readonly Dictionary<long, IntPtr> _statusBarCache = new Dictionary<long, IntPtr>();
         private static readonly Regex _rxSelectedA = new Regex(@"选中\s*(\d+)\s*个对象", RegexOptions.Compiled);
         private static readonly Regex _rxSelectedB = new Regex(@"(\d+)\s*个对象被选", RegexOptions.Compiled);
@@ -52,7 +54,10 @@ namespace PureCS.Jdpaint
         // V2 Source: src/jdpaint_samecolor/path_template.py:184-185 (_clear_status_bar_cache)
         public static void ClearStatusBarCache()
         {
-            _statusBarCache.Clear();
+            lock (_statusBarCacheLock)
+            {
+                _statusBarCache.Clear();
+            }
         }
 
         // V2 Source: src/jdpaint_samecolor/path_template.py:188-209 (_status_bar)
@@ -64,7 +69,12 @@ namespace PureCS.Jdpaint
                 return IntPtr.Zero;
             }
             IntPtr cached;
-            if (_statusBarCache.TryGetValue(key, out cached) && cached != IntPtr.Zero)
+            bool hasCached;
+            lock (_statusBarCacheLock)
+            {
+                hasCached = _statusBarCache.TryGetValue(key, out cached);
+            }
+            if (hasCached && cached != IntPtr.Zero)
             {
                 try
                 {
@@ -78,7 +88,10 @@ namespace PureCS.Jdpaint
                 {
                     Win32DebugLog.DebugThrottled("jdpaint.path_template.status_bar_cache", exc);
                 }
-                _statusBarCache.Remove(key);
+                lock (_statusBarCacheLock)
+                {
+                    _statusBarCache.Remove(key);
+                }
             }
             List<IntPtr> descendants = Descendants(hwnd);
             for (int i = 0; i < descendants.Count; i++)
@@ -86,11 +99,14 @@ namespace PureCS.Jdpaint
                 IntPtr child = descendants[i];
                 if ((Win32Input.ClassName(child) ?? string.Empty).ToLowerInvariant().StartsWith("msctls_status", StringComparison.Ordinal))
                 {
-                    if (_statusBarCache.Count >= 8)
+                    lock (_statusBarCacheLock)
                     {
-                        _statusBarCache.Clear();
+                        if (_statusBarCache.Count >= 8)
+                        {
+                            _statusBarCache.Clear();
+                        }
+                        _statusBarCache[key] = child;
                     }
-                    _statusBarCache[key] = child;
                     return child;
                 }
             }
@@ -325,12 +341,12 @@ namespace PureCS.Jdpaint
             Match match = _rxSelectedA.Match(text);
             if (match.Success)
             {
-                return int.Parse(match.Groups[1].Value);
+                return int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
             }
             match = _rxSelectedB.Match(text);
             if (match.Success)
             {
-                return int.Parse(match.Groups[1].Value);
+                return int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
             }
             if (text.IndexOf("没有选中对象", StringComparison.Ordinal) >= 0)
             {

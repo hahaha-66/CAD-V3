@@ -114,9 +114,11 @@ namespace PureCS.App.Engine
         private const string DqStatusOk = "DQ_STATUS=OK";
         private const string DqStatusFailed = "DQ_STATUS=FAILED";
         private const string DqStatusError = "DQ_STATUS=ERROR";
+        private const string DqStatusCanceled = "DQ_STATUS=CANCELED";
         private const string PbStatusOk = "PB_STATUS=OK";
         private const string PbStatusFailed = "PB_STATUS=FAILED";
         private const string PbStatusError = "PB_STATUS=ERROR";
+        private const string PbStatusCanceled = "PB_STATUS=CANCELED";
 
         private static string GetRequestPath(string fileName)
         {
@@ -212,7 +214,7 @@ namespace PureCS.App.Engine
                     "水平对齐",
                     result != null,
                     result != null && result.Success,
-                    false,
+                    result != null && result.Canceled,
                     result != null ? result.Message : "");
             }
             catch (System.Exception ex)
@@ -688,6 +690,11 @@ namespace PureCS.App.Engine
                 PluginLog.Info("  " + result.Message);
             }
             PluginLog.Info("DQ_JSON=" + result.ToJson());
+            if (result.Canceled)
+            {
+                PluginLog.Info(DqStatusCanceled);
+                return;
+            }
             PluginLog.Info(result.Success ? DqStatusOk : DqStatusFailed);
         }
 
@@ -705,6 +712,11 @@ namespace PureCS.App.Engine
                 PluginLog.Info("  " + result.Message);
             }
             PluginLog.Info("PB_JSON=" + result.ToJson());
+            if (result.Canceled)
+            {
+                PluginLog.Info(PbStatusCanceled);
+                return;
+            }
             PluginLog.Info(result.Success ? PbStatusOk : PbStatusFailed);
         }
 

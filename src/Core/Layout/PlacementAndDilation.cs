@@ -806,10 +806,13 @@ namespace PureCS.Core.Layout
         {
             KernelSignature cacheKey = new KernelSignature(kernel);
             List<KernelWorkItem> cached;
-            if (ProfileAndFrontier._KERNEL_WORK_CACHE.TryGetValue(
-                    cacheKey, out cached))
+            lock (ProfileAndFrontier._KERNEL_WORK_CACHE_LOCK)
             {
-                return cached;
+                if (ProfileAndFrontier._KERNEL_WORK_CACHE.TryGetValue(
+                        cacheKey, out cached))
+                {
+                    return new List<KernelWorkItem>(cached);
+                }
             }
             double? zeroRequired = null;
             Dictionary<int, double?[]> sides =
@@ -856,32 +859,16 @@ namespace PureCS.Core.Layout
                 work.Add(new KernelWorkItem(
                     distance, pair[0], pair[1]));
             }
-            ProfileAndFrontier._KERNEL_WORK_CACHE[cacheKey] = work;
-            return work;
-        }
-
-        // V2 Source: src/core/layout/placement_and_dilation.py:297-328 (_dilation_kernel_work)
-        public static List<KernelWorkItem> _dilation_kernel_work(
-            IList<KernelWorkItem> work)
-        {
-            List<KernelBand> kernel = new List<KernelBand>();
-            for (int index = 0; index < work.Count; index++)
+            lock (ProfileAndFrontier._KERNEL_WORK_CACHE_LOCK)
             {
-                KernelWorkItem item = work[index];
-                kernel.Add(new KernelBand(
-                    item.Distance,
-                    item.RequiredPositive.HasValue
-                        ? item.RequiredPositive.Value
-                        : double.NaN));
-                if (item.Distance != 0 &&
-                    item.RequiredNegative.HasValue)
+                if (ProfileAndFrontier._KERNEL_WORK_CACHE.Count >=
+                    ProfileAndFrontier._KERNEL_WORK_CACHE_LIMIT)
                 {
-                    kernel.Add(new KernelBand(
-                        -item.Distance,
-                        item.RequiredNegative.Value));
+                    ProfileAndFrontier._KERNEL_WORK_CACHE.Clear();
                 }
+                ProfileAndFrontier._KERNEL_WORK_CACHE[cacheKey] = work;
             }
-            return _dilation_kernel_work(kernel);
+            return new List<KernelWorkItem>(work);
         }
 
         // V2 Source: src/core/layout/placement_and_dilation.py:331-371 (_symmetric_concave_dilation_plan)

@@ -246,9 +246,9 @@ namespace PureCS.Tasks
             if (!committed)
             {
                 string message =
-                    "Deformed-copy marking failed: " +
+                    "变形副本标红失败：" +
                     (error.Length > 0
-                        ? error : "transaction not committed.");
+                        ? error : "事务未提交。");
                 result.Problems.Add(message);
                 result.Success = false;
                 result.Message = message;

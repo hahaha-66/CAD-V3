@@ -31,7 +31,8 @@ namespace PureCS.Tasks
 
             List<string> excluded = BuildSelectionExcludeLayers(
                 cleanLayer, layoutLayer, frameLayer, extraExcluded);
-            SelectionFilter excludeFilter = BuildSelectionExcludeFilter(excluded);
+            SelectionFilter excludeFilter =
+                LayerFilter.CreateExcludeSelectionFilter(cleanLayer, excluded);
 
             CadSelectionGuard.ClearImpliedSelection(editor);
             PromptSelectionOptions selOpts = CadSelectionGuard.CreateSelectionOptions(
@@ -176,36 +177,6 @@ namespace PureCS.Tasks
                     "Task05Layout: closed-poly check failed: " + ex.Message);
                 return false;
             }
-        }
-
-        // V2 Source: src/layout_cad.py:86-88 (lisp_ssget_exclude_layer_filter)
-        private static SelectionFilter BuildSelectionExcludeFilter(
-            List<string> excludedLayers)
-        {
-            if (excludedLayers == null || excludedLayers.Count == 0)
-            {
-                return null;
-            }
-            List<string> cleaned = new List<string>();
-            Dictionary<string, bool> seen =
-                new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < excludedLayers.Count; i++)
-            {
-                AddUniqueString(cleaned, seen, excludedLayers[i]);
-            }
-            if (cleaned.Count == 0)
-            {
-                return null;
-            }
-            TypedValue[] values = new TypedValue[]
-            {
-                new TypedValue((int)DxfCode.Operator, "<NOT"),
-                new TypedValue(
-                    (int)DxfCode.LayerName,
-                    string.Join(",", cleaned.ToArray())),
-                new TypedValue((int)DxfCode.Operator, "NOT>")
-            };
-            return new SelectionFilter(values);
         }
 
         // V2 Source: src/autocut_layout_align_common.py:141-162 (selection_exclude_layers)
@@ -441,11 +412,11 @@ namespace PureCS.Tasks
         {
             if (Defaults.IsSameLayer(layoutLayer, cleanLayer))
             {
-                return "Layout output layer must differ from isolation layer.";
+                return "排版输出层不能与隔离层同名。";
             }
             if (Defaults.IsSameLayer(frameLayer, cleanLayer))
             {
-                return "Frame output layer must differ from isolation layer.";
+                return "板框输出层不能与隔离层同名。";
             }
             return "";
         }
@@ -667,7 +638,7 @@ namespace PureCS.Tasks
             PopulateOversizedSummaryOnly(result, isolatedOversized, isolatedOversized);
             result.Message = string.Format(
                 CultureInfo.InvariantCulture,
-                "PB check completed: {0} board(s), {1} item(s), {2} skipped.",
+                "排版预检完成：共 {0} 块板，{1} 件图形，跳过 {2} 件。",
                 result.BoardCount, result.ItemCount, result.SkippedCount);
         }
 

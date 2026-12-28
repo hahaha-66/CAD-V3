@@ -40,7 +40,8 @@ namespace PureCS.Tasks
             }
 
             List<string> excluded = BuildLayerExcludeList(extraExcludedLayers);
-            SelectionFilter excludeFilter = BuildExcludeLayerSelectionFilter(cleanLayer, excluded);
+            SelectionFilter excludeFilter =
+                LayerFilter.CreateExcludeSelectionFilter(cleanLayer, excluded);
 
             CadSelectionGuard.ClearImpliedSelection(editor);
             PromptSelectionOptions step1Opts = CadSelectionGuard.CreateSelectionOptions(
@@ -148,23 +149,6 @@ namespace PureCS.Tasks
                 return;
             }
             PluginLog.CadRunning();
-        }
-
-        // V2 Source: src/autoinset_cad.py:331-334 (build selection filter excluding isolation/excluded layers)
-        private static SelectionFilter BuildExcludeLayerSelectionFilter(
-            string cleanLayer,
-            List<string> extraExcluded)
-        {
-            List<string> excluded = LayerFilter.ExcludedLayers(cleanLayer, extraExcluded);
-            if (excluded.Count == 0)
-            {
-                return null;
-            }
-            List<TypedValue> values = new List<TypedValue>();
-            values.Add(new TypedValue((int)DxfCode.Operator, "<NOT"));
-            values.Add(new TypedValue((int)DxfCode.LayerName, string.Join(",", excluded.ToArray())));
-            values.Add(new TypedValue((int)DxfCode.Operator, "NOT>"));
-            return new SelectionFilter(values.ToArray());
         }
 
         // V2 Source: src/autoinset_cad.py:386-506 + src/autoinset_lisp.py:111-363 (EXPORT_LSP / export_objs)

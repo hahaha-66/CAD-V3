@@ -17,7 +17,7 @@
 | **2** | **图形内缩** | 先点选基准取色再框选范围；等效壁厚预判（局部细笔画自动预跳过降级，不误报整批失败）；自定义内缩距离与颜色；内外孔精准判定 | `内缩图形` |
 | **3** | **手动选图切割** | 先点选基准取色再框选区域；`ResolveInputs` 必须早于 `UndoGuard.Begin()` 与关闭 `HIGHLIGHT`；自定义切割留量（默认 `3mm`）；平面图重构与弧线切割 | `切割图层` |
 | **4** | **水平对齐** | 先点选基准取色再框选区域；轮廓 Z 归 0，无编号自动补号 `BH*` 仅写入输出层；旋转卡壳摆正、内孔保护、`-NGE`/`-N个` 数量展开 | `水平对齐图层` |
-| **5** | **排版对齐** | 直接框选排版区域；3 种固定策略（按编号顺序 / 板尾智能重排 / 紧凑优先）；默认开启复制特征识别（默认 `P`，留空关闭），支持 `-N<特征>` 独立新图框与 `重复: N套` 合并；快捷弹窗精简为 `layout_material`、`layout_quantity`、`layout_customer` 三项 | `排版对齐图层` + `排版板框` |
+| **5** | **排版对齐** | 直接框选排版区域；3 种固定策略（按编号顺序 / 板尾智能重排 / 紧凑优先）；默认开启复制特征识别（默认 `P`，留空关闭），支持 `-N<特征>` 独立新图框与 `重复: N套` 合并；快捷弹窗精简为「材质 / 数量 / 客户」（`layout_material`、`layout_quantity`、`layout_customer`）三项（已拍板规格） | `排版对齐图层` + `排版板框` |
 | **6** | **一键标注尺寸** | 先点选基准取色再框选区域；普通模式与切割线分段标注（0～3 位小数）、文字错层避让、`%%c` 直径前缀 | `尺寸标注层` |
 | **7** | **删除重叠线/图形** | 直接框选检查区域；跨图元等价去重（`LINE`/`CIRCLE`/`ARC`/`LWPOLYLINE`）、区间包含消除与删除复核 | 原图层 |
 | **8** | **一键净图隔离** | 先选特征样本 → 再框选局部匹配 → 左键自由增减选 → 回车固定原图层保留已选（含尺寸标注与标题/客户文字）；未选杂质移入隔离层变灰置底锁定；支持全局快捷键 `Alt+Q` | 隔离层 `杂质隔离层` |
@@ -36,7 +36,7 @@
 ### 3. 统一 12 页非模态参数设置窗与辅助窗口
 
 - 轮廓切割与精雕共用统一 12 页非模态“参数设置”窗口（左侧纵向分组导航，实时自动保存并提示 `"已自动保存"`）：
-  - `1 通用设置`（选图反馈、临时变色、界面字号、界面主题）
+  - `1 通用设置`（`1.1 选图反馈与临时变色`、`1.2 界面字号`、`1.3 界面主题`）
   - `2 轮廓切割`（`2.1 闭合多段线`～`2.8 净图隔离`）
   - `3 精雕`（`3.1 设起点并生成刀路`、`3.2 真实刀具库`、`3.3 精雕模板库`）
 - 独立日志窗口（`LogViewerForm.cs`）、任务故障排错窗口（`FaultAdvisorForm.cs`）与快捷参数弹窗（`QuickParamDialog.cs`，重写 `OnDeactivate` 且下拉框展开时不误关）。
@@ -63,21 +63,9 @@
 
 ---
 
-## 三、PARITY_CONTRACT 12 条防走样契约摘要
+## 三、PARITY_CONTRACT 12 条防走样契约
 
-全部 12 条硬性规则以 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md) 为准，由 `tools\parity_gate.ps1` 在每次 `build.ps1` 构建时强校验：
-1. `src\` 全部 `.cs` 单文件行数 `<= 1200`；
-2. 零静默空 `catch` 块；
-3. 只读基准仓 `CAD插件_V1.7.16_T3交接独立版` 零污染（`git status --short` 必须为空）；
-4. 精雕向导桥接 `ToolpathWizardBridge.Register()` 双处必注册；
-5. 精雕异常零自动大弹窗（禁 `RaiseFaultAdvice(..., true)`）；
-6. 精雕同步后台异步（`ThreadPool.QueueUserWorkItem`）& 取消清理残留向导（`FindOpenWizard`）；
-7. 全 8 张 CAD 卡调用 `CadSelectionGuard.ClearImpliedSelection` & 卡 3 `ResolveInputs(` 早于 `UndoGuard.Begin()` / `SetWorkingValue("HIGHLIGHT", 0)`；
-8. 全 9 个 CAD 命令接入 `CadRunning` / `AppendRunElapsed` 耗时统计；
-9. 快捷参数弹窗 `OnDeactivate` 防下拉误关 & 卡 5 快捷编辑精简为 3 项；
-10. 首页 `RefreshQuickParamChips` 覆盖全部 8 张任务卡芯片动态刷新；
-11. 字体清晰度（`AutoScaleMode.None`、`ClearTypeGridFit`、`FONT_SCALE_XLARGE`）、实时自动保存 `"已自动保存"`、禁回流冗余导航项；
-12. 全界面纯中文报错兜底（`ChineseErrorFormatter` 全覆盖，日志窗无 `+ "pt"` 等英文单位暴露）。
+全部 12 条硬性防走样契约逐条明细见 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md)，由 `tools\parity_gate.ps1` 在每次 `build.ps1` 构建末尾自动强校验（与 `arch_rules.ps1`、`static_check.ps1` 共同组成三重门禁）；任一违例直接阻断打包。
 
 ---
 
@@ -85,4 +73,4 @@
 
 - 唯一版本源：`src\Contracts\Version.cs`，执行“测试版与正式版同号，验收通过后转正封版”。
 - 未完成 Windows XP SP3 虚拟机实测并产出 `build\state\xp_pass_receipt.json` 前，当前版本 `V3.0.0` 必须标注“开发联调中 / 未封版”，严禁提前发布。
-- 发布包与 AI 交接存档不得包含本机用户配置 `gui_settings_*.json` 及其 `.bak`、`logs\`、临时 `.tmp` 文件。
+- 发布包与 AI 交接存档不得包含本机用户配置 `settings.json`（及 `.bak`、历史 `gui_settings_*.json`）、`logs\`、临时 `.tmp` 文件。

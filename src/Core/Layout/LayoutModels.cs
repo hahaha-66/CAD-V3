@@ -1027,6 +1027,32 @@ namespace PureCS.Core.Layout
         }
     }
 
+    public delegate bool LayoutCancelChecker();
+
+    public static class LayoutCancelBridge
+    {
+        public static volatile LayoutCancelChecker Checker;
+
+        public static bool IsCancelRequested()
+        {
+            LayoutCancelChecker checker = Checker;
+            if (checker == null)
+            {
+                return false;
+            }
+            try
+            {
+                return checker();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(
+                    "LayoutCancelBridge checker failed: " + ex.Message);
+                return false;
+            }
+        }
+    }
+
     public class LayoutOutput
     {
         public string Schema;

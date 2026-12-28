@@ -77,7 +77,7 @@ function Write-ManifestAtomic {
     try {
         [System.IO.File]::WriteAllText($tmp, $json, $utf8NoBom)
         if (Test-Path -LiteralPath $Path) {
-            [System.IO.File]::Replace($tmp, $Path, $null)
+            [System.IO.File]::Replace($tmp, $Path, [System.Management.Automation.Language.NullString]::Value)
         } else {
             Move-Item -LiteralPath $tmp -Destination $Path -Force
         }

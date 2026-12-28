@@ -115,17 +115,47 @@ namespace PureCS.Ui
                 if (_capturingJdKey) _jdTriggerKeyCombo.Focus();
             });
             _jdTriggerKeyCombo.KeyDown += OnJdTriggerKeyCapture;
-            AddLabel(g1, "（配合鼠标左键点边线/节点）", L(_jdCaptureKeyBtn.Right) + 8, 70, Math.Max(180, w - L(_jdCaptureKeyBtn.Right) - 22), 24, "muted");
+            string hkHintText = "（配合鼠标左键点边线/节点）";
+            Font hkHintFont = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
+            int hkHintX = L(_jdCaptureKeyBtn.Right) + 8;
+            int hkHintAvail = w - hkHintX - 14;
+            int hkHintNeed = (int)Math.Ceiling(TextRenderer.MeasureText(hkHintText, hkHintFont).Width / _dpiScale) + 6;
+            int statusY = 102;
+            if (hkHintAvail >= hkHintNeed)
+            {
+                AddLabel(g1, hkHintText, hkHintX, 70, hkHintAvail, 24, "muted");
+            }
+            else if (hkHintAvail >= 110)
+            {
+                int hw = hkHintAvail;
+                int hh = (int)Math.Ceiling(TextRenderer.MeasureText(
+                    hkHintText, hkHintFont, new Size(S(hw), int.MaxValue), TextFormatFlags.WordBreak).Height / _dpiScale) + 4;
+                int hFinal = Math.Max(24, hh);
+                AddLabel(g1, hkHintText, hkHintX, 70, hw, hFinal, "muted");
+                statusY = Math.Max(102, 70 + hFinal + 6);
+            }
+            else
+            {
+                int hw = Math.Max(180, w - 28);
+                int hh = (int)Math.Ceiling(TextRenderer.MeasureText(
+                    hkHintText, hkHintFont, new Size(S(hw), int.MaxValue), TextFormatFlags.WordBreak).Height / _dpiScale) + 4;
+                int hFinal = Math.Max(22, hh);
+                AddLabel(g1, hkHintText, 14, 100, hw, hFinal, "muted");
+                statusY = 100 + hFinal + 6;
+            }
+            int g1H = Math.Max(134, statusY + 30);
+            g1.Height = S(g1H);
 
             _jdHotkeyStatusLabel = AddLabel(
                 g1, "当前配置：按住 " + GetStr("jdpaint_trigger_key", "Alt") + " + 左键设起点并串联单刀路。",
-                14, 102, Math.Max(300, w - 28), 22, "muted");
+                14, statusY, Math.Max(240, w - 28), 22, "muted");
             _jdTriggerKeyCombo.SelectedIndexChanged += delegate
             {
                 _jdHotkeyStatusLabel.Text = "当前配置：按住 " + _jdTriggerKeyCombo.Text + " + 左键设起点并串联单刀路。";
             };
 
-            Panel g2 = CreateGroupPanel(host, "二、精雕程序路径（可选）", 4, 210, w, 92);
+            int g2Top = 66 + g1H + 10;
+            Panel g2 = CreateGroupPanel(host, "二、精雕程序路径（可选）", 4, g2Top, w, 92);
             AddLabel(g2, "程序路径", 14, 42, 80, 24, null);
             _jdExePathBox = AddTextBox(g2, GetStr("jdpaint_exe_path", ""), 98, 42, Math.Max(200, w - 210));
             AddPresetButton(g2, "浏览…", Math.Max(310, w - 104), 42, 84, 24, delegate
@@ -145,7 +175,7 @@ namespace PureCS.Ui
             CreateNoteBanner(
                 host,
                 "在精雕绘图区按住触发键（默认 Alt）+ 左键点图形边线或节点，即可设起点并生成单刀路；请确认精雕模板起刀点设为“轮廓起点”。",
-                true, 314, 52);
+                true, g2Top + 92 + 12, 52);
         }
 
         private void OnJdTriggerKeyCapture(object sender, KeyEventArgs e)
@@ -217,16 +247,37 @@ namespace PureCS.Ui
             int b1w = MeasurePresetButtonWidth("重新检测刀具库", 128);
             int b2w = MeasurePresetButtonWidth("手动选择 ToolLib.tst", 158);
             int b3w = MeasurePresetButtonWidth("如何找到刀具库？", 128);
-            AddPresetButton(g1, "重新检测刀具库", 14, 96, b1w, 25, delegate
+            int maxRight = w - 14;
+            int btnH = 25;
+            int b1x = 14;
+            int b1y = 96;
+            int b2x = b1x + b1w + 8;
+            int b2y = b1y;
+            if (b2x + b2w > maxRight)
+            {
+                b2x = 14;
+                b2y += btnH + 6;
+            }
+            int b3x = b2x + b2w + 8;
+            int b3y = b2y;
+            if (b3x + b3w > maxRight)
+            {
+                b3x = 14;
+                b3y += btnH + 6;
+            }
+            int g1H = Math.Max(128, b3y + btnH + 10);
+            g1.Height = S(g1H);
+
+            AddPresetButton(g1, "重新检测刀具库", b1x, b1y, b1w, btnH, delegate
             {
                 EventHandler h = JdpaintRedetectLibraryRequested;
                 if (h != null) h(this, EventArgs.Empty);
             });
-            AddPresetButton(g1, "手动选择 ToolLib.tst", 14 + b1w + 8, 96, b2w, 25, delegate
+            AddPresetButton(g1, "手动选择 ToolLib.tst", b2x, b2y, b2w, btnH, delegate
             {
                 ChooseJdpaintToolLibrary();
             });
-            AddPresetButton(g1, "如何找到刀具库？", 14 + b1w + 8 + b2w + 8, 96, b3w, 25, delegate
+            AddPresetButton(g1, "如何找到刀具库？", b3x, b3y, b3w, btnH, delegate
             {
                 MessageBox.Show(
                     this,
@@ -238,7 +289,8 @@ namespace PureCS.Ui
                     MessageBoxIcon.Information);
             });
 
-            Panel g2 = CreateGroupPanel(host, "二、已加载刀具清单", 4, 204, w, 198);
+            int g2Top = 66 + g1H + 10;
+            Panel g2 = CreateGroupPanel(host, "二、已加载刀具清单", 4, g2Top, w, 198);
             _jdToolListBox = new ListBox();
             _jdToolListBox.SetBounds(S(14), S(38), Math.Max(S(320), S(w - 28)), S(148));
             _jdToolListBox.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
@@ -248,7 +300,7 @@ namespace PureCS.Ui
             CreateNoteBanner(
                 host,
                 "未加载时点击“手动选择 ToolLib.tst”，选择成功后会自动记住路径。",
-                false, 412, 42);
+                false, g2Top + 198 + 10, 42);
         }
 
         private void ChooseJdpaintToolLibrary()
@@ -298,16 +350,37 @@ namespace PureCS.Ui
             int b1w = MeasurePresetButtonWidth("重新检测模板库", 128);
             int b2w = MeasurePresetButtonWidth("手动选择 Method.mth", 160);
             int b3w = MeasurePresetButtonWidth("如何找到模板文件？", 134);
-            AddPresetButton(g1, "重新检测模板库", 14, 96, b1w, 25, delegate
+            int maxRight = w - 14;
+            int btnH = 25;
+            int b1x = 14;
+            int b1y = 96;
+            int b2x = b1x + b1w + 8;
+            int b2y = b1y;
+            if (b2x + b2w > maxRight)
+            {
+                b2x = 14;
+                b2y += btnH + 6;
+            }
+            int b3x = b2x + b2w + 8;
+            int b3y = b2y;
+            if (b3x + b3w > maxRight)
+            {
+                b3x = 14;
+                b3y += btnH + 6;
+            }
+            int g1H = Math.Max(128, b3y + btnH + 10);
+            g1.Height = S(g1H);
+
+            AddPresetButton(g1, "重新检测模板库", b1x, b1y, b1w, btnH, delegate
             {
                 EventHandler h = JdpaintRedetectMethodRequested;
                 if (h != null) h(this, EventArgs.Empty);
             });
-            AddPresetButton(g1, "手动选择 Method.mth", 14 + b1w + 8, 96, b2w, 25, delegate
+            AddPresetButton(g1, "手动选择 Method.mth", b2x, b2y, b2w, btnH, delegate
             {
                 ChooseJdpaintMethodLibrary();
             });
-            AddPresetButton(g1, "如何找到模板文件？", 14 + b1w + 8 + b2w + 8, 96, b3w, 25, delegate
+            AddPresetButton(g1, "如何找到模板文件？", b3x, b3y, b3w, btnH, delegate
             {
                 MessageBox.Show(
                     this,
@@ -319,7 +392,8 @@ namespace PureCS.Ui
                     MessageBoxIcon.Information);
             });
 
-            Panel g2 = CreateGroupPanel(host, "二、已加载精雕模板清单（点选设为当前）", 4, 204, w, 198);
+            int g2Top = 66 + g1H + 10;
+            Panel g2 = CreateGroupPanel(host, "二、已加载精雕模板清单（点选设为当前）", 4, g2Top, w, 198);
             _jdMethodListBox = new ListBox();
             _jdMethodListBox.SetBounds(S(14), S(38), Math.Max(S(320), S(w - 28)), S(148));
             _jdMethodListBox.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
@@ -338,7 +412,7 @@ namespace PureCS.Ui
             CreateNoteBanner(
                 host,
                 "点选列表项即可切换当前默认精雕模板并即时生效；支持手动指定或自动回落 VirtualStore。",
-                false, 412, 42);
+                false, g2Top + 198 + 10, 42);
         }
 
         private void ChooseJdpaintMethodLibrary()

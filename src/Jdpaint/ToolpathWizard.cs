@@ -127,6 +127,10 @@ namespace PureCS.Jdpaint
                     throw new ToolpathWizardError("精雕主窗口仍被其他对话框占用。 请先关闭精雕中的其他对话框。");
                 }
             }
+            catch (JdpaintCancelledException)
+            {
+                throw;
+            }
             catch (ToolpathWizardError)
             {
                 throw;
@@ -185,6 +189,10 @@ namespace PureCS.Jdpaint
                 {
                     throw new WindowError("打开精雕路径向导超时。");
                 }
+            }
+            catch (JdpaintCancelledException)
+            {
+                throw;
             }
             catch (Exception error)
             {

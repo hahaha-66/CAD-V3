@@ -592,23 +592,26 @@ namespace PureCS.Core.Layout
                             {
                                 if (complexPos[pos])
                                 {
-                                    List<Span2D> outRow =
-                                        overflow[pos];
-                                    if (outRow == null)
+                                    if (rowCount > 0)
                                     {
-                                        outRow =
-                                            new List<Span2D>();
-                                        overflow[pos] = outRow;
-                                    }
-                                    for (int segIndex = 0;
-                                         segIndex < rowCount;
-                                         segIndex++)
-                                    {
-                                        outRow.Add(new Span2D(
-                                            row[segIndex].Start -
-                                                reqPos,
-                                            row[segIndex].End +
-                                                reqPos));
+                                        List<Span2D> outRow =
+                                            overflow[pos];
+                                        if (outRow == null)
+                                        {
+                                            outRow =
+                                                new List<Span2D>();
+                                            overflow[pos] = outRow;
+                                        }
+                                        for (int segIndex = 0;
+                                             segIndex < rowCount;
+                                             segIndex++)
+                                        {
+                                            outRow.Add(new Span2D(
+                                                row[segIndex].Start -
+                                                    reqPos,
+                                                row[segIndex].End +
+                                                    reqPos));
+                                        }
                                     }
                                 }
                                 else
@@ -636,23 +639,26 @@ namespace PureCS.Core.Layout
                             {
                                 if (complexPos[pos])
                                 {
-                                    List<Span2D> outRow =
-                                        overflow[pos];
-                                    if (outRow == null)
+                                    if (rowCount > 0)
                                     {
-                                        outRow =
-                                            new List<Span2D>();
-                                        overflow[pos] = outRow;
-                                    }
-                                    for (int segIndex = 0;
-                                         segIndex < rowCount;
-                                         segIndex++)
-                                    {
-                                        outRow.Add(new Span2D(
-                                            row[segIndex].Start -
-                                                reqNeg,
-                                            row[segIndex].End +
-                                                reqNeg));
+                                        List<Span2D> outRow =
+                                            overflow[pos];
+                                        if (outRow == null)
+                                        {
+                                            outRow =
+                                                new List<Span2D>();
+                                            overflow[pos] = outRow;
+                                        }
+                                        for (int segIndex = 0;
+                                             segIndex < rowCount;
+                                             segIndex++)
+                                        {
+                                            outRow.Add(new Span2D(
+                                                row[segIndex].Start -
+                                                    reqNeg,
+                                                row[segIndex].End +
+                                                    reqNeg));
+                                        }
                                     }
                                 }
                                 else
@@ -686,6 +692,11 @@ namespace PureCS.Core.Layout
                                 loArr[pos], hiArr[pos]));
                         }
                         localRows.Add(row);
+                        continue;
+                    }
+                    if (ov.Count == 0)
+                    {
+                        localRows.Add(new List<Span2D>());
                         continue;
                     }
                     ov.Sort(CompareSpans);

@@ -769,7 +769,7 @@ namespace PureCS.Tasks
             Dictionary<string, LayerTableRecord> tempUnlocked,
             HashSetLike restoredLayerSet)
         {
-            XDataIcInfo info = ReadFullIcXData(entity);
+            XDataIcInfo info = XDataIc.GetInfo(entity);
             if (info == null) return false;
 
             string origLayer = string.IsNullOrEmpty(info.OriginalLayer) ? "0" : info.OriginalLayer;
@@ -808,6 +808,12 @@ namespace PureCS.Tasks
 
             entity.Layer = origLayer;
             RestoreEntityColor(entity, info.Aci, info.TrueColor);
+            if (entity is Dimension)
+            {
+                ApplyDimensionColorIfNeeded(
+                    entity,
+                    Color.FromColorIndex(ColorMethod.ByBlock, 0));
+            }
             StripIcXData(entity);
 
             if (entity is BlockReference)
@@ -831,48 +837,6 @@ namespace PureCS.Tasks
             return true;
         }
 
-        // V2 Source: src/impurity_cleanup_cad_lisp_scan.py:21-42 (ic:get-xdata-info)
-        private static XDataIcInfo ReadFullIcXData(DBObject target)
-        {
-            XDataIcInfo info = XDataIc.GetInfo(target);
-            if (info == null) return null;
-
-            // XDataIc.GetInfo currently puts strings[3] (originalBlock) into Timestamp for V2 records.
-            if (string.Equals(info.Version, "V2", StringComparison.Ordinal) &&
-                target is BlockReference &&
-                string.IsNullOrEmpty(info.OriginalBlock))
-            {
-                ResultBuffer buffer = target.GetXDataForApplication(XDataIc.AppName);
-                if (buffer != null)
-                {
-                    try
-                    {
-                        List<string> strings = new List<string>();
-                        foreach (TypedValue tv in buffer.AsArray())
-                        {
-                            if (tv.TypeCode == 1000)
-                            {
-                                strings.Add(tv.Value == null ? "" : Convert.ToString(tv.Value, CultureInfo.InvariantCulture));
-                            }
-                        }
-                        if (strings.Count >= 4)
-                        {
-                            info.OriginalBlock = strings[3];
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        PluginLog.Warn("Task08CleanImpurity: unable to read original block XData: " + ex.Message);
-                    }
-                    finally
-                    {
-                        buffer.Dispose();
-                    }
-                }
-            }
-            return info;
-        }
-
         // V2 Source: src/impurity_cleanup_cad_lisp_scan.py:100-112 (color restore)
         private static void RestoreEntityColor(Entity entity, int origAci, int origTc)
         {
@@ -883,7 +847,11 @@ namespace PureCS.Tasks
                 byte b = (byte)(origTc & 0xFF);
                 entity.Color = Color.FromRgb(r, g, b);
             }
-            else if (origAci >= 0 && origAci <= 255)
+            else if (origAci == 0)
+            {
+                entity.Color = Color.FromColorIndex(ColorMethod.ByBlock, 0);
+            }
+            else if (origAci > 0 && origAci < 256)
             {
                 entity.Color = Color.FromColorIndex(ColorMethod.ByAci, (short)origAci);
             }

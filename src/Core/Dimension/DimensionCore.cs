@@ -1149,6 +1149,14 @@ namespace PureCS.Core.Dimension
 
         private static double Hypot(double dx, double dy)
         {
+            if (double.IsNaN(dx) || double.IsNaN(dy))
+            {
+                return double.NaN;
+            }
+            if (double.IsInfinity(dx) || double.IsInfinity(dy))
+            {
+                return double.PositiveInfinity;
+            }
             double ax = Math.Abs(dx);
             double ay = Math.Abs(dy);
             if (ax < ay)
