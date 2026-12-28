@@ -353,18 +353,6 @@ namespace PureCS.Core.Overlap
             return s;
         }
 
-        // V2 Source: src/overlap_cleanup_core.py:47-51 (_handle_order)
-        internal static ulong HandleOrder(string value)
-        {
-            string s = (value ?? "").Trim().ToUpperInvariant();
-            ulong parsed;
-            if (ulong.TryParse(s, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out parsed))
-            {
-                return parsed;
-            }
-            return 0UL;
-        }
-
         private static string HandleOrderKey(string value)
         {
             string s = (value ?? "").Trim().ToUpperInvariant();
@@ -589,19 +577,6 @@ namespace PureCS.Core.Overlap
             return true;
         }
 
-        // V2 Source: src/overlap_cleanup_core.py:165-171 (_signed_perp)
-        internal static double SignedPerp(OverlapPoint pt, OverlapPoint p0, OverlapPoint p1)
-        {
-            double dx = p1.X - p0.X;
-            double dy = p1.Y - p0.Y;
-            double ld = Hypot(dx, dy);
-            if (ld <= 1.0e-12)
-            {
-                return 0.0;
-            }
-            return ((pt.X - p0.X) * dy - (pt.Y - p0.Y) * dx) / ld;
-        }
-
         // V2 Source: src/overlap_cleanup_core.py:174-223 (_can_merge_mid_vertex)
         internal static bool CanMergeMidVertex(
             OverlapPoint pPrev,
@@ -633,36 +608,35 @@ namespace PureCS.Core.Overlap
                     double ld = Hypot(dx, dy);
                     if (ld > tol)
                     {
-                        List<OverlapPoint> checkPts = new List<OverlapPoint>();
-                        checkPts.Add(pCur);
+                        double dCur = ((pCur.X - pPrev.X) * dy - (pCur.Y - pPrev.Y) * dx) / ld;
+                        if (Math.Abs(dCur) > tol)
+                        {
+                            return false;
+                        }
+                        double minD = dCur < 0.0 ? dCur : 0.0;
+                        double maxD = dCur > 0.0 ? dCur : 0.0;
+                        OverlapPoint minPt = pCur;
+                        OverlapPoint maxPt = pCur;
                         if (extPts != null)
                         {
                             for (int i = 0; i < extPts.Length; i++)
                             {
-                                checkPts.Add(extPts[i]);
-                            }
-                        }
-                        double minD = 0.0;
-                        double maxD = 0.0;
-                        OverlapPoint minPt = pCur;
-                        OverlapPoint maxPt = pCur;
-                        for (int i = 0; i < checkPts.Count; i++)
-                        {
-                            OverlapPoint cp = checkPts[i];
-                            double d = ((cp.X - pPrev.X) * dy - (cp.Y - pPrev.Y) * dx) / ld;
-                            if (Math.Abs(d) > tol)
-                            {
-                                return false;
-                            }
-                            if (d < minD)
-                            {
-                                minD = d;
-                                minPt = cp;
-                            }
-                            if (d > maxD)
-                            {
-                                maxD = d;
-                                maxPt = cp;
+                                OverlapPoint cp = extPts[i];
+                                double d = ((cp.X - pPrev.X) * dy - (cp.Y - pPrev.Y) * dx) / ld;
+                                if (Math.Abs(d) > tol)
+                                {
+                                    return false;
+                                }
+                                if (d < minD)
+                                {
+                                    minD = d;
+                                    minPt = cp;
+                                }
+                                if (d > maxD)
+                                {
+                                    maxD = d;
+                                    maxPt = cp;
+                                }
                             }
                         }
                         newBulge = 0.0;

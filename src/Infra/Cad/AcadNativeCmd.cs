@@ -18,37 +18,11 @@ namespace PureCS.Infra.Cad
         public const int RTCAN = 5101;
         public const int RTERROR = 5102;
 
-        [StructLayout(LayoutKind.Sequential)]
-        public struct AdsName
-        {
-            public IntPtr First;
-            public IntPtr Second;
-        }
-
         [DllImport(
             "acad.exe",
             CallingConvention = CallingConvention.Cdecl,
             EntryPoint = "acedCmd")]
         private static extern int NativeAcedCmd(IntPtr resultBuffer);
-
-        [DllImport(
-            "acad.exe",
-            CallingConvention = CallingConvention.Cdecl,
-            EntryPoint = "acedSSFree")]
-        private static extern int NativeAcedSsFree(ref AdsName name);
-
-        // V2 Source: src/autobh_lisp.py:597-603 (bh:protect-assoc-dims)
-        public static int FreeAdsName(AdsName name)
-        {
-            int result = NativeAcedSsFree(ref name);
-            if (result != RTNORM)
-            {
-                PluginLog.Warn(
-                    "acedSSFree returned " +
-                    result.ToString(CultureInfo.InvariantCulture) + ".");
-            }
-            return result;
-        }
 
         // V2 Source: src/autobh_lisp.py:248-260 (*error*)
         public static int RunText(params string[] tokens)
@@ -222,9 +196,9 @@ namespace PureCS.Infra.Cad
             {
                 Document document =
                     Application.DocumentManager.MdiActiveDocument;
-                if (document != null && document.Editor != null)
+                if (document != null)
                 {
-                    document.Editor.SetImpliedSelection(new ObjectId[0]);
+                    CadSelectionGuard.ClearImpliedSelection(document.Editor);
                 }
             }
             catch (System.Exception ex)

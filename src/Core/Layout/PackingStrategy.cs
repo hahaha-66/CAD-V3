@@ -86,7 +86,7 @@ namespace PureCS.Core.Layout
             bool useFailedCache = true;
             List<LayoutPiece> ordered = presorted
                 ? new List<LayoutPiece>(pieces)
-                : StableSortPieces(pieces, sortKey);
+                : StableSort(pieces, sortKey);
             Dictionary<string, int> remainingSourceCounts =
                 new Dictionary<string, int>();
             for (int index = 0; index < ordered.Count; index++)
@@ -497,7 +497,7 @@ namespace PureCS.Core.Layout
                         kernel);
                     bool ok = true;
                     List<LayoutPiece> sortedTail =
-                        StableSortPieces(
+                        StableSort(
                             tailPieces,
                             tailAltOrders[orderIndex]);
                     for (int pieceIndex = 0;
@@ -671,7 +671,7 @@ namespace PureCS.Core.Layout
                             new List<BoardState>();
                         bool ok3 = true;
                         List<LayoutPiece> sortedTail3 =
-                            StableSortPieces(
+                            StableSort(
                                 tail3,
                                 tailAltOrders[orderIndex]);
                         for (int pieceIndex = 0;

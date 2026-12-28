@@ -434,19 +434,6 @@ namespace PureCS.Core.Align
         }
     }
 
-    public class AlignSelectionInfo
-    {
-        public Dictionary<string, int> ByColorCounts;
-        public int EligibleClosedCount;
-        public int PickedColor;
-        public int SelectedCount;
-
-        public AlignSelectionInfo()
-        {
-            ByColorCounts = new Dictionary<string, int>();
-        }
-    }
-
     public partial class AlignOptions
     {
         public string AlignLayer;
@@ -457,23 +444,6 @@ namespace PureCS.Core.Align
         {
             BaselineColors = new List<int>();
             SelectedHandles = new List<string>();
-        }
-    }
-
-    public class AlignInput
-    {
-        public string Schema;
-        public string Dwg;
-        public string Mode;
-        public string AlignLayer;
-        public List<string> ExcludedLayers;
-        public AlignSelectionInfo Selection;
-        public AlignOptions Options;
-        public ScanData Scan;
-
-        public AlignInput()
-        {
-            ExcludedLayers = new List<string>();
         }
     }
 
@@ -994,14 +964,5 @@ namespace PureCS.Core.Align
             SkippedTexts = new List<AlignTextReason>();
             UnassignedShapes = new List<ScanContour>();
         }
-    }
-
-    public class AlignOutput
-    {
-        public string Schema;
-        public string Dwg;
-        public string Mode;
-        public string AlignLayer;
-        public AlignPlan Plan;
     }
 }

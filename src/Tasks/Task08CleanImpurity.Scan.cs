@@ -5,6 +5,7 @@ using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
 using PureCS.Core.Impurity;
 using PureCS.Infra.Cad;
+using PureCS.Tasks.Common;
 
 namespace PureCS.Tasks
 {
@@ -268,14 +269,12 @@ namespace PureCS.Tasks
             raw.HasNv = true;
             raw.Nv = nv;
 
-            Vector3d norm = Vector3d.ZAxis;
-            try { norm = pl.Normal; }
-            catch (Exception ex) { PluginLog.Warn("Task08CleanImpurity: polyline normal read failed: " + ex.Message); }
-            bool flip = norm.Z < -1e-6;
-            Matrix3d p2w = flip ? Matrix3d.PlaneToWorld(norm) : Matrix3d.Identity;
-            double elev = 0.0;
-            try { elev = pl.Elevation; }
-            catch (Exception ex) { PluginLog.Warn("Task08CleanImpurity: polyline elevation read failed: " + ex.Message); }
+            bool flip;
+            Matrix3d p2w;
+            double elev;
+            CadEntityUtils.ReadPolylineWorldTransform(
+                pl, "Task08CleanImpurity", raw.Handle, -1e-6,
+                out flip, out p2w, out elev);
 
             double perim = SafeCurveLength(pl);
             if (perim > 0.0)
@@ -879,34 +878,13 @@ namespace PureCS.Tasks
         // V2 Source: src/impurity_cleanup_core_text.py:299-310 (clean handle list)
         internal static List<string> CleanHandles(List<string> rawHandles)
         {
-            List<string> result = new List<string>();
-            if (rawHandles == null) return result;
-            Dictionary<string, bool> seen = new Dictionary<string, bool>(StringComparer.Ordinal);
-            for (int i = 0; i < rawHandles.Count; i++)
-            {
-                string h = ImpurityText.CleanHandle(rawHandles[i]);
-                if (h.Length > 0 && !seen.ContainsKey(h))
-                {
-                    seen[h] = true;
-                    result.Add(h);
-                }
-            }
-            return result;
+            return CadEntityUtils.CleanHandles(rawHandles, false);
         }
 
         // V2 Source: src/infra/cad/scanner.py:551-560 (safe handle string)
         internal static string SafeHandle(DBObject obj)
         {
-            if (obj == null) return "";
-            try
-            {
-                return obj.Handle.ToString().Trim().ToUpperInvariant();
-            }
-            catch (Exception ex)
-            {
-                PluginLog.Warn("Task08CleanImpurity: unable to read handle: " + ex.Message);
-                return "";
-            }
+            return CadEntityUtils.SafeHandle(obj, "Task08CleanImpurity");
         }
 
         // V2 Source: src/impurity_cleanup_core_geometry.py:24 (finite check)

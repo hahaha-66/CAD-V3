@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text;
 using PureCS.Core.Align;
 
 namespace PureCS.Core.Layout
@@ -146,24 +147,41 @@ namespace PureCS.Core.Layout
                 {
                     return first.CompareTo(second);
                 });
-            string result = RoundText(
-                box.X1 - box.X0, 6) + "\u001f" +
-                RoundText(box.Y1 - box.Y0, 6) + "\u001f" +
-                (board.PianSourceKey ?? "").Trim() + "\u001f";
+            StringBuilder sb = new StringBuilder();
+            sb.Append(RoundText(box.X1 - box.X0, 6));
+            sb.Append('\u001f');
+            sb.Append(RoundText(box.Y1 - box.Y0, 6));
+            sb.Append('\u001f');
+            sb.Append((board.PianSourceKey ?? "").Trim());
+            sb.Append('\u001f');
             for (int index = 0; index < entries.Count; index++)
             {
                 BoardIdentityEntry entry = entries[index];
-                result += string.Join(
-                    ",", entry.Handles.ToArray()) + "\u001e" +
-                    RoundText(entry.X0, 6) + "\u001f" +
-                    RoundText(entry.Y0, 6) + "\u001f" +
-                    RoundText(entry.X1, 6) + "\u001f" +
-                    RoundText(entry.Y1, 6) + "\u001f" +
-                    RoundText(entry.Rotation, 9) + "\u001f" +
-                    entry.Label + "\u001f" +
-                    entry.SourceKey + "\u001d";
+                for (int hi = 0; hi < entry.Handles.Count; hi++)
+                {
+                    if (hi > 0)
+                    {
+                        sb.Append(',');
+                    }
+                    sb.Append(entry.Handles[hi]);
+                }
+                sb.Append('\u001e');
+                sb.Append(RoundText(entry.X0, 6));
+                sb.Append('\u001f');
+                sb.Append(RoundText(entry.Y0, 6));
+                sb.Append('\u001f');
+                sb.Append(RoundText(entry.X1, 6));
+                sb.Append('\u001f');
+                sb.Append(RoundText(entry.Y1, 6));
+                sb.Append('\u001f');
+                sb.Append(RoundText(entry.Rotation, 9));
+                sb.Append('\u001f');
+                sb.Append(entry.Label);
+                sb.Append('\u001f');
+                sb.Append(entry.SourceKey);
+                sb.Append('\u001d');
             }
-            return result;
+            return sb.ToString();
         }
 
         // V2 Source: src/core/layout/packing_board.py:39-68 (_board_identity_key)
@@ -262,6 +280,8 @@ namespace PureCS.Core.Layout
             }
             List<BoardMergeEntry> seen =
                 new List<BoardMergeEntry>();
+            Dictionary<string, BoardMergeEntry> seenByKey =
+                new Dictionary<string, BoardMergeEntry>(StringComparer.Ordinal);
             for (int serial = 0; serial < boards.Count; serial++)
             {
                 BoardState board = boards[serial];
@@ -273,24 +293,17 @@ namespace PureCS.Core.Layout
                 int inc = hasCopy
                     ? Math.Max(1, LayoutPart2.GetRepeatCount(board))
                     : 1;
-                int found = -1;
-                for (int index = 0; index < seen.Count; index++)
+                BoardMergeEntry existing;
+                if (seenByKey.TryGetValue(key, out existing))
                 {
-                    if (seen[index].Key == key)
-                    {
-                        found = index;
-                        break;
-                    }
-                }
-                if (found >= 0)
-                {
-                    BoardMergeEntry entry = seen[found];
-                    entry.Count += inc;
+                    existing.Count += inc;
                 }
                 else
                 {
-                    seen.Add(new BoardMergeEntry(
-                        key, board, inc, hasCopy));
+                    BoardMergeEntry added = new BoardMergeEntry(
+                        key, board, inc, hasCopy);
+                    seen.Add(added);
+                    seenByKey[key] = added;
                 }
             }
             List<BoardState> merged = new List<BoardState>();
@@ -374,19 +387,22 @@ namespace PureCS.Core.Layout
             List<BandFull> bandsFull = prof.BandsFull ??
                 new List<BandFull>();
             int stride = Math.Max(1, bandsFull.Count / 16);
-            string sample = "";
+            StringBuilder sampleBuilder = new StringBuilder();
             for (int index = 0;
                 index < bandsFull.Count;
                 index += stride)
             {
                 BandFull band = bandsFull[index];
-                sample += band.Index.ToString(
-                    CultureInfo.InvariantCulture) + "," +
-                    RoundText(band.Left, 1) + "," +
-                    RoundText(band.Right, 1) + ";";
+                sampleBuilder.Append(band.Index.ToString(
+                    CultureInfo.InvariantCulture));
+                sampleBuilder.Append(',');
+                sampleBuilder.Append(RoundText(band.Left, 1));
+                sampleBuilder.Append(',');
+                sampleBuilder.Append(RoundText(band.Right, 1));
+                sampleBuilder.Append(';');
             }
             bool hasMulti = prof.HasMulti;
-            string multiSample = "";
+            StringBuilder multiBuilder = new StringBuilder();
             if (hasMulti)
             {
                 List<BandMulti> bandsMulti =
@@ -397,21 +413,21 @@ namespace PureCS.Core.Layout
                     index += mStride)
                 {
                     BandMulti band = bandsMulti[index];
-                    multiSample += band.Index.ToString(
-                        CultureInfo.InvariantCulture) + ":";
+                    multiBuilder.Append(band.Index.ToString(
+                        CultureInfo.InvariantCulture));
+                    multiBuilder.Append(':');
                     for (int segIndex = 0;
                         segIndex < band.Segments.Count;
                         segIndex++)
                     {
-                        multiSample +=
-                            RoundText(
-                                band.Segments[segIndex].Start, 1) +
-                            "," +
-                            RoundText(
-                                band.Segments[segIndex].End, 1) +
-                            "/";
+                        multiBuilder.Append(RoundText(
+                            band.Segments[segIndex].Start, 1));
+                        multiBuilder.Append(',');
+                        multiBuilder.Append(RoundText(
+                            band.Segments[segIndex].End, 1));
+                        multiBuilder.Append('/');
                     }
-                    multiSample += ";";
+                    multiBuilder.Append(';');
                 }
             }
             double profileArea = prof.ProfileArea.HasValue
@@ -429,7 +445,7 @@ namespace PureCS.Core.Layout
                 (hasMulti ? "1" : "0") + "\u001f" +
                 RoundText(profileArea, 1) + "\u001f" +
                 RoundText(maxBandThickness, 1) + "\u001f" +
-                sample + "\u001f" + multiSample;
+                sampleBuilder.ToString() + "\u001f" + multiBuilder.ToString();
             if (profile != null)
             {
                 LayoutPart2.SetGeomSignatureProfile(

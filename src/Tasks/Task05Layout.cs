@@ -986,23 +986,7 @@ namespace PureCS.Tasks
         // V2 Source: src/layout_cad.py:611-670 (clean handles)
         private static List<string> CleanHandles(List<string> rawHandles)
         {
-            List<string> result = new List<string>();
-            if (rawHandles == null)
-            {
-                return result;
-            }
-            Dictionary<string, bool> seen =
-                new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < rawHandles.Count; i++)
-            {
-                string h = NormalizeHandle(rawHandles[i]);
-                if (h.Length > 0 && !seen.ContainsKey(h))
-                {
-                    seen[h] = true;
-                    result.Add(h);
-                }
-            }
-            return result;
+            return CadEntityUtils.CleanHandles(rawHandles, false);
         }
 
         // V2 Source: src/autocut_layout_align_common.py:141-162

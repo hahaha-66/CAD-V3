@@ -95,8 +95,8 @@ namespace PureCS.Core.Layout
                 return compare;
             }
             compare = DescRounded(
-                ProfileAreaValue(first),
-                ProfileAreaValue(second),
+                ProfileArea(first),
+                ProfileArea(second),
                 0);
             if (compare != 0)
             {
@@ -123,8 +123,8 @@ namespace PureCS.Core.Layout
                 return compare;
             }
             compare = DescRounded(
-                ProfileAreaValue(first),
-                ProfileAreaValue(second),
+                ProfileArea(first),
+                ProfileArea(second),
                 0);
             if (compare != 0)
             {
@@ -166,8 +166,8 @@ namespace PureCS.Core.Layout
                 return compare;
             }
             compare = DescRounded(
-                ProfileAreaValue(first),
-                ProfileAreaValue(second),
+                ProfileArea(first),
+                ProfileArea(second),
                 0);
             if (compare != 0)
             {
@@ -209,8 +209,8 @@ namespace PureCS.Core.Layout
             double secondRect = Math.Max(
                 second.Width * second.Height, 1.0);
             compare = DescRounded(
-                ProfileAreaValue(first) / firstRect,
-                ProfileAreaValue(second) / secondRect,
+                ProfileArea(first) / firstRect,
+                ProfileArea(second) / secondRect,
                 1);
             if (compare != 0)
             {
@@ -242,8 +242,8 @@ namespace PureCS.Core.Layout
                 return compare;
             }
             compare = DescRounded(
-                ProfileAreaValue(first),
-                ProfileAreaValue(second),
+                ProfileArea(first),
+                ProfileArea(second),
                 0);
             if (compare != 0)
             {
@@ -259,8 +259,8 @@ namespace PureCS.Core.Layout
             LayoutPiece second)
         {
             int compare = DescRounded(
-                ProfileAreaValue(first),
-                ProfileAreaValue(second),
+                ProfileArea(first),
+                ProfileArea(second),
                 0);
             if (compare != 0)
             {
@@ -294,8 +294,8 @@ namespace PureCS.Core.Layout
                 return compare;
             }
             return DescRounded(
-                ProfileAreaValue(first),
-                ProfileAreaValue(second),
+                ProfileArea(first),
+                ProfileArea(second),
                 0);
         }
 
@@ -318,43 +318,6 @@ namespace PureCS.Core.Layout
             return string.CompareOrdinal(
                 (first.Handle ?? "").Trim().ToUpperInvariant(),
                 (second.Handle ?? "").Trim().ToUpperInvariant());
-        }
-
-        // V2 Source: src/core/layout/packing_strategy.py:71 (sorted)
-        private static List<LayoutPiece> StableSortPieces(
-            IList<LayoutPiece> pieces,
-            Comparison<LayoutPiece> comparison)
-        {
-            if (pieces == null)
-            {
-                return new List<LayoutPiece>();
-            }
-            List<SortEntry<LayoutPiece>> entries =
-                new List<SortEntry<LayoutPiece>>();
-            for (int index = 0; index < pieces.Count; index++)
-            {
-                entries.Add(new SortEntry<LayoutPiece>(
-                    pieces[index], index));
-            }
-            entries.Sort(delegate(
-                SortEntry<LayoutPiece> first,
-                SortEntry<LayoutPiece> second)
-            {
-                int compare = comparison(
-                    first.Value, second.Value);
-                if (compare != 0)
-                {
-                    return compare;
-                }
-                return first.Index.CompareTo(second.Index);
-            });
-            List<LayoutPiece> result =
-                new List<LayoutPiece>(entries.Count);
-            for (int index = 0; index < entries.Count; index++)
-            {
-                result.Add(entries[index].Value);
-            }
-            return result;
         }
 
         // V2 Source: src/core/layout/packing_strategy.py:722-724 (sorted rows)
@@ -454,24 +417,10 @@ namespace PureCS.Core.Layout
                 Math.Round(first, digits));
         }
 
-        // V2 Source: src/core/layout/packing_strategy.py:525-540 (profile area)
-        private static double ProfileAreaValue(LayoutPiece piece)
-        {
-            return ProfileArea(piece);
-        }
-
         // V2 Source: src/core/layout/packing_strategy.py:570-573 (lookahead)
         private static int LookaheadBoards()
         {
-            object raw = OptionsAndPieces._facade_attr(
-                "COMPACT_LOOKAHEAD_BOARDS",
-                OptionsAndPieces.COMPACT_LOOKAHEAD_BOARDS);
-            if (raw == null)
-            {
-                return 0;
-            }
-            return Convert.ToInt32(
-                raw, CultureInfo.InvariantCulture);
+            return OptionsAndPieces.COMPACT_LOOKAHEAD_BOARDS;
         }
 
         // V2 Source: src/core/layout/packing_strategy.py:480 (time.time)

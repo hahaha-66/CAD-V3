@@ -424,6 +424,40 @@ foreach ($pf in $ps1Targets) {
     }
 }
 
+# Check 7: Repo hygiene anti-regression
+# 7a: No .gitkeep left inside non-empty directories under src\ and tests\
+foreach ($hygieneRootName in @("src", "tests")) {
+    $hygieneRoot = Join-Path $root $hygieneRootName
+    if (-not (Test-Path -LiteralPath $hygieneRoot)) { continue }
+    $gitkeeps = @(Get-ChildItem -LiteralPath $hygieneRoot -Recurse -Force -File -Filter ".gitkeep")
+    foreach ($gk in $gitkeeps) {
+        $siblings = @(Get-ChildItem -LiteralPath $gk.DirectoryName -Force | Where-Object { $_.Name -ne ".gitkeep" })
+        if ($siblings.Count -gt 0) {
+            $relGk = $gk.FullName.Substring($root.Length + 1).Replace("\", "/")
+            Add-CheckError ("[Check 7 Hygiene] " + $relGk + ": stale .gitkeep in non-empty directory (siblings=" + $siblings.Count + ")")
+        }
+    }
+}
+
+# 7b: build.bat must use CRLF line endings (no bare LF)
+$buildBatPath = Join-Path $root "build.bat"
+if (-not (Test-Path -LiteralPath $buildBatPath)) {
+    Add-CheckError "[Check 7 Hygiene] Missing build.bat"
+} else {
+    $batBytes = [System.IO.File]::ReadAllBytes($buildBatPath)
+    $bareLfCount = 0
+    for ($bi = 0; $bi -lt $batBytes.Length; $bi++) {
+        if ($batBytes[$bi] -eq 10) {
+            if ($bi -eq 0 -or $batBytes[$bi - 1] -ne 13) {
+                $bareLfCount++
+            }
+        }
+    }
+    if ($bareLfCount -gt 0) {
+        Add-CheckError ("[Check 7 Hygiene] build.bat contains bare LF line endings (count=" + $bareLfCount + "); must be CRLF")
+    }
+}
+
 if ($null -ne $prevConsoleOutputEncoding) {
     try { [Console]::OutputEncoding = $prevConsoleOutputEncoding } catch { }
 }

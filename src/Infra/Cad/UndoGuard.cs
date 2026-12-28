@@ -54,17 +54,6 @@ namespace PureCS.Infra.Cad
             }
         }
 
-        public static int CurrentDepth
-        {
-            get
-            {
-                lock (SyncRoot)
-                {
-                    return _depth;
-                }
-            }
-        }
-
         // V2 Source: src/cad_runtime.py:128-147 (undo_group)
         public void Dispose()
         {

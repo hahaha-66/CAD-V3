@@ -19,20 +19,6 @@ namespace PureCS.Core.Align
             }
         }
 
-        internal sealed class MatchedEdge
-        {
-            public int Left;
-            public int Right;
-            public double Cost;
-
-            public MatchedEdge(int left, int right, double cost)
-            {
-                Left = left;
-                Right = right;
-                Cost = cost;
-            }
-        }
-
         private sealed class MatchingEdgeKey : IEquatable<MatchingEdgeKey>
         {
             public readonly int Left;
@@ -188,13 +174,13 @@ namespace PureCS.Core.Align
         }
 
         // V2 Source: src/core/align/grouping.py:104-246 (_solve_sparse_min_cost_matching)
-        private static List<MatchedEdge> SolveSparseMinCostMatching(
+        private static List<MatchingEdge> SolveSparseMinCostMatching(
             IList<MatchingEdge> edges,
             int nLeft,
             int nRight,
             double? maxAugmentCost)
         {
-            List<MatchedEdge> empty = new List<MatchedEdge>();
+            List<MatchingEdge> empty = new List<MatchingEdge>();
             if (edges == null || edges.Count == 0 ||
                 nLeft <= 0 || nRight <= 0)
             {
@@ -248,7 +234,7 @@ namespace PureCS.Core.Align
 
             Dictionary<int, bool> seenLeft = new Dictionary<int, bool>();
             Dictionary<int, bool> seenRight = new Dictionary<int, bool>();
-            List<MatchedEdge> matchedOutput = new List<MatchedEdge>();
+            List<MatchingEdge> matchedOutput = new List<MatchingEdge>();
             List<int> leftStarts = new List<int>(adjLeft.Keys);
             leftStarts.Sort();
 
@@ -324,7 +310,7 @@ namespace PureCS.Core.Align
                 {
                     int l0 = componentLeft[0];
                     int r0 = componentRight[0];
-                    matchedOutput.Add(new MatchedEdge(
+                    matchedOutput.Add(new MatchingEdge(
                         l0, r0, bestEdge[
                             new MatchingEdgeKey(l0, r0)]));
                     continue;
@@ -399,9 +385,7 @@ namespace PureCS.Core.Align
                         edgeIndex++)
                     {
                         MatchingAdjEdge edge = leftEdges[edgeIndex];
-                        double edgeCost = bestEdge[
-                            new MatchingEdgeKey(
-                                leftOriginal, edge.Right)];
+                        double edgeCost = edge.Cost;
                         if (edgeCost < minimumCost)
                         {
                             minimumCost = edgeCost;
@@ -524,7 +508,7 @@ namespace PureCS.Core.Align
                         {
                             int rightOriginal =
                                 componentRight[target - nl - 1];
-                            matchedOutput.Add(new MatchedEdge(
+                            matchedOutput.Add(new MatchingEdge(
                                 leftOriginal,
                                 rightOriginal,
                                 bestEdge[new MatchingEdgeKey(

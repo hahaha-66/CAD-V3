@@ -8,7 +8,8 @@ param(
     [string]$WaiveXp,
     [switch]$NoGithub,
     [switch]$NoGitee,
-    [switch]$NoPush
+    [switch]$NoPush,
+    [switch]$GatesAlreadyPassed
 )
 
 $ErrorActionPreference = "Stop"
@@ -284,11 +285,20 @@ $programZip = Join-Path $parent ($releaseDirName + ".zip")
 $aiZip = Join-Path $parent ($pluginLabel + "_" + $verLabel + "_" + $archiveLabel + "_" + $dateStr + ".zip")
 
 if ($Release) {
+    $buildArgs = @()
+    if ($GatesAlreadyPassed) {
+        $buildArgs += "-SkipGates"
+    }
     if ($DryRun) {
-        Write-Host "[DRY-RUN] Would run build.ps1 and tools\run_tests.ps1"
+        $buildCmdPreview = "build.ps1" + $(if ($buildArgs.Count -gt 0) { " " + ($buildArgs -join " ") } else { "" })
+        Write-Host ("[DRY-RUN] Would run " + $buildCmdPreview + " and tools\run_tests.ps1 -Strict")
     } else {
-        Write-Host ">>> Running build.ps1"
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root "build.ps1")
+        if ($GatesAlreadyPassed) {
+            Write-Host ">>> Running build.ps1 -SkipGates (gates already passed by gate.ps1)"
+        } else {
+            Write-Host ">>> Running build.ps1"
+        }
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root "build.ps1") @buildArgs
         if ($LASTEXITCODE -ne 0) { throw "RELEASE_FAIL: build.ps1 failed" }
         Write-Host ">>> Running tools\run_tests.ps1 -Strict"
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $toolsDir "run_tests.ps1") -Strict

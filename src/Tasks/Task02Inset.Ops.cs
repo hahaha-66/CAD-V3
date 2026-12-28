@@ -8,6 +8,7 @@ using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using PureCS.Core.Inset;
 using PureCS.Infra.Cad;
+using PureCS.Tasks.Common;
 
 namespace PureCS.Tasks
 {
@@ -807,19 +808,7 @@ namespace PureCS.Tasks
         // V2 Source: src/autoinset_lisp.py:71 (DXF handle helper)
         private static string SafeHandle(DBObject obj)
         {
-            if (obj == null)
-            {
-                return "";
-            }
-            try
-            {
-                return obj.Handle.ToString().ToUpperInvariant();
-            }
-            catch (Exception ex)
-            {
-                PluginLog.Warn("Task02Inset: unable to read handle: " + ex.Message);
-                return "";
-            }
+            return CadEntityUtils.SafeHandle(obj, "Task02Inset");
         }
 
         // V2 Source: src/autoinset_lisp.py:535,563 (cleanup temporary offset objects)

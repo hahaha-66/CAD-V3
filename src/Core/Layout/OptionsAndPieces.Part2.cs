@@ -1,28 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Text;
-using System.Text.RegularExpressions;
 using PureCS.Core.Align;
 
 namespace PureCS.Core.Layout
 {
     public static partial class OptionsAndPieces
     {
-        private sealed class PianSuffixInfo
-        {
-            public int Count;
-            public Match Match;
-            public string Feature;
-
-            public PianSuffixInfo(int count, Match match, string feature)
-            {
-                Count = count;
-                Match = match;
-                Feature = feature;
-            }
-        }
-
         // V2 Source: src/core/layout/options_and_pieces.py:747-755 (_layout_pian_features)
         public static string[] _layout_pian_features(object options)
         {
@@ -45,111 +29,13 @@ namespace PureCS.Core.Layout
             return LabelsAndProbe.NormalizeCopyFeatures(raw);
         }
 
-        private const int MAX_COPY_QUANTITY = 500;
-
-        private static string NormalizeAsciiDigits(string digits)
-        {
-            if (string.IsNullOrEmpty(digits)) return "";
-            StringBuilder sb = null;
-            for (int i = 0; i < digits.Length; i++)
-            {
-                char ch = digits[i];
-                if (ch >= '0' && ch <= '9') { if (sb != null) sb.Append(ch); continue; }
-                int dv = CharUnicodeInfo.GetDecimalDigitValue(ch);
-                if (sb == null) sb = new StringBuilder(digits, 0, i, digits.Length);
-                sb.Append((dv >= 0 && dv <= 9) ? (char)('0' + dv) : ch);
-            }
-            return sb == null ? digits : sb.ToString();
-        }
-
-        private static PianSuffixInfo _copy_feature_suffix(
-            string label,
-            object features)
-        {
-            string text = (label ?? "").Trim();
-            if (text.Length == 0)
-            {
-                return null;
-            }
-            string[] configured =
-                LabelsAndProbe.NormalizeCopyFeatures(features);
-            if (configured.Length == 0)
-            {
-                return null;
-            }
-            List<string> ordered = new List<string>();
-            for (int index = 0; index < configured.Length; index++)
-            {
-                ordered.Add(configured[index]);
-            }
-            ordered.Sort(delegate(string first, string second)
-            {
-                int lengthCompare =
-                    second.Length.CompareTo(first.Length);
-                if (lengthCompare != 0)
-                {
-                    return lengthCompare;
-                }
-                return string.CompareOrdinal(
-                    first.ToLowerInvariant(),
-                    second.ToLowerInvariant());
-            });
-            for (int index = 0; index < ordered.Count; index++)
-            {
-                string feature = ordered[index];
-                Regex regex = new Regex(
-                    "\\s*[-－_—]+\\s*(\\d+)\\s*(" +
-                    Regex.Escape(feature) + ")\\s*$",
-                    RegexOptions.IgnoreCase |
-                    RegexOptions.CultureInvariant);
-                Match match = regex.Match(text);
-                if (!match.Success)
-                {
-                    continue;
-                }
-                string digits = NormalizeAsciiDigits(match.Groups[1].Value);
-                int count;
-                if (!int.TryParse(
-                    digits,
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out count))
-                {
-                    bool positive = false;
-                    for (int digitIndex = 0;
-                        digitIndex < digits.Length;
-                        digitIndex++)
-                    {
-                        if (digits[digitIndex] >= '1' &&
-                            digits[digitIndex] <= '9')
-                        {
-                            positive = true;
-                            break;
-                        }
-                    }
-                    if (!positive)
-                    {
-                        return null;
-                    }
-                    return new PianSuffixInfo(
-                        MAX_COPY_QUANTITY, match, feature);
-                }
-                if (count < 1)
-                {
-                    return null;
-                }
-                return new PianSuffixInfo(count, match, feature);
-            }
-            return null;
-        }
-
         // V2 Source: src/core/layout/options_and_pieces.py:758-761 (_parse_pian_count)
         public static int? _parse_pian_count(
             string label,
             object features)
         {
-            PianSuffixInfo info =
-                _copy_feature_suffix(label, features);
+            LabelsAndProbe.CopyFeatureSuffix info =
+                LabelsAndProbe._copy_feature_suffix(label, features);
             return info == null ? (int?)null : (int?)info.Count;
         }
 
@@ -179,8 +65,8 @@ namespace PureCS.Core.Layout
                 return label;
             }
             string cleaned = LabelsAndProbe.CleanLabel(raw).Trim();
-            PianSuffixInfo info =
-                _copy_feature_suffix(cleaned, features);
+            LabelsAndProbe.CopyFeatureSuffix info =
+                LabelsAndProbe._copy_feature_suffix(cleaned, features);
             if (info == null)
             {
                 return label;
@@ -276,12 +162,6 @@ namespace PureCS.Core.Layout
             }
             result.ExpandedHandles = SortedKeys(expandedHandles);
             return result;
-        }
-
-        // V2 Source: src/core/layout/options_and_pieces.py:815-827 (_facade_attr)
-        public static object _facade_attr(string name, object defaultValue)
-        {
-            return defaultValue;
         }
     }
 }

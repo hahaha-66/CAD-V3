@@ -189,19 +189,7 @@ namespace PureCS.Tasks.Common
         // V2 Source: src/infra/cad/scanner.py:28-46 (only_handles cleaning)
         private static List<string> CleanHandles(IEnumerable<string> rawHandles)
         {
-            List<string> result = new List<string>();
-            Dictionary<string, bool> seen =
-                new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            if (rawHandles == null) return result;
-            foreach (string raw in rawHandles)
-            {
-                string handle = (raw ?? "").Trim().ToUpperInvariant();
-                if (handle.Length == 0 || seen.ContainsKey(handle)) continue;
-                if (!IsHexHandle(handle)) continue;
-                seen[handle] = true;
-                result.Add(handle);
-            }
-            return result;
+            return CadEntityUtils.CleanHandles(rawHandles, true);
         }
 
         // V2 Source: src/infra/cad/scanner.py:31-46 (layer lists cleaning)
@@ -563,7 +551,9 @@ namespace PureCS.Tasks.Common
                 AlignMath.Hypot(position.Value.X, position.Value.Y) > 1.0)
                 alignPoint = null;
 
-            BBox? extents = TryEntityExtents(entity);
+            BBox? extents = isMText
+                ? TryEntityExtents(entity, true, actualWidth, actualHeight)
+                : TryEntityExtents(entity);
             Point2D? ll = null;
             Point2D? ur = null;
             if (extents.HasValue)
@@ -681,47 +671,21 @@ namespace PureCS.Tasks.Common
 
             List<Point2D> vertices = new List<Point2D>();
             List<double> bulges = new List<double>();
+            string handle = SafeHandle(polyline);
             if (vertexCount > 0)
             {
-                Vector3d normal;
-                try { normal = polyline.Normal; }
-                catch (Exception ex)
+                List<Point2d> worldPts = new List<Point2d>(vertexCount);
+                List<double> worldBulges = new List<double>(vertexCount);
+                CadEntityUtils.ReadPolylineWorldPoints(
+                    polyline, "CadScanner", handle, worldPts, worldBulges, false);
+                for (int index = 0; index < worldPts.Count; index++)
                 {
-                    PluginLog.Warn("CadScanner: unable to read polyline normal " +
-                        SafeHandle(polyline) + ": " + ex.Message);
-                    normal = Vector3d.ZAxis;
-                }
-                bool flip = normal.Z < 0.0;
-                Matrix3d planeToWorld = flip
-                    ? Matrix3d.PlaneToWorld(normal)
-                    : Matrix3d.Identity;
-                double elevation = 0.0;
-                try { elevation = polyline.Elevation; }
-                catch (Exception ex)
-                {
-                    PluginLog.Warn("CadScanner: unable to read polyline " +
-                        "elevation " + SafeHandle(polyline) + ": " + ex.Message);
-                }
-                for (int index = 0; index < vertexCount; index++)
-                {
-                    Point2d rawPoint = polyline.GetPoint2dAt(index);
-                    Point2D point;
-                    if (flip)
-                    {
-                        Point3d world = new Point3d(rawPoint.X, rawPoint.Y,
-                            elevation).TransformBy(planeToWorld);
-                        point = new Point2D(world.X, world.Y);
-                    }
-                    else
-                    {
-                        point = new Point2D(rawPoint.X, rawPoint.Y);
-                    }
-                    vertices.Add(new Point2D(Round6(point.X), Round6(point.Y)));
-                    double bulge = polyline.GetBulgeAt(index);
-                    bulges.Add(Round6(flip ? -bulge : bulge));
+                    vertices.Add(new Point2D(
+                        Round6(worldPts[index].X),
+                        Round6(worldPts[index].Y)));
+                    bulges.Add(Round6(worldBulges[index]));
                 }
             }
-            string handle = SafeHandle(polyline);
             if (vertices.Count > 0)
                 result.VerticesMap[handle] = new List<Point2D>(vertices);
             PadBulges(bulges, vertices.Count);

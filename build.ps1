@@ -1,7 +1,8 @@
 ﻿[CmdletBinding()]
 param(
     [switch]$SkipGates,
-    [switch]$AllowSealed
+    [switch]$AllowSealed,
+    [switch]$Incremental
 )
 
 $ErrorActionPreference = "Stop"
@@ -141,6 +142,41 @@ $engineDll = Join-Path $buildDir "PureCS.Engine.dll"
 $hostExeName = "CAD" + [char]0x63D2 + [char]0x4EF6 + ".exe"
 $hostExe = Join-Path $distDir $hostExeName
 $legacyHostExe = Join-Path $distDir "PureCS.exe"
+$lastBuildPath = Join-Path $stateDir "last_test_build.json"
+
+# Fast incremental exit when version, source/build fingerprints, and artifact SHA256 all match
+if ($Incremental) {
+    if ((Test-Path -LiteralPath $lastBuildPath) -and (Test-Path -LiteralPath $engineDll) -and (Test-Path -LiteralPath $hostExe)) {
+        $lb = $null
+        try {
+            $lb = [System.IO.File]::ReadAllText($lastBuildPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        }
+        catch {
+            Write-Host ("[BUILD WARN] Incremental state parse failed, rebuilding: " + $_.Exception.Message)
+        }
+        if ($null -ne $lb) {
+            $curSrcSha = Get-SourceSha256Lower
+            $curBuildInputsSha = Get-BuildInputsSha256Lower
+            $recVer = [string]$lb.version
+            $recSrcSha = ([string]$lb.source_sha256).ToLowerInvariant()
+            $recInputsSha = ([string]$lb.build_inputs_sha256).ToLowerInvariant()
+            $recEngineSha = ([string]$lb.engine_sha256).ToUpperInvariant()
+            $recHostSha = ([string]$lb.host_sha256).ToUpperInvariant()
+            if ($recVer -eq $verLabel -and
+                $recSrcSha.Length -gt 0 -and $recSrcSha -eq $curSrcSha -and
+                $recInputsSha.Length -gt 0 -and $recInputsSha -eq $curBuildInputsSha) {
+                $curEngineSha = Get-FileSha256Upper -Path $engineDll
+                $curHostSha = Get-FileSha256Upper -Path $hostExe
+                if ($recEngineSha.Length -gt 0 -and $recEngineSha -eq $curEngineSha -and
+                    $recHostSha.Length -gt 0 -and $recHostSha -eq $curHostSha) {
+                    Write-Host ("BUILD_INCREMENTAL_HIT version=" + $verLabel + " source_sha256=" + $curSrcSha + " engine_sha256=" + $curEngineSha + " host_sha256=" + $curHostSha)
+                    exit 0
+                }
+            }
+        }
+    }
+    Write-Host "BUILD_INFO incremental=miss (full rebuild)"
+}
 
 # Resolve AutoCAD 2007 managed reference directory without hardcoding a single path
 $acadCandidates = New-Object System.Collections.Generic.List[string]
@@ -199,7 +235,7 @@ $engineSourceDirs = @(
     "src\Core\Dimension",
     "src\Core\Overlap",
     "src\Core\Impurity",
-    "src\Tasks\Common",
+    "src\Tasks\Common", # Auto-collects CadScanner.cs, CadScanner.Part2.cs, DimAssocProtector.cs, CadEntityUtils.cs
     "src\Tasks",
     "src\App",
     "src\App\Engine"
@@ -352,6 +388,28 @@ if (@($hostLines | Where-Object { $_ -match "warning CS\d+" }).Count -gt 0) {
     throw "Host compile produced warnings"
 }
 
+# Verify embedded PureCS.Engine.dll resource stream matches build\PureCS.Engine.dll SHA256
+# Uses Assembly.Load(byte[]) (non-locking, allows repeated runs in the same PowerShell session)
+$hostBytesForCheck = [System.IO.File]::ReadAllBytes($hostExe)
+$hostAsmCheck = [System.Reflection.Assembly]::Load($hostBytesForCheck)
+$resStream = $hostAsmCheck.GetManifestResourceStream("PureCS.Engine.dll")
+if ($null -eq $resStream) {
+    throw ("Embedded resource check failed: missing 'PureCS.Engine.dll' in " + $hostExe)
+}
+$resShaObj = [System.Security.Cryptography.SHA256]::Create()
+try {
+    $resHashBytes = $resShaObj.ComputeHash($resStream)
+}
+finally {
+    $resStream.Close()
+    $resShaObj.Clear()
+}
+$embeddedEngineHash = ([System.BitConverter]::ToString($resHashBytes).Replace("-", "").ToUpperInvariant())
+if ($embeddedEngineHash -ne $engineHash) {
+    throw ("Embedded resource SHA256 mismatch: embedded=" + $embeddedEngineHash + " expected=" + $engineHash)
+}
+Write-Host ("BUILD_VERIFY embedded_engine_sha256=" + $embeddedEngineHash + " match=OK")
+
 if (Test-Path -LiteralPath $legacyHostExe) {
     Remove-Item -LiteralPath $legacyHostExe -Force
     Write-Host ("CLEANUP_OK removed=" + $legacyHostExe)
@@ -382,7 +440,6 @@ $hostHash = Get-FileSha256Upper -Path $hostExe
 $srcSha = Get-SourceSha256Lower
 $buildInputsSha = Get-BuildInputsSha256Lower
 
-$lastBuildPath = Join-Path $stateDir "last_test_build.json"
 $lastBuildObj = [PSCustomObject]@{
     version = $verLabel
     product_version = $prodVer

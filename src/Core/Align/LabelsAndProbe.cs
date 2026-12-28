@@ -10,7 +10,7 @@ namespace PureCS.Core.Align
     public static partial class LabelsAndProbe
     {
         // V2 Source: src/core/align/labels_and_probe.py:16-16 (ALIGN_LAYER)
-        public const string ALIGN_LAYER = "水平对齐图层";
+        public const string ALIGN_LAYER = PureCS.Contracts.Defaults.ALIGN_DEFAULT_LAYER;
         // V2 Source: src/core/align/labels_and_probe.py:17-17 (ALIGN_PREPROCESS_LAYER)
         public const string ALIGN_PREPROCESS_LAYER = "水平对齐前处理图层";
         // V2 Source: src/core/align/labels_and_probe.py:18-18 (LEGACY_ALIGN_LAYER)
@@ -25,7 +25,7 @@ namespace PureCS.Core.Align
             UNLABELED_MODE_KEEP
         };
         // V2 Source: src/core/align/labels_and_probe.py:25-25 (AUTO_LABEL_DEFAULT_COLOR)
-        public const int AUTO_LABEL_DEFAULT_COLOR = 30;
+        public const int AUTO_LABEL_DEFAULT_COLOR = PureCS.Contracts.Defaults.ALIGN_AUTO_LABEL_DEFAULT_COLOR;
         // V2 Source: src/core/align/labels_and_probe.py:26-26 (AUTO_LABEL_PREFIX)
         public const string AUTO_LABEL_PREFIX = "BH";
         // V2 Source: src/core/align/labels_and_probe.py:27-27 (LABEL_RE)
@@ -126,7 +126,7 @@ namespace PureCS.Core.Align
             }
         }
 
-        private sealed class CopyFeatureSuffix
+        public sealed class CopyFeatureSuffix
         {
             public int Count;
             public Match Match;
@@ -255,7 +255,7 @@ namespace PureCS.Core.Align
         }
 
         // V2 Source: src/core/align/labels_and_probe.py:109-138 (_copy_feature_suffix)
-        private static CopyFeatureSuffix _copy_feature_suffix(string label, object features)
+        public static CopyFeatureSuffix _copy_feature_suffix(string label, object features)
         {
             string text = (label ?? "").Trim();
             if (text.Length == 0)

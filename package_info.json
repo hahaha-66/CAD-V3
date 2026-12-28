@@ -22,19 +22,19 @@
   },
   "engine_reference": {
     "dll": "build/PureCS.Engine.dll",
-    "dll_md5": "23031a013937fab619c8eb984db596c4",
-    "dll_sha256": "41FD29378A067497E6344758FE62A8D4D72BC02D6B7DAEA3257D0C104A0A17E3",
-    "dll_size": 1007616
+    "dll_md5": "744045e24f7e5865bc5af9ca028ab91e",
+    "dll_sha256": "3074DA5612074AB0DACA6EF694EFF90A9B39B4986A5F1E60CE2871B99476F3F2",
+    "dll_size": 987136
   },
   "executable_version": "3.0.0.0",
   "formal_release_reference": null,
   "latest_build_reference": {
     "directory": "dist",
     "exe": "dist/CAD插件.exe",
-    "exe_md5": "25396405deeacf67dfe572292ba349fe",
-    "exe_sha256": "6A7873F37612F6E2610B1712D0EFE1477E732C6A0D8D87E6E93B8FF8CB659AF5",
-    "exe_size": 1638400,
-    "built_at_utc": "2026-12-28T21:01:38Z"
+    "exe_md5": "8622be223a88ec750bc72ee89f5658a0",
+    "exe_sha256": "ADB58A12A571035B5F82FBB40F65C081454CF201D83BBC712D0877519361B92E",
+    "exe_size": 1617920,
+    "built_at_utc": "2026-12-28T21:12:12Z"
   },
   "generated_date": "2026-12-29",
   "jdpaint_module_version": "3.0.0",

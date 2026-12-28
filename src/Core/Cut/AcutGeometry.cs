@@ -8,6 +8,10 @@ namespace PureCS.Core.Cut
     {
         // V2 Source: src/acut_geometry.py:8-8 (CLOSED_AREA_TOL)
         public const double CLOSED_AREA_TOL = 1e-6;
+        private static readonly double[] CARDINAL_ANGLES = new double[]
+        {
+            0.0, 0.5 * Math.PI, Math.PI, 1.5 * Math.PI
+        };
 
         public static double Hypot(double dx, double dy)
         {
@@ -277,10 +281,9 @@ namespace PureCS.Core.Cut
                 if (ap != null)
                 {
                     double absTh = Math.Abs(ap.Sweep);
-                    double[] cardinals = new double[] { 0.0, 0.5 * Math.PI, Math.PI, 1.5 * Math.PI };
-                    for (int i = 0; i < cardinals.Length; i++)
+                    for (int i = 0; i < CARDINAL_ANGLES.Length; i++)
                     {
-                        double ang = cardinals[i];
+                        double ang = CARDINAL_ANGLES[i];
                         double d = ArcSweepDelta(ang, ap.StartAngle, ap.Sweep, 1e-9);
                         if (-1e-9 <= d && d <= absTh + 1e-9)
                         {
@@ -350,28 +353,25 @@ namespace PureCS.Core.Cut
                 return new List<CutHit>();
             }
             List<CutHit> cands = new List<CutHit>(4);
-            CutPoint[] bPts = new CutPoint[] { b0, b1 };
-            double[] bUs = new double[] { 0.0, 1.0 };
             for (int i = 0; i < 2; i++)
             {
-                CutPoint ptB = bPts[i];
+                CutPoint ptB = i == 0 ? b0 : b1;
                 double taVal = ((ptB.X - a0.X) * rx + (ptB.Y - a0.Y) * ry) / la2;
                 if (-tTolA <= taVal && taVal <= 1.0 + tTolA)
                 {
                     double taC = Math.Max(0.0, Math.Min(1.0, taVal));
-                    cands.Add(new CutHit(taC, bUs[i], new CutPoint(a0.X + taC * rx, a0.Y + taC * ry)));
+                    cands.Add(new CutHit(taC, i == 0 ? 0.0 : 1.0, new CutPoint(a0.X + taC * rx, a0.Y + taC * ry)));
                 }
             }
-            CutPoint[] aPts = new CutPoint[] { a0, a1 };
-            double[] aTs = new double[] { 0.0, 1.0 };
             for (int i = 0; i < 2; i++)
             {
-                CutPoint ptA = aPts[i];
+                CutPoint ptA = i == 0 ? a0 : a1;
                 double ubVal = ((ptA.X - b0.X) * sx + (ptA.Y - b0.Y) * sy) / lb2;
                 if (-tTolB <= ubVal && ubVal <= 1.0 + tTolB)
                 {
                     double ubC = Math.Max(0.0, Math.Min(1.0, ubVal));
-                    cands.Add(new CutHit(aTs[i], ubC, new CutPoint(a0.X + aTs[i] * rx, a0.Y + aTs[i] * ry)));
+                    double aT = i == 0 ? 0.0 : 1.0;
+                    cands.Add(new CutHit(aT, ubC, new CutPoint(a0.X + aT * rx, a0.Y + aT * ry)));
                 }
             }
             cands.Sort(CompareHitByT);
@@ -441,7 +441,9 @@ namespace PureCS.Core.Cut
             double Bq = 2.0 * (fx * dx + fy * dy);
             double C = (ux * ux + uy * uy) + 2.0 * (ux * rx + uy * ry);
             double disc = Bq * Bq - 4.0 * A * C;
-            double[] rawTs;
+            double rawT0;
+            double rawT1 = 0.0;
+            int rawTCount = 1;
             if (disc < 0.0)
             {
                 double miss = -disc / (8.0 * A * Math.Max(r, 1e-9));
@@ -449,25 +451,27 @@ namespace PureCS.Core.Cut
                 {
                     return new List<CutHit>();
                 }
-                rawTs = new double[] { -Bq / (2.0 * A) };
+                rawT0 = -Bq / (2.0 * A);
             }
             else
             {
                 double sq = Math.Sqrt(disc);
                 if (sq / lineLen <= 1e-4)
                 {
-                    rawTs = new double[] { -Bq / (2.0 * A) };
+                    rawT0 = -Bq / (2.0 * A);
                 }
                 else
                 {
-                    rawTs = new double[] { (-Bq - sq) / (2.0 * A), (-Bq + sq) / (2.0 * A) };
+                    rawT0 = (-Bq - sq) / (2.0 * A);
+                    rawT1 = (-Bq + sq) / (2.0 * A);
+                    rawTCount = 2;
                 }
             }
 
             List<CutHit> outList = new List<CutHit>(2);
-            for (int i = 0; i < rawTs.Length; i++)
+            for (int i = 0; i < rawTCount; i++)
             {
-                double t = rawTs[i];
+                double t = i == 0 ? rawT0 : rawT1;
                 if (-tTol <= t && t <= 1.0 + tTol)
                 {
                     double tc = Math.Max(0.0, Math.Min(1.0, t));
@@ -585,28 +589,24 @@ namespace PureCS.Core.Cut
                 if (epErr <= 1e-5 || (d <= 1e-6 && Math.Abs(r1 - r2) <= 1e-5))
                 {
                     List<CutHit> cands = new List<CutHit>(4);
-                    CutPoint[] bPts = new CutPoint[] { b0, b1 };
-                    double[] bUs = new double[] { 0.0, 1.0 };
                     for (int i = 0; i < 2; i++)
                     {
-                        CutPoint ptB = bPts[i];
+                        CutPoint ptB = i == 0 ? b0 : b1;
                         double da = ArcSweepDelta(Math.Atan2(ptB.Y - cy1, ptB.X - cx1), ang1, th1, angTol1);
                         if (-angTol1 <= da && da <= absTh1 + angTol1)
                         {
                             double taC = Math.Max(0.0, Math.Min(1.0, da / absTh1));
-                            cands.Add(new CutHit(taC, bUs[i], ArcPointAt(a0, a1, bulA, taC)));
+                            cands.Add(new CutHit(taC, i == 0 ? 0.0 : 1.0, ArcPointAt(a0, a1, bulA, taC)));
                         }
                     }
-                    CutPoint[] aPts = new CutPoint[] { a0, a1 };
-                    double[] aTs = new double[] { 0.0, 1.0 };
                     for (int i = 0; i < 2; i++)
                     {
-                        CutPoint ptA = aPts[i];
+                        CutPoint ptA = i == 0 ? a0 : a1;
                         double db = ArcSweepDelta(Math.Atan2(ptA.Y - cy2, ptA.X - cx2), ang2, th2, angTol2);
                         if (-angTol2 <= db && db <= absTh2 + angTol2)
                         {
                             double ubC = Math.Max(0.0, Math.Min(1.0, db / absTh2));
-                            cands.Add(new CutHit(aTs[i], ubC, ptA));
+                            cands.Add(new CutHit(i == 0 ? 0.0 : 1.0, ubC, ptA));
                         }
                     }
                     cands.Sort(CompareHitByT);
@@ -641,33 +641,34 @@ namespace PureCS.Core.Cut
             double h2 = (r1 - Math.Abs(aDist)) * (r1 + Math.Abs(aDist));
             double mx = cx1 + aDist * ux;
             double my = cy1 + aDist * uy;
-            CutPoint[] ptsCand;
+            CutPoint cand0;
+            CutPoint cand1 = new CutPoint(0.0, 0.0);
+            int candCount = 1;
             if (h2 <= 0.0)
             {
-                ptsCand = new CutPoint[] { new CutPoint(mx, my) };
+                cand0 = new CutPoint(mx, my);
             }
             else
             {
                 double h = Math.Sqrt(h2);
                 if (2.0 * h <= 1e-4)
                 {
-                    ptsCand = new CutPoint[] { new CutPoint(mx, my) };
+                    cand0 = new CutPoint(mx, my);
                 }
                 else
                 {
-                    ptsCand = new CutPoint[]
-                    {
-                        new CutPoint(mx + h * nx, my + h * ny),
-                        new CutPoint(mx - h * nx, my - h * ny)
-                    };
+                    cand0 = new CutPoint(mx + h * nx, my + h * ny);
+                    cand1 = new CutPoint(mx - h * nx, my - h * ny);
+                    candCount = 2;
                 }
             }
 
             List<CutHit> outList = new List<CutHit>(2);
-            for (int i = 0; i < ptsCand.Length; i++)
+            for (int i = 0; i < candCount; i++)
             {
-                double px = ptsCand[i].X;
-                double py = ptsCand[i].Y;
+                CutPoint cand = i == 0 ? cand0 : cand1;
+                double px = cand.X;
+                double py = cand.Y;
                 double da = ArcSweepDelta(Math.Atan2(py - cy1, px - cx1), ang1, th1, angTol1);
                 if (!(-angTol1 <= da && da <= absTh1 + angTol1))
                 {

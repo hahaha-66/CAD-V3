@@ -9,6 +9,7 @@ using PureCS.Contracts;
 using PureCS.Core.Overlap;
 using PureCS.Infra.Cad;
 using PureCS.Infra.Storage;
+using PureCS.Tasks.Common;
 
 namespace PureCS.Tasks
 {
@@ -168,15 +169,7 @@ namespace PureCS.Tasks
         // V2 Source: src/overlap_cleanup_cad.py:169-175 (string list helper)
         private static List<object> ToStringObjects(List<string> values)
         {
-            List<object> rows = new List<object>();
-            if (values != null)
-            {
-                for (int i = 0; i < values.Count; i++)
-                {
-                    rows.Add(values[i] ?? "");
-                }
-            }
-            return rows;
+            return CadEntityUtils.ToStringObjects(values);
         }
     }
 
@@ -678,62 +671,23 @@ namespace PureCS.Tasks
             if (entity is Polyline)
             {
                 Polyline pl = (Polyline)entity;
-                int count = pl.NumberOfVertices;
-                bool closed = pl.Closed;
-                Vector3d normal;
-                try
-                {
-                    normal = pl.Normal;
-                }
-                catch (Exception ex)
-                {
-                    PluginLog.Warn(
-                        "Task07Dedup: unable to read polyline normal on " + handle + ": " + ex.Message);
-                    normal = Vector3d.ZAxis;
-                }
-                bool flip = normal.Z < 0.0;
-                Matrix3d planeToWorld = flip ? Matrix3d.PlaneToWorld(normal) : Matrix3d.Identity;
-                double elevation = 0.0;
-                try
-                {
-                    elevation = pl.Elevation;
-                }
-                catch (Exception ex)
-                {
-                    PluginLog.Warn(
-                        "Task07Dedup: unable to read polyline elevation on " + handle + ": " + ex.Message);
-                }
-
                 packed.Type = "LWPOLYLINE";
-                packed.Closed = closed;
-                for (int i = 0; i < count; i++)
+                packed.Closed = pl.Closed;
+                List<Point2d> worldPts = new List<Point2d>();
+                List<double> worldBulges = new List<double>();
+                if (!CadEntityUtils.ReadPolylineWorldPoints(
+                    pl, "Task07Dedup", handle, worldPts, worldBulges, true))
                 {
-                    Point2d rawPt = pl.GetPoint2dAt(i);
-                    double px;
-                    double py;
-                    if (flip)
-                    {
-                        Point3d world = new Point3d(rawPt.X, rawPt.Y, elevation).TransformBy(planeToWorld);
-                        px = world.X;
-                        py = world.Y;
-                    }
-                    else
-                    {
-                        px = rawPt.X;
-                        py = rawPt.Y;
-                    }
-                    if (!IsFinitePoint(px, py))
+                    if (pl.NumberOfVertices > 0)
                     {
                         packed.HasInvalidPoint = true;
-                        break;
                     }
-                    packed.Points.Add(new OverlapPoint(px, py));
-                    double bulge = pl.GetBulgeAt(i);
-                    if (!IsFinite(bulge))
-                    {
-                        bulge = 0.0;
-                    }
-                    packed.Bulges.Add(flip ? -bulge : bulge);
+                    return packed;
+                }
+                for (int i = 0; i < worldPts.Count; i++)
+                {
+                    packed.Points.Add(new OverlapPoint(worldPts[i].X, worldPts[i].Y));
+                    packed.Bulges.Add(worldBulges[i]);
                 }
                 return packed;
             }
@@ -885,28 +839,7 @@ namespace PureCS.Tasks
         // V2 Source: src/overlap_cleanup_cad.py:181-190 (handle list cleaner)
         private static List<string> CleanHandles(List<string> rawHandles)
         {
-            List<string> result = new List<string>();
-            if (rawHandles == null)
-            {
-                return result;
-            }
-            Dictionary<string, bool> seen =
-                new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < rawHandles.Count; i++)
-            {
-                string h = (rawHandles[i] ?? "").Trim().ToUpperInvariant();
-                if (h.Length == 0 || seen.ContainsKey(h))
-                {
-                    continue;
-                }
-                if (!IsHexHandle(h))
-                {
-                    continue;
-                }
-                seen[h] = true;
-                result.Add(h);
-            }
-            return result;
+            return CadEntityUtils.CleanHandles(rawHandles, true);
         }
 
         // V2 Source: src/infra/cad/scanner.py:551-560 (handle lookup)
@@ -933,38 +866,13 @@ namespace PureCS.Tasks
         // V2 Source: src/overlap_cleanup_core.py:38-44 (_handle)
         private static bool IsHexHandle(string value)
         {
-            if (string.IsNullOrEmpty(value))
-            {
-                return false;
-            }
-            for (int i = 0; i < value.Length; i++)
-            {
-                char ch = value[i];
-                bool ok = (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'F');
-                if (!ok)
-                {
-                    return false;
-                }
-            }
-            return true;
+            return CadEntityUtils.IsHexHandle(value);
         }
 
         // V2 Source: src/infra/cad/scanner.py:551-560 (safe handle string)
         private static string SafeHandle(DBObject obj)
         {
-            if (obj == null)
-            {
-                return "";
-            }
-            try
-            {
-                return obj.Handle.ToString().Trim().ToUpperInvariant();
-            }
-            catch (Exception ex)
-            {
-                PluginLog.Warn("Task07Dedup: unable to read handle: " + ex.Message);
-                return "";
-            }
+            return CadEntityUtils.SafeHandle(obj, "Task07Dedup");
         }
 
         // V2 Source: src/overlap_cleanup_core.py:65-78 (finite check)

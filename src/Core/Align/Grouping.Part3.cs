@@ -51,7 +51,6 @@ namespace PureCS.Core.Align
             {
                 ScanContour shape = candidates[candidateIndex];
                 BBox? boxValue = LabelsAndProbe.BBoxOf(shape);
-                BBox box = boxValue.Value;
                 string shapeHandle =
                     AlignValueHelpers.UpperNoTrim(shape.Handle);
                 List<Point2D> shapePoints;
@@ -835,7 +834,7 @@ namespace PureCS.Core.Align
                     }
                 }
 
-                List<MatchedEdge> matched =
+                List<MatchingEdge> matched =
                     SolveSparseMinCostMatching(
                         bipartiteEdges,
                         remainingLabels.Count,
@@ -843,7 +842,7 @@ namespace PureCS.Core.Align
                         null);
                 AlignCollection.StableSort(
                     matched,
-                    delegate(MatchedEdge first, MatchedEdge second)
+                    delegate(MatchingEdge first, MatchingEdge second)
                     {
                         int compare = first.Cost.CompareTo(second.Cost);
                         if (compare != 0)
@@ -869,7 +868,7 @@ namespace PureCS.Core.Align
                     matchIndex < matched.Count;
                     matchIndex++)
                 {
-                    MatchedEdge match = matched[matchIndex];
+                    MatchingEdge match = matched[matchIndex];
                     ScanText text = remainingLabels[match.Left];
                     ScanContour shape = remainingShapes[match.Right];
                     string textHandle =

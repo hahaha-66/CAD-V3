@@ -276,12 +276,6 @@ namespace PureCS.Infra.Graphics
             byte[] lpvBuffer,
             ref MAT2 lpmat2);
 
-        // V2 Source: src/layout_cad_text.py:9-10 (_text)
-        public static string NormalizeText(object value)
-        {
-            return value == null ? "" : value.ToString();
-        }
-
         // V2 Source: src/layout_cad_text.py:58-59 (_fixed_to_float)
         public static double FixedToFloat(short valShort, ushort fractUshort)
         {
@@ -750,7 +744,7 @@ namespace PureCS.Infra.Graphics
             int curveSteps,
             double rotationDeg)
         {
-            string raw = NormalizeText(text).Trim();
+            string raw = (text ?? "").Trim();
             if (raw.Length == 0 || height <= 0.0)
             {
                 return new List<List<GdiPoint>>();

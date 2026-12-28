@@ -7,6 +7,7 @@ using Autodesk.AutoCAD.DatabaseServices;
 using PureCS.Contracts;
 using PureCS.Core.Bh;
 using PureCS.Infra.Cad;
+using PureCS.Tasks.Common;
 using PureCS.Infra.Storage;
 
 namespace PureCS.Tasks
@@ -616,24 +617,13 @@ namespace PureCS.Tasks
             out int effectiveAci,
             out int effectiveTrueColor)
         {
-            effectiveTrueColor = rawTrueColor;
-            if (rawAci == 0)
-            {
-                effectiveAci = 7;
-            }
-            else if (rawAci == 256)
-            {
-                LayerInfo info = layerFilter.GetLayerInfo(entity.Layer);
-                effectiveAci = info.Aci;
-                if (effectiveTrueColor == 0)
-                {
-                    effectiveTrueColor = info.TrueColor;
-                }
-            }
-            else
-            {
-                effectiveAci = Math.Abs(rawAci);
-            }
+            CadEntityUtils.ResolveEffectiveColor(
+                layerFilter,
+                entity,
+                rawAci,
+                rawTrueColor,
+                out effectiveAci,
+                out effectiveTrueColor);
         }
 
         // V2 Source: src/autobh_lisp.py:161-176 (BH_SCAN_LSP)
@@ -897,14 +887,7 @@ namespace PureCS.Tasks
         // V2 Source: src/autobh_lisp.py:131-135 (BH_SCAN_LSP)
         private static string SafeEntityHandle(Entity entity)
         {
-            try
-            {
-                return entity.Handle.ToString();
-            }
-            catch (System.Exception ex)
-            {
-                return "<unknown:" + ex.Message + ">";
-            }
+            return CadEntityUtils.SafeHandle(entity, "Task01Bh");
         }
     }
 }

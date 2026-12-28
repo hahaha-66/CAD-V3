@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PureCS.Contracts;
 using PureCS.Core.Cut;
 using PureCS.Infra.Storage;
+using PureCS.Tasks.Common;
 
 namespace PureCS.Tasks
 {
@@ -277,15 +278,7 @@ namespace PureCS.Tasks
         // V2 Source: src/autocut_sel.py:604-680 (string list helper)
         internal static List<object> ToStringObjects(IList<string> values)
         {
-            List<object> rows = new List<object>();
-            if (values != null)
-            {
-                for (int i = 0; i < values.Count; i++)
-                {
-                    rows.Add(values[i] ?? "");
-                }
-            }
-            return rows;
+            return CadEntityUtils.ToStringObjects(values);
         }
     }
 

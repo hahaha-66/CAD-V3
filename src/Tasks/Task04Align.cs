@@ -336,16 +336,7 @@ namespace PureCS.Tasks
         private static List<object> ToStringObjects(
             IList<string> values)
         {
-            List<object> result = new List<object>();
-            if (values == null)
-            {
-                return result;
-            }
-            for (int index = 0; index < values.Count; index++)
-            {
-                result.Add(values[index] ?? "");
-            }
-            return result;
+            return CadEntityUtils.ToStringObjects(values);
         }
     }
 

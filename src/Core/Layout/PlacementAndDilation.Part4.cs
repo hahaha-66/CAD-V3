@@ -253,32 +253,8 @@ namespace PureCS.Core.Layout
                         {
                             batch.Add(row[segIndex]);
                         }
-                        batch.Sort(CompareSpans);
-                        List<Span2D> merged = new List<Span2D>();
-                        double cs = batch[0].Start;
-                        double ce = batch[0].End;
-                        for (int index = 1;
-                             index < batch.Count;
-                             index++)
-                        {
-                            double segStart = batch[index].Start;
-                            double segEnd = batch[index].End;
-                            if (segStart <=
-                                ce + ProfileAndFrontier.EPS)
-                            {
-                                if (segEnd > ce)
-                                {
-                                    ce = segEnd;
-                                }
-                            }
-                            else
-                            {
-                                merged.Add(new Span2D(cs, ce));
-                                cs = segStart;
-                                ce = segEnd;
-                            }
-                        }
-                        merged.Add(new Span2D(cs, ce));
+                        MergeSpansInPlace(batch);
+                        List<Span2D> merged = batch;
                         bool same = row.Count == merged.Count;
                         if (same)
                         {

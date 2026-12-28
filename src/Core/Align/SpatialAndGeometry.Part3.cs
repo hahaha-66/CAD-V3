@@ -329,14 +329,6 @@ namespace PureCS.Core.Align
             return null;
         }
 
-        // V2 Source: src/core/align/spatial_and_geometry.py:785-795 (_lookup_vertices)
-        public static List<Point2D> _lookup_vertices(
-            ScanContour member,
-            Dictionary<string, List<Point2D>> vertices)
-        {
-            return LookupVertices(member, vertices);
-        }
-
         // V2 Source: src/core/align/spatial_and_geometry.py:798-815 (_member_points_cache_key)
         private static MemberPointsCacheKey _member_points_cache_key(
             ScanContour member,
@@ -499,14 +491,6 @@ namespace PureCS.Core.Align
         }
 
         // V2 Source: src/core/align/spatial_and_geometry.py:859-865 (member_point_sets)
-        public static List<List<Point2D>> member_point_sets(
-            IList<ScanContour> members,
-            Dictionary<string, List<Point2D>> vertices)
-        {
-            return MemberPointSets(members, vertices, 0.1);
-        }
-
-        // V2 Source: src/core/align/spatial_and_geometry.py:859-865 (member_point_sets)
         public static List<List<Point2D>> MemberPointSets(
             IList<ScanContour> members,
             Dictionary<string, List<Point2D>> vertices)
@@ -527,14 +511,6 @@ namespace PureCS.Core.Align
             return rawPoints != null
                 ? new List<Point2D>(rawPoints)
                 : new List<Point2D>();
-        }
-
-        // V2 Source: src/core/align/spatial_and_geometry.py:868-872 (raw_member_points)
-        public static List<Point2D> raw_member_points(
-            ScanContour member,
-            Dictionary<string, List<Point2D>> vertices)
-        {
-            return RawMemberPoints(member, vertices);
         }
 
         // V2 Source: src/core/align/spatial_and_geometry.py:875-888 (member_geometry_center)
@@ -565,14 +541,6 @@ namespace PureCS.Core.Align
                 return LabelsAndProbe.BBoxCenter(box.Value);
             }
             return null;
-        }
-
-        // V2 Source: src/core/align/spatial_and_geometry.py:875-888 (member_geometry_center)
-        public static Point2D? member_geometry_center(
-            ScanContour member,
-            Dictionary<string, List<Point2D>> vertices)
-        {
-            return MemberGeometryCenter(member, vertices);
         }
     }
 }

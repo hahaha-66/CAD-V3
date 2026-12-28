@@ -702,11 +702,6 @@ namespace PureCS.Jdpaint
             [Out] VARIANT[] rgvarChildren,
             out int pcObtained);
 
-        [DllImport("oleacc.dll", SetLastError = true)]
-        public static extern int WindowFromAccessibleObject(
-            IntPtr pacc,
-            out IntPtr phwnd);
-
         [DllImport("oleaut32.dll")]
         public static extern uint SysStringLen(IntPtr bstr);
 

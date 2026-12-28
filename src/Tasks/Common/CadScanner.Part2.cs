@@ -12,48 +12,24 @@ namespace PureCS.Tasks.Common
 {
     public static partial class CadScanner
     {
-        // V2 Source: src/infra/cad/scanner.py:24-30 (hex handle cleaning)
-        private static bool IsHexHandle(string value)
-        {
-            if (string.IsNullOrEmpty(value))
-            {
-                return false;
-            }
-            for (int index = 0; index < value.Length; index++)
-            {
-                char ch = value[index];
-                bool digit = ch >= '0' && ch <= '9';
-                bool upper = ch >= 'A' && ch <= 'F';
-                if (!digit && !upper)
-                {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         // V2 Source: src/infra/cad/scanner.py:329-331 (DXF 5 handle)
         private static string SafeHandle(DBObject value)
         {
-            if (value == null)
-            {
-                return "";
-            }
-            try
-            {
-                return value.Handle.ToString().Trim().ToUpperInvariant();
-            }
-            catch (Exception ex)
-            {
-                PluginLog.Warn(
-                    "CadScanner: unable to read entity handle: " +
-                    ex.Message);
-                return "";
-            }
+            return CadEntityUtils.SafeHandle(value, "CadScanner");
         }
 
         // V2 Source: src/infra/cad/scanner.py:242-255 (ap:bbox)
         private static BBox? TryEntityExtents(Entity entity)
+        {
+            return TryEntityExtents(entity, false, null, null);
+        }
+
+        // V2 Source: src/infra/cad/scanner.py:242-255 (ap:bbox, reusing pre-read MText metrics)
+        private static BBox? TryEntityExtents(
+            Entity entity,
+            bool hasPreReadMTextSize,
+            double? preReadActualWidth,
+            double? preReadActualHeight)
         {
             if (entity == null)
             {
@@ -78,7 +54,12 @@ namespace PureCS.Tasks.Common
                 double y1 = Math.Max(extents.MinPoint.Y, extents.MaxPoint.Y);
                 BBox box = new BBox(x0, y0, x1, y1);
                 box = FixDbTextZeroOriginExtents(entity, box);
-                return FixMTextZeroOriginExtents(entity, box);
+                return FixMTextZeroOriginExtents(
+                    entity,
+                    box,
+                    hasPreReadMTextSize,
+                    preReadActualWidth,
+                    preReadActualHeight);
             }
             catch (Exception ex)
             {
@@ -189,7 +170,12 @@ namespace PureCS.Tasks.Common
         /// (0,0,0) on many entities. Strip bogus zero corners outside the
         /// MText Location + reference/actual box span.
         /// </summary>
-        private static BBox FixMTextZeroOriginExtents(Entity entity, BBox box)
+        private static BBox FixMTextZeroOriginExtents(
+            Entity entity,
+            BBox box,
+            bool hasPreReadMTextSize,
+            double? preReadActualWidth,
+            double? preReadActualHeight)
         {
             MText mtext = entity as MText;
             if (mtext == null)
@@ -208,15 +194,29 @@ namespace PureCS.Tasks.Common
                 double boxW = Math.Max(0.0, mtext.Width);
                 double actW = 0.0;
                 double actH = h;
-                try { actW = Math.Max(0.0, mtext.ActualWidth); }
-                catch (Exception ex)
+                if (hasPreReadMTextSize)
                 {
-                    PluginLog.Warn("CadScanner: unable to read MText ActualWidth: " + ex.Message);
+                    if (preReadActualWidth.HasValue)
+                    {
+                        actW = Math.Max(0.0, preReadActualWidth.Value);
+                    }
+                    if (preReadActualHeight.HasValue)
+                    {
+                        actH = Math.Max(h, preReadActualHeight.Value);
+                    }
                 }
-                try { actH = Math.Max(h, mtext.ActualHeight); }
-                catch (Exception ex)
+                else
                 {
-                    PluginLog.Warn("CadScanner: unable to read MText ActualHeight: " + ex.Message);
+                    try { actW = Math.Max(0.0, mtext.ActualWidth); }
+                    catch (Exception ex)
+                    {
+                        PluginLog.Warn("CadScanner: unable to read MText ActualWidth: " + ex.Message);
+                    }
+                    try { actH = Math.Max(h, mtext.ActualHeight); }
+                    catch (Exception ex)
+                    {
+                        PluginLog.Warn("CadScanner: unable to read MText ActualHeight: " + ex.Message);
+                    }
                 }
                 double spanX = Math.Max(boxW, actW);
                 if (spanX <= 0.0) spanX = h * 4.0;

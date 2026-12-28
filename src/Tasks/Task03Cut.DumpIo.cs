@@ -7,6 +7,7 @@ using Autodesk.AutoCAD.Geometry;
 using PureCS.Contracts;
 using PureCS.Core.Cut;
 using PureCS.Infra.Cad;
+using PureCS.Tasks.Common;
 
 namespace PureCS.Tasks
 {
@@ -84,6 +85,7 @@ namespace PureCS.Tasks
                 double roiMaxY = 0.0;
                 List<ObjectId> blockIds = new List<ObjectId>();
                 List<string> blockHandles = new List<string>();
+                int seqCounter = 0;
 
                 foreach (ObjectId oid in ms)
                 {
@@ -131,7 +133,7 @@ namespace PureCS.Tasks
                         continue;
                     }
                     CutDumpEntity parsed = ExtractDumpEntity(
-                        tr, ent, layerFilter, false, 0, null, 0, ref seqCounterDummy);
+                        tr, ent, layerFilter, false, 0, null, ref seqCounter);
                     if (parsed != null)
                     {
                         AddDumpEntity(dump, parsed);
@@ -219,8 +221,6 @@ namespace PureCS.Tasks
             }
             return dump;
         }
-
-        private static int seqCounterDummy;
 
         // V2 Source: src/infra/cad/autocut_dump_io.py:216-225 (supported entity check)
         private static bool IsSupportedDumpEntity(Entity ent)
@@ -337,7 +337,6 @@ namespace PureCS.Tasks
                         true,
                         parentEff,
                         parentLayer,
-                        0,
                         ref blkSeq);
                     if (parsed != null)
                     {
@@ -384,20 +383,8 @@ namespace PureCS.Tasks
             int parentEff,
             string effLayerOverride)
         {
-            int c = ent.ColorIndex;
-            string lay = !string.IsNullOrEmpty(effLayerOverride)
-                ? effLayerOverride
-                : (ent.Layer ?? "");
-            if (c == 0)
-            {
-                return parentEff > 0 ? parentEff : 7;
-            }
-            if (c == 256)
-            {
-                LayerInfo info = layerFilter.GetLayerInfo(lay);
-                return info.Aci > 0 ? Math.Abs(info.Aci) : 7;
-            }
-            return c;
+            return CadEntityUtils.ResolveEffectiveColor(
+                ent, layerFilter, parentEff, effLayerOverride, false);
         }
 
         // V2 Source: src/infra/cad/autocut_dump_io.py:310-320 (acut:tc)
@@ -437,7 +424,6 @@ namespace PureCS.Tasks
             bool isBlock,
             int parentEff,
             string parentLayer,
-            int unused,
             ref int blkSeq)
         {
             string lay = ent.Layer ?? "";
@@ -527,25 +513,14 @@ namespace PureCS.Tasks
             else if (pl2d != null)
             {
                 typeName = "LWPOLYLINE";
-                bool flip = pl2d.Normal.Z < 0.0;
                 closed = pl2d.Closed;
-                Matrix3d ocsToWcs = Matrix3d.PlaneToWorld(pl2d.Normal);
-                foreach (ObjectId vid in pl2d)
+                List<Point2d> worldPts = new List<Point2d>();
+                CadEntityUtils.ReadPolyline2dWorldPoints(
+                    tr, pl2d, "Task03Cut", handle, worldPts, bul,
+                    false, false, false);
+                for (int i = 0; i < worldPts.Count; i++)
                 {
-                    if (vid.IsNull || vid.IsErased)
-                    {
-                        continue;
-                    }
-                    Vertex2d v = tr.GetObject(vid, OpenMode.ForRead) as Vertex2d;
-                    if (v == null)
-                    {
-                        continue;
-                    }
-                    Point3d wpt = v.Position.TransformBy(ocsToWcs);
-                    double bVal = v.Bulge;
-                    if (flip) bVal = -bVal;
-                    pts.Add(new CutPoint(wpt.X, wpt.Y));
-                    bul.Add(bVal);
+                    pts.Add(new CutPoint(worldPts[i].X, worldPts[i].Y));
                 }
                 if (!closed && pts.Count >= 3 &&
                     AcutGeometry.Dist(pts[0], pts[pts.Count - 1]) <= 0.1)
@@ -616,11 +591,6 @@ namespace PureCS.Tasks
                 }
             }
             else
-            {
-                return null;
-            }
-
-            if (unused < 0)
             {
                 return null;
             }
@@ -1025,19 +995,7 @@ namespace PureCS.Tasks
         // V2 Source: src/infra/cad/autocut_dump_io.py:331 (safe handle helper)
         private static string SafeHandle(Entity ent)
         {
-            if (ent == null)
-            {
-                return "";
-            }
-            try
-            {
-                return ent.Handle.ToString().ToUpperInvariant();
-            }
-            catch (Exception ex)
-            {
-                PluginLog.Warn("Task03Cut: SafeHandle failed: " + ex.Message);
-                return "";
-            }
+            return CadEntityUtils.SafeHandle(ent, "Task03Cut");
         }
     }
 }

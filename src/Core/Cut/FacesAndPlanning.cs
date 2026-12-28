@@ -397,7 +397,7 @@ namespace PureCS.Core.Cut
                 List<CutTie> nearTies = OffsetAndPaths.QueryTieGrid(ties, tieGrid, rawBb, m);
                 CutEntity localBand = band.Clone();
                 localBand.Points = ShiftPointsLocal(band.Points, ox, oy);
-                Dictionary<string, CutEntity> localEnts = new Dictionary<string, CutEntity>();
+                Dictionary<string, CutEntity> localEnts = new Dictionary<string, CutEntity>(StringComparer.Ordinal);
                 localEnts[handle] = localBand;
                 List<CutTie> localTies = OffsetAndPaths.ShiftTiesLocal(nearTies, ox, oy);
                 if (planLocalFn == null)

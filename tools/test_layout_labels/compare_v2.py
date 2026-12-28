@@ -303,7 +303,10 @@ def _compile_runner(output_path):
     for pattern in (
             os.path.join(PURECS_ROOT, "src", "Core", "Align", "*.cs"),
             os.path.join(
-                PURECS_ROOT, "src", "Core", "Layout", "LayoutModels.cs"),
+                PURECS_ROOT, "src", "Core", "Layout", "LayoutModels*.cs"),
+            os.path.join(
+                PURECS_ROOT, "src", "Core", "Layout",
+                "OptionsAndPieces*.cs"),
             os.path.join(
                 PURECS_ROOT, "src", "Core", "Layout",
                 "ProfileAndFrontier*.cs"),

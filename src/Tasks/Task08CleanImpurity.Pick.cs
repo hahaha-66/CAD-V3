@@ -19,6 +19,8 @@ namespace PureCS.Tasks
             public List<string> PickedHandles;
             public List<string> AutoMatchedHandles;
             public List<string> FeatureKeys;
+            public List<ImpurityRawEntity> ScannedRows;
+            public List<string> AddedHandles;
 
             // V2 Source: src/impurity_cleanup_cad.py:124-169 (parse_scan_meta)
             public InteractivePickState()
@@ -28,6 +30,8 @@ namespace PureCS.Tasks
                 PickedHandles = new List<string>();
                 AutoMatchedHandles = new List<string>();
                 FeatureKeys = new List<string>();
+                ScannedRows = null;
+                AddedHandles = new List<string>();
             }
         }
 
@@ -161,6 +165,7 @@ namespace PureCS.Tasks
 
                 List<ImpurityRawEntity> scanRows = ScanEntitiesForImpurity(
                     database, cleanLayer, extraExcluded, state.RegionHandles, state.SampleHandles, true);
+                state.ScannedRows = scanRows;
                 ImpurityFeatureMatchResult matched = ImpurityText.MatchEntitiesByFeature(
                     scanRows, state.SampleHandles, cleanLayer);
                 state.FeatureKeys = matched.FeatureKeys;
@@ -251,6 +256,7 @@ namespace PureCS.Tasks
                                 {
                                     regionSeen[h] = true;
                                     state.RegionHandles.Add(h);
+                                    state.AddedHandles.Add(h);
                                 }
                                 SafeHighlight(ent, true);
                                 highlighted.Add(per.ObjectId);

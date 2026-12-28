@@ -340,12 +340,13 @@ namespace PureCS.Core.Impurity
                 return true;
             }
             ImpurityStyle cs = CanonStyle(style);
-            foreach (ImpurityStyle s in allowedStyles.Keys)
+            if (cs != style)
             {
-                if (CanonStyle(s) == cs)
-                {
-                    return true;
-                }
+                return allowedStyles.ContainsKey(cs);
+            }
+            if (cs.Eff == 7 && cs.Tc == 0)
+            {
+                return allowedStyles.ContainsKey(new ImpurityStyle(7, ImpurityConsts.PURE_WHITE_TC));
             }
             return false;
         }

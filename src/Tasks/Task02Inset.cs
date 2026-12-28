@@ -6,6 +6,7 @@ using Autodesk.AutoCAD.DatabaseServices;
 using PureCS.Contracts;
 using PureCS.Core.Inset;
 using PureCS.Infra.Cad;
+using PureCS.Tasks.Common;
 using PureCS.Infra.Storage;
 
 namespace PureCS.Tasks
@@ -215,15 +216,7 @@ namespace PureCS.Tasks
         // V2 Source: src/autoinset.py:647-650 (string list helper)
         private static List<object> ToStringObjects(List<string> values)
         {
-            List<object> rows = new List<object>();
-            if (values != null)
-            {
-                for (int i = 0; i < values.Count; i++)
-                {
-                    rows.Add(values[i] ?? "");
-                }
-            }
-            return rows;
+            return CadEntityUtils.ToStringObjects(values);
         }
     }
 

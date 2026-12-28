@@ -265,7 +265,7 @@ namespace PureCS.Core.Cut
                 boxes = shiftedBoxes;
             }
 
-            Dictionary<string, List<SegCacheEntry>> segmentCache = new Dictionary<string, List<SegCacheEntry>>();
+            Dictionary<string, List<SegCacheEntry>> segmentCache = new Dictionary<string, List<SegCacheEntry>>(StringComparer.Ordinal);
             List<IndexedDouble> orderList = new List<IndexedDouble>(loops.Count);
             for (int i = 0; i < loops.Count; i++)
             {
@@ -413,7 +413,7 @@ namespace PureCS.Core.Cut
                 {
                     double ox = 0.5 * (rawBb.MinX + rawBb.MaxX);
                     double oy = 0.5 * (rawBb.MinY + rawBb.MaxY);
-                    Dictionary<string, CutEntity> localEnts = new Dictionary<string, CutEntity>();
+                    Dictionary<string, CutEntity> localEnts = new Dictionary<string, CutEntity>(StringComparer.Ordinal);
                     for (int i = 0; i < hs.Count; i++)
                     {
                         string h = hs[i];

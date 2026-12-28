@@ -184,7 +184,12 @@ namespace PureCS.App.Engine
                 BhRunResult result = Task01Bh.Run(options);
                 if (resultPath.Length > 0)
                 {
-                    WriteBhResultFile(resultPath, result, "");
+                    WriteTaskResultFilePayload(
+                        resultPath,
+                        result != null ? MiniJson.Parse(Task01Bh.ToJson(result)) : null,
+                        "PURECS_BH_REQ",
+                        "Task01Bh returned null",
+                        true);
                 }
                 PublishResult(result);
             }
@@ -193,7 +198,7 @@ namespace PureCS.App.Engine
                 PluginLog.Exception("PURECS_BH_REQ failed", ex);
                 if (resultPath.Length > 0)
                 {
-                    WriteBhResultFile(resultPath, null, ex.Message);
+                    WriteTaskResultFilePayload(resultPath, null, "PURECS_BH_REQ", ex.Message, true);
                 }
                 PluginLog.Error(BhStatusError);
             }
@@ -209,7 +214,14 @@ namespace PureCS.App.Engine
                 PluginLog.Info("【水平对齐】DQ 交互模式开始。");
                 DqApplyResult result = Task04Align.RunInteractive(
                     BuildDqInteractiveOptions());
-                PublishDqResult(result);
+                PublishTaskResult(
+                    "水平对齐", "DQ_JSON=",
+                    DqStatusOk, DqStatusFailed, DqStatusError, DqStatusCanceled,
+                    result != null,
+                    result != null && result.Success,
+                    result != null && result.Canceled,
+                    result != null ? result.Message : "",
+                    result != null ? result.ToJson() : "");
                 EmitInteractiveSummary(
                     "水平对齐",
                     result != null,
@@ -318,16 +330,27 @@ namespace PureCS.App.Engine
                 DqApplyResult result = Task04Align.Run(options);
                 if (resultPath.Length > 0)
                 {
-                    WriteDqResultFile(resultPath, result, "");
+                    WriteTaskResultFile(
+                        resultPath,
+                        result != null ? result.ToDictionary() : null,
+                        "PURECS_DQ_REQ",
+                        "Task04Align returned null");
                 }
-                PublishDqResult(result);
+                PublishTaskResult(
+                    "水平对齐", "DQ_JSON=",
+                    DqStatusOk, DqStatusFailed, DqStatusError, DqStatusCanceled,
+                    result != null,
+                    result != null && result.Success,
+                    result != null && result.Canceled,
+                    result != null ? result.Message : "",
+                    result != null ? result.ToJson() : "");
             }
             catch (System.Exception ex)
             {
                 PluginLog.Exception("PURECS_DQ_REQ failed", ex);
                 if (resultPath.Length > 0)
                 {
-                    WriteDqResultFile(resultPath, null, ex.Message);
+                    WriteTaskResultFile(resultPath, null, "PURECS_DQ_REQ", ex.Message);
                 }
                 PluginLog.Error(DqStatusError);
             }
@@ -343,7 +366,14 @@ namespace PureCS.App.Engine
                 PluginLog.Info("【排版对齐】PB 交互模式开始。");
                 PbApplyResult result = Task05Layout.RunInteractive(
                     BuildPbInteractiveOptions());
-                PublishPbResult(result);
+                PublishTaskResult(
+                    "排版对齐", "PB_JSON=",
+                    PbStatusOk, PbStatusFailed, PbStatusError, PbStatusCanceled,
+                    result != null,
+                    result != null && result.Success,
+                    result != null && result.Canceled,
+                    result != null ? result.Message : "",
+                    result != null ? result.ToJson() : "");
                 EmitInteractiveSummary(
                     "排版对齐",
                     result != null,
@@ -391,16 +421,27 @@ namespace PureCS.App.Engine
                 PbApplyResult result = Task05Layout.Run(options);
                 if (resultPath.Length > 0)
                 {
-                    WritePbResultFile(resultPath, result, "");
+                    WriteTaskResultFile(
+                        resultPath,
+                        result != null ? result.ToDictionary() : null,
+                        "PURECS_PB_REQ",
+                        "Task05Layout returned null");
                 }
-                PublishPbResult(result);
+                PublishTaskResult(
+                    "排版对齐", "PB_JSON=",
+                    PbStatusOk, PbStatusFailed, PbStatusError, PbStatusCanceled,
+                    result != null,
+                    result != null && result.Success,
+                    result != null && result.Canceled,
+                    result != null ? result.Message : "",
+                    result != null ? result.ToJson() : "");
             }
             catch (System.Exception ex)
             {
                 PluginLog.Exception("PURECS_PB_REQ failed", ex);
                 if (resultPath.Length > 0)
                 {
-                    WritePbResultFile(resultPath, null, ex.Message);
+                    WriteTaskResultFile(resultPath, null, "PURECS_PB_REQ", ex.Message);
                 }
                 PluginLog.Error(PbStatusError);
             }
@@ -676,81 +717,6 @@ namespace PureCS.App.Engine
                 result.Bad == 0 ? BhStatusOk : BhStatusFailed);
         }
 
-        // V2 Source: src/autocut_align.py:283-889 (report DQ result)
-        private static void PublishDqResult(DqApplyResult result)
-        {
-            if (result == null)
-            {
-                PluginLog.Error("【水平对齐】执行返回空结果。");
-                PluginLog.Error(DqStatusError);
-                return;
-            }
-            if (!string.IsNullOrEmpty(result.Message))
-            {
-                PluginLog.Info("  " + result.Message);
-            }
-            PluginLog.Info("DQ_JSON=" + result.ToJson());
-            if (result.Canceled)
-            {
-                PluginLog.Info(DqStatusCanceled);
-                return;
-            }
-            PluginLog.Info(result.Success ? DqStatusOk : DqStatusFailed);
-        }
-
-        // V2 Source: src/autocut_layout_align.py:450-520 (report PB result)
-        private static void PublishPbResult(PbApplyResult result)
-        {
-            if (result == null)
-            {
-                PluginLog.Error("【排版对齐】执行返回空结果。");
-                PluginLog.Error(PbStatusError);
-                return;
-            }
-            if (!string.IsNullOrEmpty(result.Message))
-            {
-                PluginLog.Info("  " + result.Message);
-            }
-            PluginLog.Info("PB_JSON=" + result.ToJson());
-            if (result.Canceled)
-            {
-                PluginLog.Info(PbStatusCanceled);
-                return;
-            }
-            PluginLog.Info(result.Success ? PbStatusOk : PbStatusFailed);
-        }
-
-        private static void WritePbResultFile(
-            string resultPath,
-            PbApplyResult result,
-            string errorMessage)
-        {
-            try
-            {
-                object payload;
-                if (result != null)
-                {
-                    payload = result.ToDictionary();
-                }
-                else
-                {
-                    Dictionary<string, object> err = new Dictionary<string, object>();
-                    err["success"] = false;
-                    err["applied"] = false;
-                    err["completed"] = false;
-                    err["message"] = errorMessage ?? "Task05Layout returned null";
-                    payload = err;
-                }
-                AtomicJson.WriteJsonAtomically(
-                    resultPath, payload, "", 2, true, false, 3, 0.05);
-            }
-            catch (System.Exception ex)
-            {
-                PluginLog.Exception(
-                    "PURECS_PB_REQ: failed to write result_path " + resultPath, ex);
-            }
-        }
-
         private static PbRunOptions ParsePbOptions(Dictionary<string, object> req)
         {
             PbRunOptions options = new PbRunOptions();
@@ -852,72 +818,6 @@ namespace PureCS.App.Engine
                 {
                     options.ExtraOptions[kv.Key] = kv.Value;
                 }
-            }
-        }
-
-        private static void WriteBhResultFile(
-            string resultPath,
-            BhRunResult result,
-            string errorMessage)
-        {
-            try
-            {
-                object payload;
-                if (result != null)
-                {
-                    payload = MiniJson.Parse(Task01Bh.ToJson(result));
-                }
-                else
-                {
-                    Dictionary<string, object> err =
-                        new Dictionary<string, object>();
-                    err["bad"] = 1L;
-                    err["error"] = errorMessage ?? "Task01Bh returned null";
-                    payload = err;
-                }
-                AtomicJson.WriteJsonAtomically(
-                    resultPath, payload, "", 2, true, false, 3, 0.05);
-            }
-            catch (System.Exception ex)
-            {
-                PluginLog.Exception(
-                    "PURECS_BH_REQ: failed to write result_path " +
-                    resultPath,
-                    ex);
-            }
-        }
-
-        private static void WriteDqResultFile(
-            string resultPath,
-            DqApplyResult result,
-            string errorMessage)
-        {
-            try
-            {
-                object payload;
-                if (result != null)
-                {
-                    payload = result.ToDictionary();
-                }
-                else
-                {
-                    Dictionary<string, object> err =
-                        new Dictionary<string, object>();
-                    err["success"] = false;
-                    err["applied"] = false;
-                    err["completed"] = false;
-                    err["message"] = errorMessage ?? "Task04Align returned null";
-                    payload = err;
-                }
-                AtomicJson.WriteJsonAtomically(
-                    resultPath, payload, "", 2, true, false, 3, 0.05);
-            }
-            catch (System.Exception ex)
-            {
-                PluginLog.Exception(
-                    "PURECS_DQ_REQ: failed to write result_path " +
-                    resultPath,
-                    ex);
             }
         }
 

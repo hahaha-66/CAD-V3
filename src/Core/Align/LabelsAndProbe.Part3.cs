@@ -12,20 +12,16 @@ namespace PureCS.Core.Align
             {
                 return false;
             }
-            double[] values = new double[] {
-                box.Value.X0, box.Value.Y0, box.Value.X1, box.Value.Y1
-            };
-            for (int index = 0; index < values.Length; index++)
+            BBox b = box.Value;
+            if (double.IsNaN(b.X0) || double.IsInfinity(b.X0) || Math.Abs(b.X0) >= coordinateLimit ||
+                double.IsNaN(b.Y0) || double.IsInfinity(b.Y0) || Math.Abs(b.Y0) >= coordinateLimit ||
+                double.IsNaN(b.X1) || double.IsInfinity(b.X1) || Math.Abs(b.X1) >= coordinateLimit ||
+                double.IsNaN(b.Y1) || double.IsInfinity(b.Y1) || Math.Abs(b.Y1) >= coordinateLimit)
             {
-                double value = values[index];
-                if (double.IsNaN(value) || double.IsInfinity(value) ||
-                    Math.Abs(value) >= coordinateLimit)
-                {
-                    return false;
-                }
+                return false;
             }
-            return box.Value.X1 >= box.Value.X0 - 1.0e-6 &&
-                box.Value.Y1 >= box.Value.Y0 - 1.0e-6;
+            return b.X1 >= b.X0 - 1.0e-6 &&
+                b.Y1 >= b.Y0 - 1.0e-6;
         }
 
         // V2 Source: src/core/align/labels_and_probe.py:794-825 (robust_anchor_box)

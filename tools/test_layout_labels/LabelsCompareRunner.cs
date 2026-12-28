@@ -14,18 +14,6 @@ namespace PureCS.Tools.LayoutLabels
         private static readonly UTF8Encoding Utf8NoBom =
             new UTF8Encoding(false);
 
-        private sealed class TestBoardState : BoardState
-        {
-            public int RepeatCount;
-        }
-
-        private sealed class TestBoardItem : BoardItem
-        {
-            public bool PianExpanded;
-            public string PianSourceLabel;
-            public string PianSourceKey;
-        }
-
         public static int Main(string[] args)
         {
             if (args.Length != 2)
@@ -94,7 +82,7 @@ namespace PureCS.Tools.LayoutLabels
         private static BoardState ReadBoard(
             Dictionary<string, object> input)
         {
-            TestBoardState board = new TestBoardState();
+            BoardStatePart2 board = new BoardStatePart2();
             board.Box = ReadBox(AsList(input["box"], "board.box"));
             board.RepeatCount = OptInt(input, "repeatCount") ?? 0;
             if (input.ContainsKey("pianSourceKey") &&
@@ -117,7 +105,7 @@ namespace PureCS.Tools.LayoutLabels
         private static BoardItem ReadItem(
             Dictionary<string, object> input)
         {
-            TestBoardItem item = new TestBoardItem();
+            BoardItemPart2 item = new BoardItemPart2();
             item.Label = OptString(input, "label") ?? "";
             item.PianExpanded =
                 input.ContainsKey("pianExpanded") &&

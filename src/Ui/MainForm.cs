@@ -965,36 +965,39 @@ namespace PureCS.Ui
         {
             if (IsDisposed) return;
             _pal = palette != null ? palette : ThemePalette.Current;
-            BackColor = _pal.Bg;
+            using (Win32WindowHelper.FreezeRedraw(this))
+            {
+                BackColor = _pal.Bg;
 
-            _headerBar.BackColor = _pal.HeadBg;
-            _logoBox.BackColor = _pal.HeadBg;
-            _logoBox.Invalidate();
-            _titleLabel.ForeColor = _pal.HeadFg;
-            _titleLabel.Font = ThemePalette.CreateFont("header_title", 12.0f, FontStyle.Bold, null);
-            _versionBadge.BackColor = _pal.HeadBadgeBg;
-            _versionBadge.ForeColor = _pal.HeadBadgeFg;
-            _versionBadge.Font = ThemePalette.CreateFont("small", 8.2f, FontStyle.Bold, null);
-            _cadDotLabel.ForeColor = _cadConnected ? _pal.Success : _pal.Muted;
-            _cadDotLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
-            _headerDivider.BackColor = _pal.Divider;
+                _headerBar.BackColor = _pal.HeadBg;
+                _logoBox.BackColor = _pal.HeadBg;
+                _logoBox.Invalidate();
+                _titleLabel.ForeColor = _pal.HeadFg;
+                _titleLabel.Font = ThemePalette.CreateFont("header_title", 12.0f, FontStyle.Bold, null);
+                _versionBadge.BackColor = _pal.HeadBadgeBg;
+                _versionBadge.ForeColor = _pal.HeadBadgeFg;
+                _versionBadge.Font = ThemePalette.CreateFont("small", 8.2f, FontStyle.Bold, null);
+                _cadDotLabel.ForeColor = _cadConnected ? _pal.Success : _pal.Muted;
+                _cadDotLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
+                _headerDivider.BackColor = _pal.Divider;
 
-            StyleHeaderButtons();
+                StyleHeaderButtons();
 
-            _mainShell.BackColor = _pal.Bg;
-            _pageStackHost.BackColor = _pal.Bg;
-            _jdpaintHostPanel.BackColor = _pal.Bg;
-            _jdpaintPlaceholderLabel.ForeColor = _pal.Muted;
-            _jdpaintPlaceholderLabel.Font = ThemePalette.CreateFont("body", 10.0f, FontStyle.Regular, null);
+                _mainShell.BackColor = _pal.Bg;
+                _pageStackHost.BackColor = _pal.Bg;
+                _jdpaintHostPanel.BackColor = _pal.Bg;
+                _jdpaintPlaceholderLabel.ForeColor = _pal.Muted;
+                _jdpaintPlaceholderLabel.Font = ThemePalette.CreateFont("body", 10.0f, FontStyle.Regular, null);
 
-            _statusDivider.BackColor = _pal.StatusBorder;
-            _statusStrip.BackColor = _pal.StatusBg;
-            _statusTextLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
-            _statusLogHintLabel.ForeColor = _pal.Accent;
-            _statusLogHintLabel.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
-            ApplyStatusBarColors();
+                _statusDivider.BackColor = _pal.StatusBorder;
+                _statusStrip.BackColor = _pal.StatusBg;
+                _statusTextLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
+                _statusLogHintLabel.ForeColor = _pal.Accent;
+                _statusLogHintLabel.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
+                ApplyStatusBarColors();
 
-            Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
+                Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
+            }
         }
 
         private void StyleHeaderButtons()

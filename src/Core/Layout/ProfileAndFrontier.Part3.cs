@@ -92,35 +92,21 @@ namespace PureCS.Core.Layout
             double limit,
             IList<double> bandMaxFree,
             MinLegalCache cache,
-            MinLegalCacheKey cacheKey)
+            MinLegalCacheKey cacheKey,
+            bool hasActiveCached,
+            MinLegalActiveEntry activeCached)
         {
             int bandMaxFreeLen =
                 bandMaxFree != null ? bandMaxFree.Count : 0;
-            List<ActiveMinLegalRow> activeEntries =
-                new List<ActiveMinLegalRow>();
+            List<ActiveMinLegalRow> activeEntries;
             bool rowsValid = true;
-            MinLegalActiveEntry activeCached = null;
-            bool hasActiveCached = false;
-            if (cache != null)
-            {
-                hasActiveCached = cache.TryGetActive(
-                    rowsIdentity, baseBand, out activeCached);
-            }
             if (hasActiveCached)
             {
-                if (!activeCached.RowsValid)
-                {
-                    double failedResult = limit + 1.0;
-                    if (cacheKey != null)
-                    {
-                        cache.SetResult(cacheKey, failedResult);
-                    }
-                    return failedResult;
-                }
                 activeEntries = activeCached.ActiveEntries;
             }
             else
             {
+                activeEntries = new List<ActiveMinLegalRow>();
                 for (int rowIndex = 0;
                      rowIndex < rows.Count;
                      rowIndex++)
@@ -432,13 +418,31 @@ namespace PureCS.Core.Layout
             {
                 return minX;
             }
-            double cached;
-            if (cache != null && cacheKey != null &&
-                cache.TryGetResult(cacheKey, out cached))
+            MinLegalActiveEntry activeCached = null;
+            bool hasActiveCached = false;
+            if (cache != null)
             {
-                return cached;
+                double cached;
+                if (cacheKey != null &&
+                    cache.TryGetResult(cacheKey, out cached))
+                {
+                    return cached;
+                }
+                hasActiveCached = cache.TryGetActive(
+                    bandsMulti, baseBand, out activeCached);
+                if (hasActiveCached && !activeCached.RowsValid)
+                {
+                    double failedResult = limit + 1.0;
+                    if (cacheKey != null)
+                    {
+                        cache.SetResult(cacheKey, failedResult);
+                    }
+                    return failedResult;
+                }
             }
-            List<BandMultiFast> rows = RowsFromMinLegalRows(bandsMulti);
+            List<BandMultiFast> rows = hasActiveCached
+                ? null
+                : RowsFromMinLegalRows(bandsMulti);
             return _min_legal_x_multi_impl(
                 baseBand,
                 bandsMulti,
@@ -448,7 +452,9 @@ namespace PureCS.Core.Layout
                 limit,
                 bandMaxFree,
                 cache,
-                cacheKey);
+                cacheKey,
+                hasActiveCached,
+                activeCached);
         }
 
         // V2 Source: src/core/layout/profile_and_frontier.py:647-851 (_min_legal_x_multi)
@@ -466,13 +472,31 @@ namespace PureCS.Core.Layout
             {
                 return minX;
             }
-            double cached;
-            if (cache != null && cacheKey != null &&
-                cache.TryGetResult(cacheKey, out cached))
+            MinLegalActiveEntry activeCached = null;
+            bool hasActiveCached = false;
+            if (cache != null)
             {
-                return cached;
+                double cached;
+                if (cacheKey != null &&
+                    cache.TryGetResult(cacheKey, out cached))
+                {
+                    return cached;
+                }
+                hasActiveCached = cache.TryGetActive(
+                    bandsMulti, baseBand, out activeCached);
+                if (hasActiveCached && !activeCached.RowsValid)
+                {
+                    double failedResult = limit + 1.0;
+                    if (cacheKey != null)
+                    {
+                        cache.SetResult(cacheKey, failedResult);
+                    }
+                    return failedResult;
+                }
             }
-            List<BandMultiFast> rows = RowsFromFastRows(bandsMulti);
+            List<BandMultiFast> rows = hasActiveCached
+                ? null
+                : RowsFromFastRows(bandsMulti);
             return _min_legal_x_multi_impl(
                 baseBand,
                 bandsMulti,
@@ -482,7 +506,9 @@ namespace PureCS.Core.Layout
                 limit,
                 bandMaxFree,
                 cache,
-                cacheKey);
+                cacheKey,
+                hasActiveCached,
+                activeCached);
         }
 
         // V2 Source: src/core/layout/profile_and_frontier.py:647-851 (_min_legal_x_multi)
@@ -500,13 +526,31 @@ namespace PureCS.Core.Layout
             {
                 return minX;
             }
-            double cached;
-            if (cache != null && cacheKey != null &&
-                cache.TryGetResult(cacheKey, out cached))
+            MinLegalActiveEntry activeCached = null;
+            bool hasActiveCached = false;
+            if (cache != null)
             {
-                return cached;
+                double cached;
+                if (cacheKey != null &&
+                    cache.TryGetResult(cacheKey, out cached))
+                {
+                    return cached;
+                }
+                hasActiveCached = cache.TryGetActive(
+                    bandsMulti, baseBand, out activeCached);
+                if (hasActiveCached && !activeCached.RowsValid)
+                {
+                    double failedResult = limit + 1.0;
+                    if (cacheKey != null)
+                    {
+                        cache.SetResult(cacheKey, failedResult);
+                    }
+                    return failedResult;
+                }
             }
-            List<BandMultiFast> rows = RowsFromBandsMulti(bandsMulti);
+            List<BandMultiFast> rows = hasActiveCached
+                ? null
+                : RowsFromBandsMulti(bandsMulti);
             return _min_legal_x_multi_impl(
                 baseBand,
                 bandsMulti,
@@ -516,7 +560,9 @@ namespace PureCS.Core.Layout
                 limit,
                 bandMaxFree,
                 cache,
-                cacheKey);
+                cacheKey,
+                hasActiveCached,
+                activeCached);
         }
 
         // V2 Source: src/core/layout/profile_and_frontier.py:647-851 (_min_legal_x_multi)

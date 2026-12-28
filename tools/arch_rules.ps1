@@ -238,6 +238,18 @@ foreach ($item in $targets) {
         Add-ForbiddenRefViolations -RuleTag "[Rule 1 CorePurity]" -RelPath $rel -Usings $usings -BodyNoDecl $bodyNoDecl `
             -Prefixes @("System.Windows.Forms", "Autodesk", "PureCS.Infra", "PureCS.Tasks", "PureCS.App", "PureCS.Ui", "PureCS.Jdpaint") `
             -MessagePrefix "forbidden"
+
+        # Rule 7: Core zero reflection (forbid using System.Reflection and body \bSystem\.Reflection\b)
+        $coreHasReflUsing = $false
+        foreach ($ns in $usings) {
+            if (Test-NsMatch $ns "System.Reflection") {
+                Add-Violation ("[Rule 7 CoreNoReflection] " + $rel + " forbidden using: " + $ns)
+                $coreHasReflUsing = $true
+            }
+        }
+        if ((-not $coreHasReflUsing) -and [regex]::IsMatch($bodyNoDecl, '\bSystem\.Reflection\b')) {
+            Add-Violation ("[Rule 7 CoreNoReflection] " + $rel + " forbidden reflection reference: System.Reflection")
+        }
     }
 
     # Rule 1b: L0-L4 zero UI (with explicit composition-root whitelist for App\Host\Program.cs and HostCoordinator.cs)
@@ -328,12 +340,64 @@ foreach ($item in $targets) {
     }
 }
 
+# Rule 8: Logical class (aggregated partial classes) anti-bloat baseline check
+$maxLogicalClassLines = 5000
+$logicalTargets = if ($Staged) { Get-TargetFiles -UseStaged $false } else { $targets }
+$nsDeclRx = [regex]'(?m)^\s*namespace\s+([A-Za-z_][A-Za-z0-9_\.]*)'
+$partialClassRx = [regex]'(?m)^\s*(?:(?:public|internal|private|protected|static|abstract|sealed|new)\s+)*partial\s+class\s+([A-Za-z_][A-Za-z0-9_]*)\b'
+$classTotals = @{}
+foreach ($lItem in $logicalTargets) {
+    $lCode = Strip-CSharpCommentsAndStrings -Text $lItem.Content
+    $lLines = Get-LineCount -Content $lItem.Content
+    $lNs = ""
+    $nsMatch = $nsDeclRx.Match($lCode)
+    if ($nsMatch.Success) {
+        $lNs = $nsMatch.Groups[1].Value.Trim()
+    }
+    $seenInFile = @{}
+    foreach ($cm in $partialClassRx.Matches($lCode)) {
+        $cName = $cm.Groups[1].Value
+        $cKey = if ($lNs) { $lNs + "." + $cName } else { $cName }
+        if (-not $seenInFile.ContainsKey($cKey)) {
+            $seenInFile[$cKey] = $true
+            if (-not $classTotals.ContainsKey($cKey)) {
+                $classTotals[$cKey] = [PSCustomObject]@{
+                    Key = $cKey
+                    Name = $cName
+                    Lines = 0
+                    Files = New-Object System.Collections.Generic.List[string]
+                }
+            }
+            $classTotals[$cKey].Lines += $lLines
+            [void]$classTotals[$cKey].Files.Add($lItem.RelPath + "(" + $lLines + ")")
+        }
+    }
+}
+
+$topLogicalClass = $null
+foreach ($entry in ($classTotals.Values | Sort-Object Lines -Descending)) {
+    if ($null -eq $topLogicalClass) {
+        $topLogicalClass = $entry
+    }
+    if ($entry.Lines -gt $maxLogicalClassLines) {
+        Add-Violation ("[Rule 8 MaxLogicalClassLines] " + $entry.Key + " has " + $entry.Lines + " lines across " + $entry.Files.Count + " files (limit " + $maxLogicalClassLines + "): " + ($entry.Files -join ", "))
+    }
+}
+
 if ($violations.Count -gt 0) {
+    if ($null -ne $topLogicalClass) {
+        Write-Host ("ARCH_RULES_STATS (files=" + $targets.Count + ", max_class=" + $topLogicalClass.Name + ":" + $topLogicalClass.Lines + "/" + $maxLogicalClassLines + ")")
+    }
     foreach ($v in $violations) {
         Write-Host ("ARCH_RULE_FAIL: " + $v)
     }
     exit 1
 }
 
-Write-Host ("ARCH_RULES_OK (files=" + $targets.Count + ")")
+$okSummary = "ARCH_RULES_OK (files=" + $targets.Count
+if ($null -ne $topLogicalClass) {
+    $okSummary += ", max_class=" + $topLogicalClass.Name + ":" + $topLogicalClass.Lines + "/" + $maxLogicalClassLines
+}
+$okSummary += ")"
+Write-Host $okSummary
 exit 0

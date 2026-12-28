@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using PureCS.Core.Align;
@@ -48,38 +47,6 @@ namespace PureCS.Core.Layout
         public const double EPS = 1.0e-6;
         // V2 Source: src/core/layout/profile_and_frontier.py:490-490 (_LABEL_WINDOW_CACHE_LIMIT)
         public const int _LABEL_WINDOW_CACHE_LIMIT = 256;
-
-        // V2 Source: src/core/layout/labels.py:901-913 (dict .get optional field lookup)
-        private static object _optional_field(object target, string name)
-        {
-            if (target == null)
-            {
-                return null;
-            }
-            FieldInfo field = target.GetType().GetField(name);
-            return field == null ? null : field.GetValue(target);
-        }
-
-        // V2 Source: src/core/layout/labels.py:901-901 (item.get("_pian_expanded") lookup)
-        private static bool _optional_bool(object target, string name)
-        {
-            object value = _optional_field(target, name);
-            return value is bool && (bool)value;
-        }
-
-        // V2 Source: src/core/layout/labels.py:901-904 (item.get optional string lookup)
-        private static string _optional_string(object target, string name)
-        {
-            object value = _optional_field(target, name);
-            return value as string;
-        }
-
-        // V2 Source: src/core/layout/labels.py:913-913 (board.get("repeat_count") lookup)
-        private static int _optional_int(object target, string name)
-        {
-            object value = _optional_field(target, name);
-            return value is int ? (int)value : 0;
-        }
 
         private static readonly Dictionary<object, int> _WINDOW_IDENTITY_IDS =
             new Dictionary<object, int>(ReferenceIdentityComparer.Instance);
@@ -935,8 +902,12 @@ namespace PureCS.Core.Layout
             List<WindowRow> rows = new List<WindowRow>();
             if (k_bands <= n)
             {
-                LinkedList<int> dqLo = new LinkedList<int>();
-                LinkedList<int> dqHi = new LinkedList<int>();
+                int[] dqLo = new int[n];
+                int loHead = 0;
+                int loTail = 0;
+                int[] dqHi = new int[n];
+                int hiHead = 0;
+                int hiTail = 0;
                 bool hasAnyMulti = multiPositions.Length > 0;
                 List<List<Span2D>> frontAccs = new List<List<Span2D>>();
                 List<List<Span2D>> backRows = new List<List<Span2D>>();
@@ -949,31 +920,31 @@ namespace PureCS.Core.Layout
                 for (int pos = 0; pos < n; pos++)
                 {
                     double loV = orderedLo[pos];
-                    while (dqLo.Last != null &&
-                           orderedLo[dqLo.Last.Value] <= loV)
+                    while (loTail > loHead &&
+                           orderedLo[dqLo[loTail - 1]] <= loV)
                     {
-                        dqLo.RemoveLast();
+                        loTail--;
                     }
-                    dqLo.AddLast(pos);
+                    dqLo[loTail++] = pos;
                     double hiV = orderedHi[pos];
-                    while (dqHi.Last != null &&
-                           orderedHi[dqHi.Last.Value] >= hiV)
+                    while (hiTail > hiHead &&
+                           orderedHi[dqHi[hiTail - 1]] >= hiV)
                     {
-                        dqHi.RemoveLast();
+                        hiTail--;
                     }
-                    dqHi.AddLast(pos);
+                    dqHi[hiTail++] = pos;
                     int start = pos - k_bands + 1;
                     if (start < 0)
                     {
                         continue;
                     }
-                    if (dqLo.First.Value < start)
+                    if (dqLo[loHead] < start)
                     {
-                        dqLo.RemoveFirst();
+                        loHead++;
                     }
-                    if (dqHi.First.Value < start)
+                    if (dqHi[hiHead] < start)
                     {
-                        dqHi.RemoveFirst();
+                        hiHead++;
                     }
                     if (start % stride != 0)
                     {
@@ -1001,8 +972,8 @@ namespace PureCS.Core.Layout
                     {
                         continue;
                     }
-                    double spanLo = orderedLo[dqLo.First.Value];
-                    double spanHi = orderedHi[dqHi.First.Value];
+                    double spanLo = orderedLo[dqLo[loHead]];
+                    double spanHi = orderedHi[dqHi[hiHead]];
                     if (spanHi <= spanLo + EPS)
                     {
                         continue;

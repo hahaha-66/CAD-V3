@@ -472,7 +472,7 @@ namespace PureCS.Jdpaint
             {
                 throw new TemplateError("“确定”按钮不可用：模板可能未正确选中。");
             }
-            if (!Win32Defs.PostMessageW(button, PathTemplateConsts.BM_CLICK, UIntPtr.Zero, IntPtr.Zero))
+            if (!Win32Defs.PostMessageW(button, Win32Defs.BM_CLICK, UIntPtr.Zero, IntPtr.Zero))
             {
                 int errorCode = Marshal.GetLastWin32Error();
                 throw new TemplateError(
@@ -492,7 +492,7 @@ namespace PureCS.Jdpaint
             IntPtr button = PathTemplateConsts.GetDlgItem(_hwnd, 2);
             if (button != IntPtr.Zero)
             {
-                return Win32Defs.PostMessageW(button, PathTemplateConsts.BM_CLICK, UIntPtr.Zero, IntPtr.Zero);
+                return Win32Defs.PostMessageW(button, Win32Defs.BM_CLICK, UIntPtr.Zero, IntPtr.Zero);
             }
             return false;
         }
@@ -569,7 +569,7 @@ namespace PureCS.Jdpaint
             {
                 throw new TemplateError(string.Format("路径模板窗口的“{0}”按钮当前不可用。", label));
             }
-            if (!Win32Defs.PostMessageW(button, PathTemplateConsts.BM_CLICK, UIntPtr.Zero, IntPtr.Zero))
+            if (!Win32Defs.PostMessageW(button, Win32Defs.BM_CLICK, UIntPtr.Zero, IntPtr.Zero))
             {
                 throw new TemplateError(string.Format("无法点击路径模板窗口的“{0}”按钮。", label));
             }
@@ -929,7 +929,7 @@ namespace PureCS.Jdpaint
             if (cancel == IntPtr.Zero)
             {
                 string message = PathTemplate.DialogStaticText(dialog);
-                Win32Defs.PostMessageW(confirm, PathTemplateConsts.BM_CLICK, UIntPtr.Zero, IntPtr.Zero);
+                Win32Defs.PostMessageW(confirm, Win32Defs.BM_CLICK, UIntPtr.Zero, IntPtr.Zero);
                 Win32Input.WaitUntil(
                     delegate { return !Win32Defs.IsWindow(dialog); },
                     8.0,
@@ -939,7 +939,7 @@ namespace PureCS.Jdpaint
                 throw new TemplateError("精雕拒绝删除：" + (string.IsNullOrEmpty(message) ? "未知原因" : message));
             }
 
-            Win32Defs.PostMessageW(confirm, PathTemplateConsts.BM_CLICK, UIntPtr.Zero, IntPtr.Zero);
+            Win32Defs.PostMessageW(confirm, Win32Defs.BM_CLICK, UIntPtr.Zero, IntPtr.Zero);
             if (!Win32Input.WaitUntil(
                 delegate { return !Win32Defs.IsWindow(dialog); },
                 8.0,

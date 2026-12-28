@@ -15,12 +15,6 @@ namespace PureCS.Core.Layout
             }
             return value.GetHashCode();
         }
-
-        // V2 Source: src/core/layout/profile_and_frontier.py:480-503 + placement_and_dilation.py:657-844 (cache key numeric semantics)
-        internal static bool SameDouble(double first, double second)
-        {
-            return first == second;
-        }
     }
 
     public struct Span2D : IEquatable<Span2D>
@@ -590,33 +584,6 @@ namespace PureCS.Core.Layout
 
         // V2 Source: src/core/layout/profile_and_frontier.py:663-685 (_min_legal_x_multi prepared rows)
         public BandMultiFast(
-            int index,
-            double widest,
-            bool isSingle,
-            double lo,
-            double hi,
-            List<Span2D> segments)
-        {
-            Index = index;
-            Widest = widest;
-            IsSingle = isSingle;
-            Lo = lo;
-            Hi = hi;
-            Segments = segments;
-        }
-    }
-
-    public sealed class MinLegalRow
-    {
-        public int Index;
-        public double Widest;
-        public bool IsSingle;
-        public double Lo;
-        public double Hi;
-        public List<Span2D> Segments;
-
-        // V2 Source: src/core/layout/profile_and_frontier.py:506-512 (_MinLegalRows row fields)
-        public MinLegalRow(
             int index,
             double widest,
             bool isSingle,

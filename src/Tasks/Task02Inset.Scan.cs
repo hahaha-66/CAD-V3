@@ -8,6 +8,7 @@ using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using PureCS.Core.Inset;
 using PureCS.Infra.Cad;
+using PureCS.Tasks.Common;
 
 namespace PureCS.Tasks
 {
@@ -430,39 +431,23 @@ namespace PureCS.Tasks
             {
                 return null;
             }
-            bool flip = pl2.Normal.Z < 0.0;
-            Matrix3d ecsToWcs = Matrix3d.PlaneToWorld(pl2.Normal);
-            List<InsetPoint> pts = new List<InsetPoint>();
+            List<Point2d> worldPts = new List<Point2d>();
             List<double> bulges = new List<double>();
-            foreach (ObjectId vid in pl2)
-            {
-                Vertex2d v = tr.GetObject(vid, OpenMode.ForRead) as Vertex2d;
-                if (v == null)
-                {
-                    continue;
-                }
-                // Skip spline-frame control vertices (DXF group 70 bit 16).
-                if (v.VertexType == Vertex2dType.SplineControlVertex)
-                {
-                    continue;
-                }
-                Point3d vp = new Point3d(v.Position.X, v.Position.Y, pl2.Elevation);
-                double vb = v.Bulge;
-                if (flip)
-                {
-                    vp = vp.TransformBy(ecsToWcs);
-                    vb = -vb;
-                }
-                if (!IsFinite(vp.X) || !IsFinite(vp.Y) || !IsFinite(vb))
-                {
-                    return null;
-                }
-                pts.Add(new InsetPoint(vp.X, vp.Y));
-                bulges.Add(vb);
-            }
-            if (pts.Count < 2)
+            string handle = SafeHandle(pl2);
+            if (!CadEntityUtils.ReadPolyline2dWorldPoints(
+                tr, pl2, "Task02Inset", handle, worldPts, bulges,
+                true, false, true))
             {
                 return null;
+            }
+            if (worldPts.Count < 2)
+            {
+                return null;
+            }
+            List<InsetPoint> pts = new List<InsetPoint>(worldPts.Count);
+            for (int i = 0; i < worldPts.Count; i++)
+            {
+                pts.Add(new InsetPoint(worldPts[i].X, worldPts[i].Y));
             }
             double area = SafeCurveArea(pl2);
             InsetObject obj = new InsetObject();

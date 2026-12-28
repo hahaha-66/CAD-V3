@@ -256,16 +256,6 @@ namespace PureCS.Core.Align
             return true;
         }
 
-        // V2 Source: src/core/align/spatial_and_geometry.py:351-377 (_seg_strictly_crosses)
-        private static bool SegStrictlyCrosses(
-            Point2D a0,
-            Point2D a1,
-            Point2D b0,
-            Point2D b1)
-        {
-            return _seg_strictly_crosses(a0, a1, b0, b1, 1.0e-2);
-        }
-
         // V2 Source: src/core/align/spatial_and_geometry.py:380-454 (shape_contains)
         public static bool ShapeContains(
             ScanContour outer,
@@ -317,57 +307,54 @@ namespace PureCS.Core.Align
                     double ib1 = innerBox.Value.Y0;
                     double ib2 = innerBox.Value.X1;
                     double ib3 = innerBox.Value.Y1;
-                    List<Segment2> candidateOuter = new List<Segment2>();
+                    List<OutEdge> outEdges = new List<OutEdge>();
                     for (int index = 0; index < outerCount; index++)
                     {
                         Point2D op0 = outerPoints[index];
                         Point2D op1 = outerPoints[(index + 1) % outerCount];
-                        double ox0 = op0.X < op1.X ? op0.X : op1.X;
-                        double ox1 = op1.X < op0.X ? op1.X : op0.X;
+                        double ox0;
+                        double ox1;
+                        if (op0.X <= op1.X)
+                        {
+                            ox0 = op0.X;
+                            ox1 = op1.X;
+                        }
+                        else
+                        {
+                            ox0 = op1.X;
+                            ox1 = op0.X;
+                        }
                         if (ox1 < ib0 - 1.0e-6 || ox0 > ib2 + 1.0e-6)
                         {
                             continue;
                         }
-                        double oy0 = op0.Y < op1.Y ? op0.Y : op1.Y;
-                        double oy1 = op1.Y < op0.Y ? op1.Y : op0.Y;
+                        double oy0;
+                        double oy1;
+                        if (op0.Y <= op1.Y)
+                        {
+                            oy0 = op0.Y;
+                            oy1 = op1.Y;
+                        }
+                        else
+                        {
+                            oy0 = op1.Y;
+                            oy1 = op0.Y;
+                        }
                         if (oy1 < ib1 - 1.0e-6 || oy0 > ib3 + 1.0e-6)
                         {
                             continue;
                         }
-                        candidateOuter.Add(new Segment2(op0, op1));
+                        OutEdge edge = new OutEdge();
+                        edge.X0 = ox0;
+                        edge.X1 = ox1;
+                        edge.Y0 = oy0;
+                        edge.Y1 = oy1;
+                        edge.P0 = op0;
+                        edge.P1 = op1;
+                        outEdges.Add(edge);
                     }
-                    if (candidateOuter.Count > 0)
+                    if (outEdges.Count > 0)
                     {
-                        List<OutEdge> outEdges = new List<OutEdge>();
-                        for (int index = 0; index < candidateOuter.Count; index++)
-                        {
-                            Point2D op0 = candidateOuter[index].P0;
-                            Point2D op1 = candidateOuter[index].P1;
-                            OutEdge edge = new OutEdge();
-                            if (op0.X <= op1.X)
-                            {
-                                edge.X0 = op0.X;
-                                edge.X1 = op1.X;
-                            }
-                            else
-                            {
-                                edge.X0 = op1.X;
-                                edge.X1 = op0.X;
-                            }
-                            if (op0.Y <= op1.Y)
-                            {
-                                edge.Y0 = op0.Y;
-                                edge.Y1 = op1.Y;
-                            }
-                            else
-                            {
-                                edge.Y0 = op1.Y;
-                                edge.Y1 = op0.Y;
-                            }
-                            edge.P0 = op0;
-                            edge.P1 = op1;
-                            outEdges.Add(edge);
-                        }
                         AlignCollection.StableSort(outEdges, delegate(OutEdge first, OutEdge second)
                         {
                             return first.X0.CompareTo(second.X0);
@@ -600,36 +587,6 @@ namespace PureCS.Core.Align
         }
 
         // V2 Source: src/core/align/spatial_and_geometry.py:540-585 (_min_poly_edge_distance)
-        private static double MinCoordinate(IList<Point2D> points, bool useX)
-        {
-            double value = useX ? points[0].X : points[0].Y;
-            for (int index = 1; index < points.Count; index++)
-            {
-                double current = useX ? points[index].X : points[index].Y;
-                if (current < value)
-                {
-                    value = current;
-                }
-            }
-            return value;
-        }
-
-        // V2 Source: src/core/align/spatial_and_geometry.py:540-585 (_min_poly_edge_distance)
-        private static double MaxCoordinate(IList<Point2D> points, bool useX)
-        {
-            double value = useX ? points[0].X : points[0].Y;
-            for (int index = 1; index < points.Count; index++)
-            {
-                double current = useX ? points[index].X : points[index].Y;
-                if (current > value)
-                {
-                    value = current;
-                }
-            }
-            return value;
-        }
-
-        // V2 Source: src/core/align/spatial_and_geometry.py:540-585 (_min_poly_edge_distance)
         private static double _min_poly_edge_distance(
             IList<Point2D> pointsA,
             IList<Point2D> pointsB,
@@ -648,14 +605,38 @@ namespace PureCS.Core.Align
             if (maxDist.HasValue)
             {
                 double distance = maxDist.Value;
-                double ax0 = MinCoordinate(pointsA, true) - distance;
-                double ay0 = MinCoordinate(pointsA, false) - distance;
-                double ax1 = MaxCoordinate(pointsA, true) + distance;
-                double ay1 = MaxCoordinate(pointsA, false) + distance;
-                double bx0 = MinCoordinate(pointsB, true) - distance;
-                double by0 = MinCoordinate(pointsB, false) - distance;
-                double bx1 = MaxCoordinate(pointsB, true) + distance;
-                double by1 = MaxCoordinate(pointsB, false) + distance;
+                double minAX = pointsA[0].X;
+                double maxAX = minAX;
+                double minAY = pointsA[0].Y;
+                double maxAY = minAY;
+                for (int index = 1; index < countA; index++)
+                {
+                    Point2D point = pointsA[index];
+                    if (point.X < minAX) minAX = point.X;
+                    if (point.X > maxAX) maxAX = point.X;
+                    if (point.Y < minAY) minAY = point.Y;
+                    if (point.Y > maxAY) maxAY = point.Y;
+                }
+                double minBX = pointsB[0].X;
+                double maxBX = minBX;
+                double minBY = pointsB[0].Y;
+                double maxBY = minBY;
+                for (int index = 1; index < countB; index++)
+                {
+                    Point2D point = pointsB[index];
+                    if (point.X < minBX) minBX = point.X;
+                    if (point.X > maxBX) maxBX = point.X;
+                    if (point.Y < minBY) minBY = point.Y;
+                    if (point.Y > maxBY) maxBY = point.Y;
+                }
+                double ax0 = minAX - distance;
+                double ay0 = minAY - distance;
+                double ax1 = maxAX + distance;
+                double ay1 = maxAY + distance;
+                double bx0 = minBX - distance;
+                double by0 = minBY - distance;
+                double bx1 = maxBX + distance;
+                double by1 = maxBY + distance;
                 List<Point2D> listA = new List<Point2D>();
                 for (int index = 0; index < countA; index++)
                 {

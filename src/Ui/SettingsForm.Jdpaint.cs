@@ -227,26 +227,42 @@ namespace PureCS.Ui
             dst["jdpaint_exe_path"] = _jdExePathBox.Text.Trim();
         }
 
-        // ==================== Page 10: 3.2 真实刀具库 ====================
-        private void BuildPageJdpaintLibrary(Panel host)
+        private void BuildJdpaintFileLibraryPage(
+            Panel host,
+            string title,
+            string headerDesc,
+            string group1Title,
+            string defaultSummary,
+            string pathSettingKey,
+            string redetectText,
+            int redetectMinW,
+            string chooseText,
+            int chooseMinW,
+            string helpText,
+            int helpMinW,
+            MethodInvoker onRedetect,
+            MethodInvoker onChoose,
+            string helpBody,
+            string helpTitle,
+            string group2Title,
+            string noteText,
+            out Label summaryLabel,
+            out TextBox pathBox,
+            out ListBox listBox)
         {
             int w = GetPageContentWidth(host);
-            CreatePageHeader(
-                host,
-                "3.2 真实刀具库（ToolLib.tst）",
-                "精雕刀具库文件 ToolLib.tst 保存真实刀具分类与规格；自动优先使用手动指定路径及最新的 VirtualStore 副本。",
-                4);
+            CreatePageHeader(host, title, headerDesc, 4);
 
-            Panel g1 = CreateGroupPanel(host, "一、当前刀具库状态与路径", 4, 66, w, 128);
-            _jdToolSummaryLabel = AddLabel(
-                g1, "等待检测或手动指定 ToolLib.tst",
+            Panel g1 = CreateGroupPanel(host, group1Title, 4, 66, w, 128);
+            summaryLabel = AddLabel(
+                g1, defaultSummary,
                 14, 38, Math.Max(300, w - 28), 22, "title");
             AddLabel(g1, "文件路径", 14, 66, 72, 24, null);
-            _jdToolPathBox = AddTextBox(g1, GetStr("jdpaint_tool_library_path", ""), 90, 66, Math.Max(220, w - 110));
+            pathBox = AddTextBox(g1, GetStr(pathSettingKey, ""), 90, 66, Math.Max(220, w - 110));
 
-            int b1w = MeasurePresetButtonWidth("重新检测刀具库", 128);
-            int b2w = MeasurePresetButtonWidth("手动选择 ToolLib.tst", 158);
-            int b3w = MeasurePresetButtonWidth("如何找到刀具库？", 128);
+            int b1w = MeasurePresetButtonWidth(redetectText, redetectMinW);
+            int b2w = MeasurePresetButtonWidth(chooseText, chooseMinW);
+            int b3w = MeasurePresetButtonWidth(helpText, helpMinW);
             int maxRight = w - 14;
             int btnH = 25;
             int b1x = 14;
@@ -268,39 +284,63 @@ namespace PureCS.Ui
             int g1H = Math.Max(128, b3y + btnH + 10);
             g1.Height = S(g1H);
 
-            AddPresetButton(g1, "重新检测刀具库", b1x, b1y, b1w, btnH, delegate
+            AddPresetButton(g1, redetectText, b1x, b1y, b1w, btnH, delegate
             {
-                EventHandler h = JdpaintRedetectLibraryRequested;
-                if (h != null) h(this, EventArgs.Empty);
+                if (onRedetect != null) onRedetect();
             });
-            AddPresetButton(g1, "手动选择 ToolLib.tst", b2x, b2y, b2w, btnH, delegate
+            AddPresetButton(g1, chooseText, b2x, b2y, b2w, btnH, delegate
             {
-                ChooseJdpaintToolLibrary();
+                if (onChoose != null) onChoose();
             });
-            AddPresetButton(g1, "如何找到刀具库？", b3x, b3y, b3w, btnH, delegate
+            AddPresetButton(g1, helpText, b3x, b3y, b3w, btnH, delegate
             {
                 MessageBox.Show(
                     this,
-                    "常见位置：JDPaint 5.21 Ultimate\\tool\\ToolLib.tst\n" +
-                    "若系统开启了 UAC 文件虚拟化，最新文件通常在：\n" +
-                    "%LOCALAPPDATA%\\VirtualStore\\Program Files (x86)\\JDPaint 5.21 Ultimate\\tool\\ToolLib.tst",
-                    "如何找到 ToolLib.tst",
+                    helpBody,
+                    helpTitle,
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
             });
 
             int g2Top = 66 + g1H + 10;
-            Panel g2 = CreateGroupPanel(host, "二、已加载刀具清单", 4, g2Top, w, 198);
-            _jdToolListBox = new ListBox();
-            _jdToolListBox.SetBounds(S(14), S(38), Math.Max(S(320), S(w - 28)), S(148));
-            _jdToolListBox.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            _jdToolListBox.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
-            g2.Controls.Add(_jdToolListBox);
+            Panel g2 = CreateGroupPanel(host, group2Title, 4, g2Top, w, 198);
+            listBox = new ListBox();
+            listBox.SetBounds(S(14), S(38), Math.Max(S(320), S(w - 28)), S(148));
+            listBox.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            listBox.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
+            g2.Controls.Add(listBox);
 
-            CreateNoteBanner(
+            CreateNoteBanner(host, noteText, false, g2Top + 198 + 10, 42);
+        }
+
+        // ==================== Page 10: 3.2 真实刀具库 ====================
+        private void BuildPageJdpaintLibrary(Panel host)
+        {
+            BuildJdpaintFileLibraryPage(
                 host,
+                "3.2 真实刀具库（ToolLib.tst）",
+                "精雕刀具库文件 ToolLib.tst 保存真实刀具分类与规格；自动优先使用手动指定路径及最新的 VirtualStore 副本。",
+                "一、当前刀具库状态与路径",
+                "等待检测或手动指定 ToolLib.tst",
+                "jdpaint_tool_library_path",
+                "重新检测刀具库", 128,
+                "手动选择 ToolLib.tst", 158,
+                "如何找到刀具库？", 128,
+                delegate
+                {
+                    EventHandler h = JdpaintRedetectLibraryRequested;
+                    if (h != null) h(this, EventArgs.Empty);
+                },
+                delegate { ChooseJdpaintToolLibrary(); },
+                "常见位置：JDPaint 5.21 Ultimate\\tool\\ToolLib.tst\n" +
+                "若系统开启了 UAC 文件虚拟化，最新文件通常在：\n" +
+                "%LOCALAPPDATA%\\VirtualStore\\Program Files (x86)\\JDPaint 5.21 Ultimate\\tool\\ToolLib.tst",
+                "如何找到 ToolLib.tst",
+                "二、已加载刀具清单",
                 "未加载时点击“手动选择 ToolLib.tst”，选择成功后会自动记住路径。",
-                false, g2Top + 198 + 10, 42);
+                out _jdToolSummaryLabel,
+                out _jdToolPathBox,
+                out _jdToolListBox);
         }
 
         private void ChooseJdpaintToolLibrary()
@@ -333,71 +373,31 @@ namespace PureCS.Ui
         // ==================== Page 11: 3.3 精雕模板库 ====================
         private void BuildPageJdpaintMethod(Panel host)
         {
-            int w = GetPageContentWidth(host);
-            CreatePageHeader(
+            BuildJdpaintFileLibraryPage(
                 host,
                 "3.3 精雕模板库（Method.mth）",
                 "精雕原生模板文件 Method.mth 保存路径工艺模板；自动解析进刀、转速、深度等参数，点选列表设为当前模板。",
-                4);
-
-            Panel g1 = CreateGroupPanel(host, "一、当前模板库状态与路径", 4, 66, w, 128);
-            _jdMethodSummaryLabel = AddLabel(
-                g1, "等待检测或手动指定 Method.mth",
-                14, 38, Math.Max(300, w - 28), 22, "title");
-            AddLabel(g1, "文件路径", 14, 66, 72, 24, null);
-            _jdMethodPathBox = AddTextBox(g1, GetStr("jdpaint_method_library_path", ""), 90, 66, Math.Max(220, w - 110));
-
-            int b1w = MeasurePresetButtonWidth("重新检测模板库", 128);
-            int b2w = MeasurePresetButtonWidth("手动选择 Method.mth", 160);
-            int b3w = MeasurePresetButtonWidth("如何找到模板文件？", 134);
-            int maxRight = w - 14;
-            int btnH = 25;
-            int b1x = 14;
-            int b1y = 96;
-            int b2x = b1x + b1w + 8;
-            int b2y = b1y;
-            if (b2x + b2w > maxRight)
-            {
-                b2x = 14;
-                b2y += btnH + 6;
-            }
-            int b3x = b2x + b2w + 8;
-            int b3y = b2y;
-            if (b3x + b3w > maxRight)
-            {
-                b3x = 14;
-                b3y += btnH + 6;
-            }
-            int g1H = Math.Max(128, b3y + btnH + 10);
-            g1.Height = S(g1H);
-
-            AddPresetButton(g1, "重新检测模板库", b1x, b1y, b1w, btnH, delegate
-            {
-                EventHandler h = JdpaintRedetectMethodRequested;
-                if (h != null) h(this, EventArgs.Empty);
-            });
-            AddPresetButton(g1, "手动选择 Method.mth", b2x, b2y, b2w, btnH, delegate
-            {
-                ChooseJdpaintMethodLibrary();
-            });
-            AddPresetButton(g1, "如何找到模板文件？", b3x, b3y, b3w, btnH, delegate
-            {
-                MessageBox.Show(
-                    this,
-                    "常见位置：JDPaint 5.21 Ultimate\\tool\\Method.mth\n" +
-                    "若系统开启了 UAC 文件虚拟化，最新文件通常在：\n" +
-                    "%LOCALAPPDATA%\\VirtualStore\\Program Files (x86)\\JDPaint 5.21 Ultimate\\tool\\Method.mth",
-                    "如何找到 Method.mth",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
-            });
-
-            int g2Top = 66 + g1H + 10;
-            Panel g2 = CreateGroupPanel(host, "二、已加载精雕模板清单（点选设为当前）", 4, g2Top, w, 198);
-            _jdMethodListBox = new ListBox();
-            _jdMethodListBox.SetBounds(S(14), S(38), Math.Max(S(320), S(w - 28)), S(148));
-            _jdMethodListBox.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            _jdMethodListBox.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
+                "一、当前模板库状态与路径",
+                "等待检测或手动指定 Method.mth",
+                "jdpaint_method_library_path",
+                "重新检测模板库", 128,
+                "手动选择 Method.mth", 160,
+                "如何找到模板文件？", 134,
+                delegate
+                {
+                    EventHandler h = JdpaintRedetectMethodRequested;
+                    if (h != null) h(this, EventArgs.Empty);
+                },
+                delegate { ChooseJdpaintMethodLibrary(); },
+                "常见位置：JDPaint 5.21 Ultimate\\tool\\Method.mth\n" +
+                "若系统开启了 UAC 文件虚拟化，最新文件通常在：\n" +
+                "%LOCALAPPDATA%\\VirtualStore\\Program Files (x86)\\JDPaint 5.21 Ultimate\\tool\\Method.mth",
+                "如何找到 Method.mth",
+                "二、已加载精雕模板清单（点选设为当前）",
+                "点选列表项即可切换当前默认精雕模板并即时生效；支持手动指定或自动回落 VirtualStore。",
+                out _jdMethodSummaryLabel,
+                out _jdMethodPathBox,
+                out _jdMethodListBox);
             _jdMethodListBox.SelectedIndexChanged += delegate
             {
                 if (_jdMethodListBox.SelectedItem != null)
@@ -407,12 +407,6 @@ namespace PureCS.Ui
                     MarkDirty();
                 }
             };
-            g2.Controls.Add(_jdMethodListBox);
-
-            CreateNoteBanner(
-                host,
-                "点选列表项即可切换当前默认精雕模板并即时生效；支持手动指定或自动回落 VirtualStore。",
-                false, g2Top + 198 + 10, 42);
         }
 
         private void ChooseJdpaintMethodLibrary()

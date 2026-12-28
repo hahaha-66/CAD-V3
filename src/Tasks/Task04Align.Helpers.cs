@@ -459,22 +459,7 @@ namespace PureCS.Tasks
         // V2 Source: src/align_cad.py:849-935 (safe handle)
         private static string SafeHandle(DBObject item)
         {
-            if (item == null)
-            {
-                return "";
-            }
-            try
-            {
-                return item.Handle.ToString()
-                    .Trim().ToUpperInvariant();
-            }
-            catch (System.Exception ex)
-            {
-                PluginLog.Warn(
-                    "Task04Align: unable to read handle: " +
-                    ex.Message);
-                return "";
-            }
+            return CadEntityUtils.SafeHandle(item, "Task04Align");
         }
 
         // V2 Source: src/align_cad_apply_lisp.py:120-146 (finite)

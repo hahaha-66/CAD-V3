@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
-using System.Text.RegularExpressions;
 using PureCS.Core.Align;
 
 namespace PureCS.Core.Layout
@@ -932,117 +931,26 @@ namespace PureCS.Core.Layout
             return targetY;
         }
 
-        // V2 Source: src/core/layout/options_and_pieces.py:746-753 (_layout_pian_features)
-        private static string[] _layout_pian_features(LayoutOptions options)
-        {
-            object raw = options == null
-                ? null
-                : (object)options.LayoutPianFeatures;
-            return LabelsAndProbe.NormalizeCopyFeatures(raw);
-        }
-
-        // V2 Source: src/core/layout/options_and_pieces.py:756-759 (_parse_pian_count)
-        private static int? _parse_pian_count(
-            string label,
-            string[] features)
-        {
-            string text = (label ?? "").Trim();
-            if (text.Length == 0)
-            {
-                return null;
-            }
-            string[] configured = features;
-            if (configured == null)
-            {
-                configured =
-                    LabelsAndProbe.NormalizeCopyFeatures(null);
-            }
-            if (configured.Length == 0)
-            {
-                return null;
-            }
-            List<string> ordered = new List<string>(configured);
-            AlignCollection.StableSort(
-                ordered,
-                delegate(string first, string second)
-                {
-                    int lengthCompare =
-                        second.Length.CompareTo(first.Length);
-                    if (lengthCompare != 0)
-                    {
-                        return lengthCompare;
-                    }
-                    return string.CompareOrdinal(
-                        first.ToLowerInvariant(),
-                        second.ToLowerInvariant());
-                });
-            for (int index = 0; index < ordered.Count; index++)
-            {
-                string feature = ordered[index];
-                Regex pattern = new Regex(
-                    "\\s*[-－_—]+\\s*(\\d+)\\s*(" +
-                    Regex.Escape(feature) + ")\\s*$",
-                    RegexOptions.IgnoreCase |
-                    RegexOptions.CultureInvariant);
-                Match match = pattern.Match(text);
-                if (!match.Success)
-                {
-                    continue;
-                }
-                int count;
-                if (!int.TryParse(
-                    match.Groups[1].Value,
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out count))
-                {
-                    bool positive = false;
-                    string digits = match.Groups[1].Value;
-                    for (int digitPos = 0;
-                         digitPos < digits.Length;
-                         digitPos++)
-                    {
-                        if (digits[digitPos] != '0')
-                        {
-                            positive = true;
-                            break;
-                        }
-                    }
-                    if (!positive)
-                    {
-                        return null;
-                    }
-                    return int.MaxValue;
-                }
-                if (count < 1)
-                {
-                    return null;
-                }
-                return count;
-            }
-            return null;
-        }
-
         // V2 Source: src/core/layout/labels.py:897-908 (_board_has_pian_items)
         public static bool _board_has_pian_items(
             BoardState board,
             LayoutOptions options)
         {
             if (board == null) return false;
-            string[] features = _layout_pian_features(options);
+            string[] features = OptionsAndPieces._layout_pian_features(options);
             if (board.Items != null)
             {
                 for (int itemPos = 0; itemPos < board.Items.Count; itemPos++)
                 {
                     BoardItem item = board.Items[itemPos];
-                    if (_optional_bool(item, "PianExpanded")) return true;
+                    if (LayoutPart2.GetPianExpanded(item)) return true;
                     if (!string.IsNullOrEmpty(
-                        (_optional_string(item, "PianSourceKey") ?? "").Trim()))
+                        (LayoutPart2.GetPianSourceKey(item) ?? "").Trim()))
                         return true;
-                    if (_parse_pian_count(
-                        _optional_string(item, "PianSourceLabel"),
+                    if (OptionsAndPieces._parse_pian_count(
+                        LayoutPart2.GetPianSourceLabel(item),
                         features).HasValue) return true;
-                    if (_parse_pian_count(item.Label, features).HasValue)
+                    if (OptionsAndPieces._parse_pian_count(item.Label, features).HasValue)
                         return true;
                 }
             }
@@ -1056,7 +964,7 @@ namespace PureCS.Core.Layout
             LayoutOptions options)
         {
             return _build_board_footer_lines(
-                board, options, _optional_int(board, "RepeatCount"));
+                board, options, LayoutPart2.GetRepeatCount(board));
         }
 
         // V2 Source: src/core/layout/labels.py:911-951 (_build_board_footer_lines)
@@ -1150,7 +1058,7 @@ namespace PureCS.Core.Layout
             LayoutOptions options)
         {
             return _place_board_labels(
-                board, options, _optional_int(board, "RepeatCount"));
+                board, options, LayoutPart2.GetRepeatCount(board));
         }
 
         // V2 Source: src/core/layout/labels.py:954-961 (_place_board_labels)

@@ -156,7 +156,7 @@ namespace PureCS.Jdpaint
                 throw new ToolpathWizardError(
                     "检测到 Ctrl/Alt/Shift 仍被按住，为避免组合键串键已停止打开路径向导。请松开修饰键后重试。");
             }
-            Win32Input.SendHotkey(0x12, (ushort)'P', 0.05);
+            Win32Input.SendHotkey(Win32Defs.VK_MENU, (ushort)'P', 0.05);
             Win32Input.SendVirtualKey(Win32Defs.VK_HOME, 0.05);
             Win32Input.SendVirtualKey(Win32Defs.VK_RETURN, 0.05);
             IntPtr dialog = IntPtr.Zero;

@@ -118,13 +118,13 @@ namespace PureCS.Jdpaint
                 return found;
             }
             int remaining = found.Count;
-            List<IntPtr> children = EnumChildWindows(parent);
+            List<IntPtr> children = Win32Input.ChildWindows(parent);
             for (int i = 0; i < children.Count; i++)
             {
                 IntPtr child = children[i];
                 int cid = Win32Defs.GetDlgCtrlID(child);
                 IntPtr existing;
-                if (found.TryGetValue(cid, out existing) && existing == IntPtr.Zero && IsVisibleInternal(child))
+                if (found.TryGetValue(cid, out existing) && existing == IntPtr.Zero && Win32Input.IsVisible(child))
                 {
                     found[cid] = child;
                     remaining--;
@@ -143,8 +143,8 @@ namespace PureCS.Jdpaint
             int[] modKeys = new int[]
             {
                 Win32Defs.VK_MENU, Win32Defs.VK_LMENU, Win32Defs.VK_RMENU,
-                0x11, 0xA2, 0xA3,
-                0x10, 0xA0, 0xA1
+                Win32Defs.VK_CONTROL, Win32Defs.VK_LCONTROL, Win32Defs.VK_RCONTROL,
+                Win32Defs.VK_SHIFT, Win32Defs.VK_LSHIFT, Win32Defs.VK_RSHIFT
             };
             Stopwatch sw = Stopwatch.StartNew();
             while (sw.Elapsed.TotalSeconds < maxWait)

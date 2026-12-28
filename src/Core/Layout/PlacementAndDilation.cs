@@ -29,59 +29,10 @@ namespace PureCS.Core.Layout
             }
         }
 
-        // V2 Source: src/core/layout/profile_and_frontier.py:386-392 (probe bands[::8])
-        private static List<BandLeft> SliceEvery8Bands(
-            IList<BandLeft> source)
+        // V2 Source: src/core/layout/profile_and_frontier.py:364-392 (probe slice[::8])
+        private static List<T> SliceEvery8<T>(IList<T> source)
         {
-            List<BandLeft> result = new List<BandLeft>();
-            if (source == null)
-            {
-                return result;
-            }
-            for (int index = 0; index < source.Count; index += 8)
-            {
-                result.Add(source[index]);
-            }
-            return result;
-        }
-
-        // V2 Source: src/core/layout/profile_and_frontier.py:386-392 (probe bands_full[::8])
-        private static List<BandFull> SliceEvery8BandsFull(
-            IList<BandFull> source)
-        {
-            List<BandFull> result = new List<BandFull>();
-            if (source == null)
-            {
-                return result;
-            }
-            for (int index = 0; index < source.Count; index += 8)
-            {
-                result.Add(source[index]);
-            }
-            return result;
-        }
-
-        // V2 Source: src/core/layout/profile_and_frontier.py:386-392 (probe bands_multi[::8])
-        private static List<BandMulti> SliceEvery8BandsMulti(
-            IList<BandMulti> source)
-        {
-            List<BandMulti> result = new List<BandMulti>();
-            if (source == null)
-            {
-                return result;
-            }
-            for (int index = 0; index < source.Count; index += 8)
-            {
-                result.Add(source[index]);
-            }
-            return result;
-        }
-
-        // V2 Source: src/core/layout/profile_and_frontier.py:364-392 (probe bands_multi_fast[::8])
-        private static List<BandMultiFast> SliceEvery8Fast(
-            IList<BandMultiFast> source)
-        {
-            List<BandMultiFast> result = new List<BandMultiFast>();
+            List<T> result = new List<T>();
             if (source == null)
             {
                 return result;
@@ -142,6 +93,58 @@ namespace PureCS.Core.Layout
                 return compare;
             }
             return first.End.CompareTo(second.End);
+        }
+
+        private static void MergeSpansInPlace(List<Span2D> spans)
+        {
+            int count = spans.Count;
+            if (count <= 1)
+            {
+                return;
+            }
+            if (count == 2)
+            {
+                Span2D first = spans[0];
+                Span2D second = spans[1];
+                if (first.Start > second.Start ||
+                    (first.Start == second.Start &&
+                     first.End > second.End))
+                {
+                    spans[0] = second;
+                    spans[1] = first;
+                }
+            }
+            else
+            {
+                spans.Sort(CompareSpans);
+            }
+            double eps = ProfileAndFrontier.EPS;
+            int write = 0;
+            double currentLo = spans[0].Start;
+            double currentHi = spans[0].End;
+            for (int index = 1; index < count; index++)
+            {
+                double segLo = spans[index].Start;
+                double segHi = spans[index].End;
+                if (segLo <= currentHi + eps)
+                {
+                    if (segHi > currentHi)
+                    {
+                        currentHi = segHi;
+                    }
+                }
+                else
+                {
+                    spans[write++] = new Span2D(currentLo, currentHi);
+                    currentLo = segLo;
+                    currentHi = segHi;
+                }
+            }
+            spans[write++] = new Span2D(currentLo, currentHi);
+            if (write < count)
+            {
+                spans.RemoveRange(write, count - write);
+            }
         }
 
         // V2 Source: src/core/layout/profile_and_frontier.py:647-853 (_min_legal_x_multi bridge)
@@ -316,7 +319,7 @@ namespace PureCS.Core.Layout
             List<BandLeft> probe = profile.ProbeBands;
             if (probe == null || probe.Count == 0)
             {
-                probe = SliceEvery8Bands(bands);
+                probe = SliceEvery8(bands);
                 if (probe.Count == 0 ||
                     !SameBandLeft(
                         probe[probe.Count - 1],
@@ -385,7 +388,7 @@ namespace PureCS.Core.Layout
                             if (fastRows != null)
                             {
                                 probeMulti =
-                                    SliceEvery8Fast(fastRows);
+                                    SliceEvery8(fastRows);
                                 profile.ProbeMultiFast =
                                     (List<BandMultiFast>)probeMulti;
                             }
@@ -394,7 +397,7 @@ namespace PureCS.Core.Layout
                                 List<BandMulti> plainRows =
                                     bandsMulti as List<BandMulti>;
                                 probeMulti =
-                                    SliceEvery8BandsMulti(plainRows);
+                                    SliceEvery8(plainRows);
                                 profile.ProbeMulti =
                                     (List<BandMulti>)probeMulti;
                             }
@@ -427,7 +430,7 @@ namespace PureCS.Core.Layout
                     : null;
                 if (probeFull == null || probeFull.Count == 0)
                 {
-                    probeFull = SliceEvery8BandsFull(bandsFull);
+                    probeFull = SliceEvery8(bandsFull);
                     if (probeFull.Count == 0 ||
                         !SameBandFull(
                             probeFull[probeFull.Count - 1],
@@ -967,14 +970,6 @@ namespace PureCS.Core.Layout
                 previous = required;
             }
             return new ConcaveDilationPlan(r0, stepTable);
-        }
-
-        // V2 Source: src/core/layout/placement_and_dilation.py:331-371 (_symmetric_concave_dilation_plan)
-        public static ConcaveDilationPlan _symmetric_concave_dilation_plan(
-            IList<KernelBand> kernel)
-        {
-            return _symmetric_concave_dilation_plan(
-                kernel, _dilation_kernel_work(kernel));
         }
 
     }

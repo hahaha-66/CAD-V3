@@ -7,6 +7,7 @@ using Autodesk.AutoCAD.EditorInput;
 using PureCS.Contracts;
 using PureCS.Core.Align;
 using PureCS.Infra.Cad;
+using PureCS.Tasks.Common;
 
 namespace PureCS.Tasks
 {
@@ -347,21 +348,8 @@ namespace PureCS.Tasks
             Entity entity,
             LayerFilter layerFilter)
         {
-            if (entity == null)
-            {
-                return 7;
-            }
-            int rawColor = entity.ColorIndex;
-            if (rawColor == 0)
-            {
-                return 7;
-            }
-            if (rawColor == 256)
-            {
-                LayerInfo info = layerFilter.GetLayerInfo(entity.Layer);
-                return info.Aci > 0 ? info.Aci : 7;
-            }
-            return Math.Abs(rawColor);
+            return CadEntityUtils.ResolveEffectiveColor(
+                entity, layerFilter);
         }
 
         // V2 Source: src/autocut_align.py:118-139 (TEXT/MTEXT filter excluding clean/align/excluded layers)
@@ -1046,27 +1034,7 @@ namespace PureCS.Tasks
         private static List<string> CleanHandles(
             List<string> rawHandles)
         {
-            List<string> result = new List<string>();
-            if (rawHandles == null)
-            {
-                return result;
-            }
-            Dictionary<string, bool> seen =
-                new Dictionary<string, bool>(
-                    StringComparer.OrdinalIgnoreCase);
-            for (int index = 0;
-                index < rawHandles.Count; index++)
-            {
-                string handle = (rawHandles[index] ?? "")
-                    .Trim().ToUpperInvariant();
-                if (handle.Length > 0 &&
-                    !seen.ContainsKey(handle))
-                {
-                    seen[handle] = true;
-                    result.Add(handle);
-                }
-            }
-            return result;
+            return CadEntityUtils.CleanHandles(rawHandles, false);
         }
 
         // V2 Source: src/autocut_align.py:283-889 (baseline colors)

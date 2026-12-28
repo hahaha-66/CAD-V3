@@ -62,12 +62,6 @@ namespace PureCS.Core.Align
             return Math.Min(GEOM_MAX_TOL, Math.Max(GEOM_ABS_TOL, span * GEOM_REL_TOL));
         }
 
-        // V2 Source: src/core/align/deviation_and_rotation.py:29-35 (_geometry_tolerance)
-        public static double _geometry_tolerance(IList<Point2D> points)
-        {
-            return GeometryTolerance(points);
-        }
-
         // V2 Source: src/core/align/deviation_and_rotation.py:38-47 (_series_max_difference)
         public static SeriesMaxDifference SeriesMaxDifference(
             IList<double> first,
@@ -88,14 +82,6 @@ namespace PureCS.Core.Align
             return new SeriesMaxDifference(best, index);
         }
 
-        // V2 Source: src/core/align/deviation_and_rotation.py:38-47 (_series_max_difference)
-        public static SeriesMaxDifference _series_max_difference(
-            IList<double> first,
-            IList<double> second)
-        {
-            return SeriesMaxDifference(first, second);
-        }
-
         // V2 Source: src/core/align/deviation_and_rotation.py:50-53 (_append_reason)
         private static void AppendReason(
             List<string> reasons,
@@ -108,18 +94,6 @@ namespace PureCS.Core.Align
             reasons.Add(
                 label + " " + FormatFixed6(expected) + " -> " + FormatFixed6(actual) +
                 "（偏差 " + FormatFixed6(deviation) + "，允许 " + FormatFixed6(limit) + "）");
-        }
-
-        // V2 Source: src/core/align/deviation_and_rotation.py:50-53 (_append_reason)
-        private static void _append_reason(
-            List<string> reasons,
-            string label,
-            double actual,
-            double expected,
-            double deviation,
-            double limit)
-        {
-            AppendReason(reasons, label, actual, expected, deviation, limit);
         }
 
         // V2 Source: src/core/align/deviation_and_rotation.py:140-145 (geometry_deviation)
@@ -387,16 +361,6 @@ namespace PureCS.Core.Align
             return result;
         }
 
-        // V2 Source: src/core/align/deviation_and_rotation.py:56-236 (geometry_deviation)
-        public static GeometryDeviationResult geometry_deviation(
-            ScanContour source,
-            ScanContour aligned,
-            IList<Point2D> sourcePoints,
-            IList<Point2D> alignedPoints)
-        {
-            return GeometryDeviation(source, aligned, sourcePoints, alignedPoints);
-        }
-
         // V2 Source: src/core/align/deviation_and_rotation.py:240-250 (_expected_copy_center)
         private static Point2D? _expected_copy_center(
             AlignLayoutItem item,
@@ -625,15 +589,6 @@ namespace PureCS.Core.Align
             return result;
         }
 
-        // V2 Source: src/core/align/deviation_and_rotation.py:275-339 (match_copy_handles)
-        public static List<CopyHandleMatch> match_copy_handles(
-            AlignLayoutItem item,
-            Dictionary<string, ScanContour> contours,
-            Dictionary<string, List<Point2D>> vertices)
-        {
-            return MatchCopyHandles(item, contours, vertices);
-        }
-
         // V2 Source: src/core/align/deviation_and_rotation.py:342-346 (component_points)
         public static List<Point2D> ComponentPoints(
             IList<ScanContour> members,
@@ -649,14 +604,6 @@ namespace PureCS.Core.Align
                 points.AddRange(SpatialAndGeometry._member_points(members[index], vertices));
             }
             return points;
-        }
-
-        // V2 Source: src/core/align/deviation_and_rotation.py:342-346 (component_points)
-        public static List<Point2D> component_points(
-            IList<ScanContour> members,
-            Dictionary<string, List<Point2D>> vertices)
-        {
-            return ComponentPoints(members, vertices);
         }
 
         // V2 Source: src/core/align/deviation_and_rotation.py:349-374 (vertical_rotation)
@@ -722,14 +669,6 @@ namespace PureCS.Core.Align
             return new VerticalRotationResult(resultDelta, longAngle);
         }
 
-        // V2 Source: src/core/align/deviation_and_rotation.py:349-374 (vertical_rotation)
-        public static VerticalRotationResult vertical_rotation(
-            IList<ScanContour> members,
-            Dictionary<string, List<Point2D>> vertices)
-        {
-            return VerticalRotation(members, vertices);
-        }
-
         // V2 Source: src/core/align/deviation_and_rotation.py:377-384 (rotate_point)
         public static Point2D RotatePoint(Point2D point, Point2D center, double angle)
         {
@@ -740,12 +679,6 @@ namespace PureCS.Core.Align
             return new Point2D(
                 center.X + dx * cosine - dy * sine,
                 center.Y + dx * sine + dy * cosine);
-        }
-
-        // V2 Source: src/core/align/deviation_and_rotation.py:377-384 (rotate_point)
-        public static Point2D rotate_point(Point2D point, Point2D center, double angle)
-        {
-            return RotatePoint(point, center, angle);
         }
 
         // V2 Source: src/core/align/deviation_and_rotation.py:388-402 (rotate_points)
@@ -774,15 +707,6 @@ namespace PureCS.Core.Align
             return moved;
         }
 
-        // V2 Source: src/core/align/deviation_and_rotation.py:388-402 (rotate_points)
-        public static List<Point2D> rotate_points(
-            IList<Point2D> points,
-            Point2D pivot,
-            double angle)
-        {
-            return RotatePoints(points, pivot, angle);
-        }
-
         // V2 Source: src/core/align/deviation_and_rotation.py:405-418 (rotated_bbox)
         public static BBox? RotatedBBox(
             IList<ScanContour> members,
@@ -803,16 +727,6 @@ namespace PureCS.Core.Align
                 }
             }
             return LabelsAndProbe.BBoxUnion(boxes);
-        }
-
-        // V2 Source: src/core/align/deviation_and_rotation.py:405-418 (rotated_bbox)
-        public static BBox? rotated_bbox(
-            IList<ScanContour> members,
-            Dictionary<string, List<Point2D>> vertices,
-            Point2D center,
-            double angle)
-        {
-            return RotatedBBox(members, vertices, center, angle);
         }
 
         // V2 Source: src/acut_geometry.py:33-47 (arc_sweep_delta)
@@ -839,6 +753,10 @@ namespace PureCS.Core.Align
             return d;
         }
 
+        private static readonly double[] _ARC_CARDINAL_ANGLES = new double[] {
+            0.0, Math.PI / 2.0, Math.PI, 3.0 * Math.PI / 2.0
+        };
+
         // V2 Source: src/core/align/deviation_and_rotation.py:421-444 (_arc_rotated_bbox)
         public static BBox _arc_rotated_bbox(
             Point2D center,
@@ -857,15 +775,12 @@ namespace PureCS.Core.Align
             if (Math.Abs(sweep) > 1.0e-12)
             {
                 double absSweep = Math.Abs(sweep);
-                double[] cardinals = new double[] {
-                    0.0, Math.PI / 2.0, Math.PI, 3.0 * Math.PI / 2.0
-                };
-                for (int index = 0; index < cardinals.Length; index++)
+                for (int index = 0; index < _ARC_CARDINAL_ANGLES.Length; index++)
                 {
-                    double delta = ArcSweepDelta(cardinals[index], start, sweep, 1.0e-9);
+                    double delta = ArcSweepDelta(_ARC_CARDINAL_ANGLES[index], start, sweep, 1.0e-9);
                     if (delta >= -1.0e-9 && delta <= absSweep + 1.0e-9)
                     {
-                        angles.Add(cardinals[index]);
+                        angles.Add(_ARC_CARDINAL_ANGLES[index]);
                     }
                 }
             }
@@ -1187,12 +1102,5 @@ namespace PureCS.Core.Align
             }
             return (middle - ends) / height;
         }
-
-        // V2 Source: src/core/align/deviation_and_rotation.py:578-615 (curve_bend_score)
-        public static double curve_bend_score(IList<List<Point2D>> pointSets)
-        {
-            return CurveBendScore(pointSets);
-        }
-
     }
 }

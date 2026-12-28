@@ -898,49 +898,52 @@ namespace PureCS.Ui
         {
             if (IsDisposed) return;
             _pal = palette != null ? palette : ThemePalette.Current;
-            BackColor = _pal.Bg;
-            _headerBar.BackColor = _pal.HeadBg;
-            _headerTitle.ForeColor = _pal.HeadFg;
-            _headerTitle.Font = ThemePalette.CreateFont("dialog_title", 12.5f, FontStyle.Bold, null);
-            RefreshAutoSaveBadgeColor();
-            _autosaveLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
-            UpdateAutosaveLabelWidth();
-            _headerDivider.BackColor = _pal.Divider;
-
-            _validationBar.BackColor = _pal.DangerSoft;
-            _validationLabel.ForeColor = _pal.Danger;
-            _validationLabel.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null);
-
-            _bodyRow.BackColor = _pal.Bg;
-            _navContainer.BackColor = _pal.Bg;
-            _navSearchBox.BackColor = _pal.InputBg;
-            _navSearchBox.ForeColor = _pal.InputFg;
-            _navScrollPanel.BackColor = _pal.Bg;
-            _navDivider.BackColor = _pal.Divider;
-            _pageStackPanel.BackColor = _pal.CardBg;
-
-            _footerDivider.BackColor = _pal.Divider;
-            _footerBar.BackColor = _pal.HeadBg;
-            StyleActionButton(_resetAllBtn, false);
-            StyleActionButton(_resetTabBtn, false);
-            StyleActionButton(_doneBtn, true);
-
-            UpdateNavSelectionVisuals();
-            for (int i = 0; i < _pageHosts.Count; i++)
+            using (Win32WindowHelper.FreezeRedraw(this))
             {
-                _pageHosts[i].BackColor = _pal.CardBg;
-                if (_pageBuilt[i])
+                BackColor = _pal.Bg;
+                _headerBar.BackColor = _pal.HeadBg;
+                _headerTitle.ForeColor = _pal.HeadFg;
+                _headerTitle.Font = ThemePalette.CreateFont("dialog_title", 12.5f, FontStyle.Bold, null);
+                RefreshAutoSaveBadgeColor();
+                _autosaveLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
+                UpdateAutosaveLabelWidth();
+                _headerDivider.BackColor = _pal.Divider;
+
+                _validationBar.BackColor = _pal.DangerSoft;
+                _validationLabel.ForeColor = _pal.Danger;
+                _validationLabel.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null);
+
+                _bodyRow.BackColor = _pal.Bg;
+                _navContainer.BackColor = _pal.Bg;
+                _navSearchBox.BackColor = _pal.InputBg;
+                _navSearchBox.ForeColor = _pal.InputFg;
+                _navScrollPanel.BackColor = _pal.Bg;
+                _navDivider.BackColor = _pal.Divider;
+                _pageStackPanel.BackColor = _pal.CardBg;
+
+                _footerDivider.BackColor = _pal.Divider;
+                _footerBar.BackColor = _pal.HeadBg;
+                StyleActionButton(_resetAllBtn, false);
+                StyleActionButton(_resetTabBtn, false);
+                StyleActionButton(_doneBtn, true);
+
+                UpdateNavSelectionVisuals();
+                for (int i = 0; i < _pageHosts.Count; i++)
                 {
-                    ApplyThemeToContainer(_pageHosts[i], _pal);
-                    if (i == 8)
+                    _pageHosts[i].BackColor = _pal.CardBg;
+                    if (_pageBuilt[i])
                     {
-                        ApplyCleanHotkeyStatusVisuals();
+                        ApplyThemeToContainer(_pageHosts[i], _pal);
+                        if (i == 8)
+                        {
+                            ApplyCleanHotkeyStatusVisuals();
+                        }
+                        LayoutPageControls(_pageHosts[i]);
                     }
-                    LayoutPageControls(_pageHosts[i]);
                 }
+                RefreshAllSwatches();
+                Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
             }
-            RefreshAllSwatches();
-            Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
         }
 
         public void RefreshFonts()

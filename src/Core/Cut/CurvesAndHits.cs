@@ -466,15 +466,15 @@ namespace PureCS.Core.Cut
                 // Split arc at vertical extrema (angle = +pi/2 and -pi/2) into y-monotonic pieces
                 List<SplitPt> splitPts = new List<SplitPt>(4);
                 splitPts.Add(new SplitPt(0.0, p0));
-                double[] extAngs = new double[] { 0.5 * Math.PI, -0.5 * Math.PI };
-                double[] extYs = new double[] { cy + radius, cy - radius };
-                for (int e = 0; e < 2; e++)
+                double dExtTop = AcutGeometry.ArcSweepDelta(0.5 * Math.PI, startAngle, sweep, 1e-11);
+                if (1e-11 < dExtTop && dExtTop < absSweep - 1e-11)
                 {
-                    double d = AcutGeometry.ArcSweepDelta(extAngs[e], startAngle, sweep, 1e-11);
-                    if (1e-11 < d && d < absSweep - 1e-11)
-                    {
-                        splitPts.Add(new SplitPt(d / absSweep, new CutPoint(cx, extYs[e])));
-                    }
+                    splitPts.Add(new SplitPt(dExtTop / absSweep, new CutPoint(cx, cy + radius)));
+                }
+                double dExtBot = AcutGeometry.ArcSweepDelta(-0.5 * Math.PI, startAngle, sweep, 1e-11);
+                if (1e-11 < dExtBot && dExtBot < absSweep - 1e-11)
+                {
+                    splitPts.Add(new SplitPt(dExtBot / absSweep, new CutPoint(cx, cy - radius)));
                 }
                 splitPts.Add(new SplitPt(1.0, p1));
                 splitPts.Sort(CompareSplitPtByT);
@@ -482,7 +482,7 @@ namespace PureCS.Core.Cut
                 // Precompute the two candidate circle angles for this y
                 double sine = Math.Max(-1.0, Math.Min(1.0, (y - cy) / radius));
                 double baseAng = Math.Asin(sine);
-                double[] candAngles = new double[] { baseAng, Math.PI - baseAng };
+                double candAng1 = Math.PI - baseAng;
 
                 for (int k = 0; k < splitPts.Count - 1; k++)
                 {
@@ -506,7 +506,7 @@ namespace PureCS.Core.Cut
                     double bestErr = 1e9;
                     for (int a = 0; a < 2; a++)
                     {
-                        double ang = candAngles[a];
+                        double ang = a == 0 ? baseAng : candAng1;
                         double d = AcutGeometry.ArcSweepDelta(ang, startAngle, sweep, 1e-7);
                         double tVal = d / absSweep;
                         if (ta - 1e-6 <= tVal && tVal <= tb + 1e-6)

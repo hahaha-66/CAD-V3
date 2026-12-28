@@ -7,6 +7,9 @@ namespace PureCS.Core.Layout
 {
     public static partial class OptionsAndPieces
     {
+        private static readonly double[] TILT_DIRECTIONS =
+            new double[] { -1.0, 1.0 };
+
         // V2 Source: src/core/layout/options_and_pieces.py:461-466 (_rotated_size)
         public static BBox? _rotated_size(
             IList<ScanContour> members,
@@ -64,13 +67,12 @@ namespace PureCS.Core.Layout
             for (int stepIndex = 1; stepIndex <= trials; stepIndex++)
             {
                 double offset = stepIndex * TILT_STEP;
-                double[] directions = new double[] { -1.0, 1.0 };
                 for (int directionIndex = 0;
-                    directionIndex < directions.Length;
+                    directionIndex < TILT_DIRECTIONS.Length;
                     directionIndex++)
                 {
                     double angle = baseAngle +
-                        directions[directionIndex] * offset;
+                        TILT_DIRECTIONS[directionIndex] * offset;
                     BBox? box = _rotated_size(
                         members, vertices, center, angle);
                     if (!box.HasValue)
@@ -446,9 +448,9 @@ namespace PureCS.Core.Layout
                         }
                         Dictionary<string, bool> hits =
                             new Dictionary<string, bool>();
-                        foreach (string handle in selected.Keys)
+                        foreach (string handle in handles.Keys)
                         {
-                            if (handles.ContainsKey(handle))
+                            if (selected.ContainsKey(handle))
                             {
                                 hits[handle] = true;
                             }
@@ -498,11 +500,10 @@ namespace PureCS.Core.Layout
                         ScanText labelText = group.Text;
                         ScanTextPart2 syntheticText =
                             labelText as ScanTextPart2;
-                        if ((labelText == null ||
-                                (labelText.Handle ?? "").Trim().Length == 0) &&
-                            (labelText == null ||
-                             syntheticText == null ||
-                             !syntheticText.Synthetic))
+                        if (labelText == null ||
+                            ((labelText.Handle ?? "").Trim().Length == 0 &&
+                             (syntheticText == null ||
+                              !syntheticText.Synthetic)))
                         {
                             LayoutRejection rejection =
                                 new LayoutRejection();

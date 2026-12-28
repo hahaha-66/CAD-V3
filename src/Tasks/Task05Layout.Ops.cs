@@ -7,6 +7,7 @@ using Autodesk.AutoCAD.Geometry;
 using PureCS.Core.Align;
 using PureCS.Core.Layout;
 using PureCS.Infra.Cad;
+using PureCS.Tasks.Common;
 using PureCS.Infra.Graphics;
 
 namespace PureCS.Tasks
@@ -490,16 +491,7 @@ namespace PureCS.Tasks
         // V2 Source: src/layout_cad.py:809-810 (hex handle guard)
         private static bool IsHexHandle(string handle)
         {
-            for (int i = 0; i < handle.Length; i++)
-            {
-                char c = handle[i];
-                bool ok = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F');
-                if (!ok)
-                {
-                    return false;
-                }
-            }
-            return handle.Length > 0;
+            return CadEntityUtils.IsHexHandle(handle);
         }
 
         // V2 Source: src/layout_cad_lisp.py:62-84 (bbox helper)
@@ -539,19 +531,7 @@ namespace PureCS.Tasks
         // V2 Source: src/layout_cad_lisp.py:85-90 (handle read helper)
         private static string SafeHandle(DBObject obj)
         {
-            if (obj == null)
-            {
-                return "";
-            }
-            try
-            {
-                return obj.Handle.ToString().Trim().ToUpperInvariant();
-            }
-            catch (Exception ex)
-            {
-                PluginLog.Warn("Task05Layout: unable to read handle: " + ex.Message);
-                return "";
-            }
+            return CadEntityUtils.SafeHandle(obj, "Task05Layout");
         }
 
         // V2 Source: src/layout_cad_lisp.py:115 (handent)

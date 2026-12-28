@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
-using System.Text;
 
 namespace PureCS.Core.Align
 {
@@ -251,6 +249,10 @@ namespace PureCS.Core.Align
                 {
                     GroupComponent component =
                         components[componentIndex];
+                    if (component == null || !component.BBox.HasValue)
+                    {
+                        continue;
+                    }
                     BBox componentBox = component.BBox.Value;
                     Point2D center =
                         LabelsAndProbe.BBoxCenter(componentBox);
@@ -587,94 +589,6 @@ namespace PureCS.Core.Align
             return layout;
         }
 
-        // V2 Source: src/core/align/layout_and_validate.py:701-726 (validate_layout)
-        public static List<string> ValidateLayout(AlignLayout layout)
-        {
-            List<string> problems = new List<string>();
-            if (layout == null || layout.Items == null)
-            {
-                return problems;
-            }
-            for (int index = 0;
-                index < layout.Items.Count;
-                index++)
-            {
-                AlignLayoutItem item = layout.Items[index];
-                BBox box = item.ShapeTarget.Value;
-                if (box.X1 <= box.X0 || box.Y1 <= box.Y0)
-                {
-                    problems.Add(
-                        string.Format(
-                            CultureInfo.InvariantCulture,
-                            "order {0} has invalid target bbox",
-                            item.Order));
-                }
-                if (index > 0)
-                {
-                    BBox previous =
-                        layout.Items[index - 1]
-                            .ShapeTarget.Value;
-                    if (box.Y1 > previous.Y0 + 1.0e-6)
-                    {
-                        problems.Add(
-                            string.Format(
-                                CultureInfo.InvariantCulture,
-                                "order {0} overlaps previous product vertically",
-                                item.Order));
-                    }
-                }
-                if (Math.Abs(
-                    (box.X0 + box.X1) / 2.0 -
-                    layout.DestX) > 1.0e-6)
-                {
-                    problems.Add(
-                        string.Format(
-                            CultureInfo.InvariantCulture,
-                            "order {0} is not centered",
-                            item.Order));
-                }
-                if (item.LabelTarget.HasValue &&
-                    item.LabelTarget.Value.Y >= box.Y0)
-                {
-                    problems.Add(
-                        string.Format(
-                            CultureInfo.InvariantCulture,
-                            "order {0} label is not below product",
-                            item.Order));
-                }
-            }
-            Dictionary<string, bool> seen =
-                new Dictionary<string, bool>();
-            for (int index = 0;
-                index < layout.Items.Count;
-                index++)
-            {
-                AlignLayoutItem item = layout.Items[index];
-                if (item.Group == null ||
-                    item.Group.Members == null)
-                {
-                    continue;
-                }
-                for (int memberIndex = 0;
-                    memberIndex < item.Group.Members.Count;
-                    memberIndex++)
-                {
-                    string handle =
-                        item.Group.Members[memberIndex].Handle;
-                    if (seen.ContainsKey(handle))
-                    {
-                        problems.Add(
-                            string.Format(
-                                CultureInfo.InvariantCulture,
-                                "shape {0} appears in multiple groups",
-                                handle));
-                    }
-                    seen[handle] = true;
-                }
-            }
-            return problems;
-        }
-
         // V2 Source: src/core/align/layout_and_validate.py:729-789 (validate_horizontal_layout)
         public static List<string> ValidateHorizontalLayout(
             AlignLayout layout)
@@ -689,6 +603,15 @@ namespace PureCS.Core.Align
                 index++)
             {
                 AlignLayoutItem item = layout.Items[index];
+                if (!item.ShapeTarget.HasValue)
+                {
+                    problems.Add(
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            "order {0} has invalid target bbox",
+                            item.Order));
+                    continue;
+                }
                 BBox box = item.ShapeTarget.Value;
                 double width = box.X1 - box.X0;
                 double height = box.Y1 - box.Y0;
@@ -725,16 +648,19 @@ namespace PureCS.Core.Align
                 {
                     AlignLayoutItem previousItem =
                         layout.Items[index - 1];
-                    BBox previous =
-                        previousItem.ShapeTarget.Value;
-                    if (box.X0 <
-                        previous.X1 - 1.0e-6)
+                    if (previousItem.ShapeTarget.HasValue)
                     {
-                        problems.Add(
-                            string.Format(
-                                CultureInfo.InvariantCulture,
-                                "order {0} overlaps previous piece horizontally",
-                                item.Order));
+                        BBox previous =
+                            previousItem.ShapeTarget.Value;
+                        if (box.X0 <
+                            previous.X1 - 1.0e-6)
+                        {
+                            problems.Add(
+                                string.Format(
+                                    CultureInfo.InvariantCulture,
+                                    "order {0} overlaps previous piece horizontally",
+                                    item.Order));
+                        }
                     }
                     double previousLabelWidth =
                         AlignValueHelpers.NumberOrZero(
@@ -743,7 +669,9 @@ namespace PureCS.Core.Align
                         AlignValueHelpers.NumberOrZero(
                             item.LabelWidth);
                     if (previousLabelWidth > 0.0 &&
-                        currentLabelWidth > 0.0)
+                        currentLabelWidth > 0.0 &&
+                        previousItem.LabelTarget.HasValue &&
+                        item.LabelTarget.HasValue)
                     {
                         double previousRight =
                             previousItem.LabelTarget.Value.X +
@@ -766,34 +694,45 @@ namespace PureCS.Core.Align
                 }
                 if (item.HasLabel)
                 {
-                    Point2D labelBox =
-                        item.LabelTarget.Value;
-                    if (labelBox.Y >= box.Y0)
+                    if (!item.LabelTarget.HasValue)
                     {
                         problems.Add(
                             string.Format(
                                 CultureInfo.InvariantCulture,
-                                "order {0} label is not below piece",
+                                "order {0} label target is missing",
                                 item.Order));
                     }
-                    if (labelBox.X <
-                        (box.X0 + box.X1) / 2.0 - 1.0e-6)
+                    else
                     {
-                        problems.Add(
-                            string.Format(
-                                CultureInfo.InvariantCulture,
-                                "order {0} label is left of piece center",
-                                item.Order));
-                    }
-                    if (Math.Abs(
-                        labelBox.Y -
-                        layout.LabelLineY) > 1.0e-6)
-                    {
-                        problems.Add(
-                            string.Format(
-                                CultureInfo.InvariantCulture,
-                                "order {0} label is not on the common line",
-                                item.Order));
+                        Point2D labelBox =
+                            item.LabelTarget.Value;
+                        if (labelBox.Y >= box.Y0)
+                        {
+                            problems.Add(
+                                string.Format(
+                                    CultureInfo.InvariantCulture,
+                                    "order {0} label is not below piece",
+                                    item.Order));
+                        }
+                        if (labelBox.X <
+                            (box.X0 + box.X1) / 2.0 - 1.0e-6)
+                        {
+                            problems.Add(
+                                string.Format(
+                                    CultureInfo.InvariantCulture,
+                                    "order {0} label is left of piece center",
+                                    item.Order));
+                        }
+                        if (Math.Abs(
+                            labelBox.Y -
+                            layout.LabelLineY) > 1.0e-6)
+                        {
+                            problems.Add(
+                                string.Format(
+                                    CultureInfo.InvariantCulture,
+                                    "order {0} label is not on the common line",
+                                    item.Order));
+                        }
                     }
                 }
             }
@@ -845,78 +784,6 @@ namespace PureCS.Core.Align
                 }
             }
             return problems;
-        }
-
-        // V2 Source: src/core/align/layout_and_validate.py:792-815 (write_plan)
-        public static void WritePlan(
-            string path,
-            AlignPlan plan,
-            AlignLayout layout)
-        {
-            UTF8Encoding encoding = new UTF8Encoding(false);
-            FileStream stream = new FileStream(
-                path,
-                FileMode.Create,
-                FileAccess.Write);
-            try
-            {
-                List<string> lines = new List<string>();
-                lines.Add("# AutoCut alignment plan");
-                lines.Add(
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        "# groups={0} labels={1} pieces={2} frames={3} ignored={4} unassigned={5}",
-                        plan.Groups.Count,
-                        plan.LabelsTotal,
-                        plan.PiecesTotal,
-                        plan.Frames.Count,
-                        plan.IgnoredShapes == null
-                            ? 0
-                            : plan.IgnoredShapes.Count,
-                        plan.UnassignedShapes == null
-                            ? 0
-                            : plan.UnassignedShapes.Count));
-                lines.Add(
-                    "order\tlabel\tcopied\tshapes\tshape_handles\tdest_x\tdest_y");
-                for (int index = 0;
-                    index < layout.Items.Count;
-                    index++)
-                {
-                    AlignLayoutItem item =
-                        layout.Items[index];
-                    BBox target =
-                        item.ShapeTarget.Value;
-                    List<string> handles =
-                        new List<string>();
-                    for (int memberIndex = 0;
-                        memberIndex < item.Members.Count;
-                        memberIndex++)
-                    {
-                        handles.Add(
-                            item.Members[memberIndex].Handle ??
-                            "");
-                    }
-                    lines.Add(
-                        string.Format(
-                            CultureInfo.InvariantCulture,
-                            "{0}\t{1}\t{2}\t{3}\t{4}\t{5:F6}\t{6:F6}",
-                            item.Order,
-                            item.Label ?? "",
-                            item.LabelCopy ? "1" : "0",
-                            item.Members.Count,
-                            string.Join(",", handles.ToArray()),
-                            (target.X0 + target.X1) / 2.0,
-                            target.Y1));
-                }
-                byte[] payload = encoding.GetBytes(
-                    string.Join("\r\n", lines.ToArray()) +
-                    "\r\n");
-                stream.Write(payload, 0, payload.Length);
-            }
-            finally
-            {
-                stream.Close();
-            }
         }
     }
 }

@@ -8,10 +8,10 @@
 
 | 产物 | 路径 | 体积 | 校验值 |
 | :--- | :--- | ---: | :--- |
-| 单文件便携版主程序 | `dist\CAD插件.exe` | `1,638,400` 字节 | MD5：`25396405deeacf67dfe572292ba349fe`<br>SHA256：`6A7873F37612F6E2610B1712D0EFE1477E732C6A0D8D87E6E93B8FF8CB659AF5` |
-| 内嵌 CAD 引擎 DLL | `build\PureCS.Engine.dll` | `1,007,616` 字节 | MD5：`23031a013937fab619c8eb984db596c4`<br>SHA256：`41FD29378A067497E6344758FE62A8D4D72BC02D6B7DAEA3257D0C104A0A17E3` |
+| 单文件便携版主程序 | `dist\CAD插件.exe` | `1,617,920` 字节 | MD5：`8622be223a88ec750bc72ee89f5658a0`<br>SHA256：`ADB58A12A571035B5F82FBB40F65C081454CF201D83BBC712D0877519361B92E` |
+| 内嵌 CAD 引擎 DLL | `build\PureCS.Engine.dll` | `987,136` 字节 | MD5：`744045e24f7e5865bc5af9ca028ab91e`<br>SHA256：`3074DA5612074AB0DACA6EF694EFF90A9B39B4986A5F1E60CE2871B99476F3F2` |
 
-- 源码规模：170 个 `.cs` 源文件，全 `src\` 单文件严格 `≤ 1,200` 行，零超限、零编译警告（`/warn:4 /warnaserror+`）。
+- 源码规模：172 个 `.cs` 源文件，全 `src\` 单文件严格 `≤ 1,200` 行，零超限、零编译警告（`/warn:4 /warnaserror+`）。
 - 目标环境：Windows XP SP3 · AutoCAD 2007 · JDPaint 5.21 · `.NET Framework 2.0`（x86）。
 
 ## 2. 已完成并验证的能力与门禁

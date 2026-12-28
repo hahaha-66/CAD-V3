@@ -94,7 +94,7 @@ namespace PureCS.Core.Bh
         public static readonly double[] FuzzPasses =
             new double[] { 0.05, 0.5, 2.0, 8.0 };
 
-        private struct GridKey
+        private struct GridKey : IEquatable<GridKey>
         {
             public int X;
             public int Y;
@@ -105,14 +105,18 @@ namespace PureCS.Core.Bh
                 Y = y;
             }
 
+            public bool Equals(GridKey other)
+            {
+                return X == other.X && Y == other.Y;
+            }
+
             public override bool Equals(object obj)
             {
                 if (!(obj is GridKey))
                 {
                     return false;
                 }
-                GridKey other = (GridKey)obj;
-                return X == other.X && Y == other.Y;
+                return Equals((GridKey)obj);
             }
 
             public override int GetHashCode()
@@ -371,7 +375,6 @@ namespace PureCS.Core.Bh
                 return result;
             }
 
-            bool emptyRegion = false;
             string[] lines = text.Split('\n');
             for (int lineIndex = 0; lineIndex < lines.Length; lineIndex++)
             {
@@ -393,7 +396,6 @@ namespace PureCS.Core.Bh
                 }
                 if (line == "EMPTY_RGN")
                 {
-                    emptyRegion = true;
                     continue;
                 }
 
@@ -449,17 +451,7 @@ namespace PureCS.Core.Bh
                 }
             }
 
-            if (emptyRegion && result.RegionHandles.Count == 0)
-            {
-                result.RegionHandles = new List<string>();
-            }
             return result;
-        }
-
-        // V2 Source: src/autobh.py:268-271 (_parse_pick_colors)
-        public static List<BhColorPair> ParsePickColors(string text)
-        {
-            return ParsePickResult(text).Colors;
         }
 
         // V2 Source: src/autobh.py:274-307 (_build_target_color_lisp)

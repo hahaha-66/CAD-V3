@@ -338,7 +338,6 @@ namespace PureCS.Jdpaint
         public const uint EN_CHANGE = 0x0300;
         public const uint SMTO_BLOCK = 0x0001;
         public const uint SMTO_ABORTIFHUNG = 0x0002;
-        public const int GW_ATTR_ID = -16;
         public const int GWL_STYLE = -16;
         public const int GWL_EXSTYLE = -20;
         public const uint GA_ROOT = 2;
@@ -368,14 +367,8 @@ namespace PureCS.Jdpaint
         public const int VK_LMENU = 0xA4;
         public const int VK_RMENU = 0xA5;
 
-        public const uint CBS_SIMPLE = 0x0001;
-        public const uint CBS_DROPDOWN = 0x0002;
-        public const uint CBS_DROPDOWNLIST = 0x0003;
-
         public const uint CF_TEXT = 1;
-        public const uint CF_OEMTEXT = 7;
         public const uint CF_UNICODETEXT = 13;
-        public const uint CF_LOCALE = 16;
 
         // Standard non-text formats (images, metafiles, files, audio, etc.)
         public static readonly uint[] NonTextClipboardFormats = new uint[]
@@ -402,12 +395,6 @@ namespace PureCS.Jdpaint
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
-
-        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        public static extern int GetWindowTextLengthW(IntPtr hWnd);
-
-        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        public static extern int GetWindowTextW(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern int InternalGetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
@@ -457,9 +444,6 @@ namespace PureCS.Jdpaint
 
         [DllImport("user32.dll", SetLastError = true)]
         public static extern int GetDlgCtrlID(IntPtr hWnd);
-
-        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        public static extern IntPtr SendMessageW(IntPtr hWnd, uint msg, UIntPtr wParam, IntPtr lParam);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern IntPtr SendMessageTimeoutW(
@@ -518,9 +502,6 @@ namespace PureCS.Jdpaint
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern int GetWindowLongW(IntPtr hWnd, int nIndex);
-
-        [DllImport("user32.dll", CharSet = CharSet.Ansi, SetLastError = true)]
-        public static extern int GetWindowLongA(IntPtr hWnd, int nIndex);
 
         // V2 Source: src/jdpaint_samecolor/_win32_defs.py:166-203
         [DllImport("user32.dll", SetLastError = true)]
@@ -658,42 +639,65 @@ namespace PureCS.Jdpaint
         [DllImport("gdi32.dll", SetLastError = true)]
         public static extern int GetDeviceCaps(IntPtr hdc, int nIndex);
 
+        private static readonly object _dpiExportsLock = new object();
+        private static bool _dpiExportsResolved;
+        private static SetProcessDPIAwareDelegate _setProcessDpiAwareFn;
+        private static GetDpiForSystemDelegate _getDpiForSystemFn;
+
+        private static void EnsureOptionalDpiExports()
+        {
+            if (_dpiExportsResolved)
+            {
+                return;
+            }
+            lock (_dpiExportsLock)
+            {
+                if (_dpiExportsResolved)
+                {
+                    return;
+                }
+                IntPtr mod = GetModuleHandleW("user32.dll");
+                if (mod != IntPtr.Zero)
+                {
+                    IntPtr setProc = GetProcAddress(mod, "SetProcessDPIAware");
+                    if (setProc != IntPtr.Zero)
+                    {
+                        _setProcessDpiAwareFn = (SetProcessDPIAwareDelegate)
+                            Marshal.GetDelegateForFunctionPointer(setProc, typeof(SetProcessDPIAwareDelegate));
+                    }
+                    IntPtr getProc = GetProcAddress(mod, "GetDpiForSystem");
+                    if (getProc != IntPtr.Zero)
+                    {
+                        _getDpiForSystemFn = (GetDpiForSystemDelegate)
+                            Marshal.GetDelegateForFunctionPointer(getProc, typeof(GetDpiForSystemDelegate));
+                    }
+                }
+                _dpiExportsResolved = true;
+            }
+        }
+
         // Dynamic XP-safe optional user32 exports (Vista+ / Win10+)
         // V2 Source: src/jdpaint_samecolor/_win32_defs.py:85-102
         public static bool TrySetProcessDPIAware()
         {
-            IntPtr mod = GetModuleHandleW("user32.dll");
-            if (mod == IntPtr.Zero)
+            EnsureOptionalDpiExports();
+            if (_setProcessDpiAwareFn == null)
             {
                 return false;
             }
-            IntPtr proc = GetProcAddress(mod, "SetProcessDPIAware");
-            if (proc == IntPtr.Zero)
-            {
-                return false;
-            }
-            SetProcessDPIAwareDelegate fn = (SetProcessDPIAwareDelegate)
-                Marshal.GetDelegateForFunctionPointer(proc, typeof(SetProcessDPIAwareDelegate));
-            return fn();
+            return _setProcessDpiAwareFn();
         }
 
         // V2 Source: src/jdpaint_samecolor/_win32_defs.py:97-101
         public static bool TryGetDpiForSystem(out uint dpi)
         {
             dpi = 96;
-            IntPtr mod = GetModuleHandleW("user32.dll");
-            if (mod == IntPtr.Zero)
+            EnsureOptionalDpiExports();
+            if (_getDpiForSystemFn == null)
             {
                 return false;
             }
-            IntPtr proc = GetProcAddress(mod, "GetDpiForSystem");
-            if (proc == IntPtr.Zero)
-            {
-                return false;
-            }
-            GetDpiForSystemDelegate fn = (GetDpiForSystemDelegate)
-                Marshal.GetDelegateForFunctionPointer(proc, typeof(GetDpiForSystemDelegate));
-            dpi = fn();
+            dpi = _getDpiForSystemFn();
             return dpi > 0;
         }
     }

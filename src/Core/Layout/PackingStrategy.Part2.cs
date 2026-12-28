@@ -8,35 +8,6 @@ namespace PureCS.Core.Layout
 {
     public static partial class PackingStrategy
     {
-        private sealed class ProfileKeyValue
-        {
-            public double Step;
-            public bool UseBBox;
-
-            // V2 Source: src/core/layout/packing_strategy.py:504-509 (profile_key)
-            public ProfileKeyValue(double step, bool useBBox)
-            {
-                Step = step;
-                UseBBox = useBBox;
-            }
-
-            // V2 Source: src/core/layout/packing_strategy.py:504-509 (profile_key)
-            public override bool Equals(object value)
-            {
-                ProfileKeyValue other = value as ProfileKeyValue;
-                return other != null &&
-                    Step == other.Step &&
-                    UseBBox == other.UseBBox;
-            }
-
-            // V2 Source: src/core/layout/packing_strategy.py:504-509 (profile_key)
-            public override int GetHashCode()
-            {
-                return Step.GetHashCode() * 397 ^
-                    (UseBBox ? 1 : 0);
-            }
-        }
-
         private sealed class BoardRank : IComparable<BoardRank>
         {
             public int Physical;
@@ -144,7 +115,7 @@ namespace PureCS.Core.Layout
             {
                 NowSeconds(), 0.0
             };
-            List<LayoutPiece> ordered = StableSortPieces(
+            List<LayoutPiece> ordered = StableSort(
                 pieces,
                 strictLabelOrder
                     ? (Comparison<LayoutPiece>)CompareStrictInitial
@@ -169,10 +140,10 @@ namespace PureCS.Core.Layout
                 bool useBBox = forceBBoxAll ||
                     forceBBoxLabels.ContainsKey(
                         piece.Label ?? "");
-                ProfileKeyValue profileKey =
-                    new ProfileKeyValue(step, useBBox);
-                ProfileKeyValue existingKey =
-                    piece.ProfileKey as ProfileKeyValue;
+                GapBandProfileKey profileKey =
+                    new GapBandProfileKey(step, useBBox);
+                GapBandProfileKey existingKey =
+                    piece.ProfileKey as GapBandProfileKey;
                 if (piece.Profile == null ||
                     existingKey == null ||
                     !profileKey.Equals(existingKey))
@@ -244,7 +215,7 @@ namespace PureCS.Core.Layout
                     Comparison<LayoutPiece> altKey =
                         sortKeys[keyIndex];
                     List<LayoutPiece> altOrdered =
-                        StableSortPieces(ordered, altKey);
+                        StableSort(ordered, altKey);
                     string orderSig =
                         OrderSignature(altOrdered, options);
                     if (seenOrderSigs.ContainsKey(orderSig))
@@ -460,7 +431,7 @@ namespace PureCS.Core.Layout
                                 kernel);
                         bool ok = true;
                         List<LayoutPiece> sortedTail =
-                            StableSortPieces(
+                            StableSort(
                                 tailPieces,
                                 tailOrders[orderIndex]);
                         for (int pieceIndex = 0;

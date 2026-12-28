@@ -871,6 +871,17 @@ namespace PureCS.App.Engine
             string commandName,
             string errorMessage)
         {
+            WriteTaskResultFilePayload(
+                resultPath, payload, commandName, errorMessage, false);
+        }
+
+        private static void WriteTaskResultFilePayload(
+            string resultPath,
+            object payload,
+            string commandName,
+            string errorMessage,
+            bool bhErrorFormat)
+        {
             try
             {
                 object data = payload;
@@ -878,10 +889,18 @@ namespace PureCS.App.Engine
                 {
                     Dictionary<string, object> err =
                         new Dictionary<string, object>();
-                    err["success"] = false;
-                    err["applied"] = false;
-                    err["completed"] = false;
-                    err["message"] = errorMessage ?? (commandName + " returned null");
+                    if (bhErrorFormat)
+                    {
+                        err["bad"] = 1L;
+                        err["error"] = errorMessage ?? (commandName + " returned null");
+                    }
+                    else
+                    {
+                        err["success"] = false;
+                        err["applied"] = false;
+                        err["completed"] = false;
+                        err["message"] = errorMessage ?? (commandName + " returned null");
+                    }
                     data = err;
                 }
                 AtomicJson.WriteJsonAtomically(

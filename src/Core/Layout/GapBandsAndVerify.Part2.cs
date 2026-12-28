@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
-using System.Reflection;
 using PureCS.Core.Align;
 
 namespace PureCS.Core.Layout
@@ -37,11 +36,6 @@ namespace PureCS.Core.Layout
             }
         }
 
-        private static bool _profileKeyFieldsResolved = false;
-        private static Type _cachedProfileKeyType = null;
-        private static FieldInfo _cachedProfileKeyStepField = null;
-        private static FieldInfo _cachedProfileKeyUseBBoxField = null;
-
         private static bool SpansEqual(IList<Span2D> first, IList<Span2D> second)
         {
             if (object.ReferenceEquals(first, second))
@@ -73,35 +67,9 @@ namespace PureCS.Core.Layout
                 return false;
             }
             GapBandProfileKey directKey = item.ProfileKey as GapBandProfileKey;
-            if (directKey != null)
-            {
-                return directKey.Step == step && !directKey.UseBBox;
-            }
-            object pk = item.ProfileKey;
-            Type pkType = pk.GetType();
-            if (!_profileKeyFieldsResolved || pkType != _cachedProfileKeyType)
-            {
-                if (pkType.Name == "ProfileKeyValue")
-                {
-                    _cachedProfileKeyType = pkType;
-                    _cachedProfileKeyStepField = pkType.GetField(
-                        "Step", BindingFlags.Public | BindingFlags.Instance);
-                    _cachedProfileKeyUseBBoxField = pkType.GetField(
-                        "UseBBox", BindingFlags.Public | BindingFlags.Instance);
-                    _profileKeyFieldsResolved = true;
-                }
-            }
-            if (_profileKeyFieldsResolved &&
-                pkType == _cachedProfileKeyType &&
-                _cachedProfileKeyStepField != null &&
-                _cachedProfileKeyUseBBoxField != null)
-            {
-                double keyStep = (double)_cachedProfileKeyStepField.GetValue(pk);
-                bool keyUseBBox =
-                    (bool)_cachedProfileKeyUseBBoxField.GetValue(pk);
-                return keyStep == step && !keyUseBBox;
-            }
-            return false;
+            return directKey != null &&
+                directKey.Step == step &&
+                !directKey.UseBBox;
         }
 
         private static int ComparePreverifyEntries(
@@ -951,6 +919,16 @@ namespace PureCS.Core.Layout
                             entryB.LazyBandMap =
                                 _global_outline_bands_multi(entryB.Loops, step);
                         }
+                        if (checkOverlapOnly)
+                        {
+                            if (_bands_interior_overlap(
+                                entryA.LazyBandMap, entryB.LazyBandMap))
+                            {
+                                violations.Add(new GapViolation(
+                                    board.Index, la, lb, 0.0));
+                            }
+                            continue;
+                        }
                         bool oldFastMode = _GLOBAL_GAP_FAST_MODE;
                         _GLOBAL_GAP_FAST_MODE = true;
                         double? g;
@@ -963,16 +941,6 @@ namespace PureCS.Core.Layout
                         finally
                         {
                             _GLOBAL_GAP_FAST_MODE = oldFastMode;
-                        }
-                        if (checkOverlapOnly)
-                        {
-                            if (_bands_interior_overlap(
-                                entryA.LazyBandMap, entryB.LazyBandMap))
-                            {
-                                violations.Add(new GapViolation(
-                                    board.Index, la, lb, 0.0));
-                            }
-                            continue;
                         }
                         if (g.HasValue && g.Value < threshold)
                         {
@@ -1056,7 +1024,6 @@ namespace PureCS.Core.Layout
             LayoutOptions curOpts = CloneLayoutOptions(options);
             PackBoardsResult trial = PackingStrategy._pack_boards(
                 pieces, drawingBox, curOpts, vertices, progressCb, true);
-            bool labelsDeferred = true;
             List<BoardState> boards = trial.Boards;
             List<BoardItem> items = trial.Items;
             double pieceGap = curOpts.PieceGap;
@@ -1064,13 +1031,10 @@ namespace PureCS.Core.Layout
                 _global_band_preverify(boards, pieceGap, vertices);
             if (violations.Count == 0)
             {
-                if (labelsDeferred)
+                for (int i = 0; i < boards.Count; i++)
                 {
-                    for (int i = 0; i < boards.Count; i++)
-                    {
-                        LayoutPart2.SetFooterLineObjects(
-                            boards[i], Labels._place_board_labels(boards[i], curOpts));
-                    }
+                    LayoutPart2.SetFooterLineObjects(
+                        boards[i], Labels._place_board_labels(boards[i], curOpts));
                 }
                 bool clean = returnPreverifyClean
                     ? (pieceGap > OptionsAndPieces.EPS)
@@ -1132,7 +1096,6 @@ namespace PureCS.Core.Layout
                 }
                 PackBoardsResult tResult = PackingStrategy._pack_boards(
                     pieces, drawingBox, trialOpts, vertices, progressCb, true);
-                bool tLabelsDeferred = true;
                 List<GapViolation> tViol =
                     _global_band_preverify(tResult.Boards, pieceGap, vertices);
                 if (tViol.Count < violations.Count)
@@ -1140,7 +1103,6 @@ namespace PureCS.Core.Layout
                     boards = tResult.Boards;
                     items = tResult.Items;
                     violations = tViol;
-                    labelsDeferred = tLabelsDeferred;
                     healedNotes.Add(
                         "内存预检自动自愈（" + stageLabels[si] +
                         "）：剩余间距告警 " +
@@ -1152,13 +1114,10 @@ namespace PureCS.Core.Layout
                     break;
                 }
             }
-            if (labelsDeferred)
+            for (int i = 0; i < boards.Count; i++)
             {
-                for (int i = 0; i < boards.Count; i++)
-                {
-                    LayoutPart2.SetFooterLineObjects(
-                        boards[i], Labels._place_board_labels(boards[i], curOpts));
-                }
+                LayoutPart2.SetFooterLineObjects(
+                    boards[i], Labels._place_board_labels(boards[i], curOpts));
             }
             bool finalClean = returnPreverifyClean
                 ? (pieceGap > OptionsAndPieces.EPS && violations.Count == 0)

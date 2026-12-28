@@ -373,6 +373,8 @@ namespace PureCS.Tasks
             List<string> pickedHandles = CleanHandles(opts.PickedHandles);
             List<string> autoMatchedHandles = new List<string>();
             List<string> featureKeys = new List<string>();
+            List<ImpurityRawEntity> reusedScanRows = null;
+            List<string> addedScanHandles = null;
 
             if (opts.Interactive)
             {
@@ -401,6 +403,8 @@ namespace PureCS.Tasks
                 pickedHandles = pickState.PickedHandles;
                 autoMatchedHandles = pickState.AutoMatchedHandles;
                 featureKeys = pickState.FeatureKeys;
+                reusedScanRows = pickState.ScannedRows;
+                addedScanHandles = pickState.AddedHandles;
             }
             else if (pickedHandles.Count == 0 && sampleHandles.Count > 0)
             {
@@ -410,9 +414,52 @@ namespace PureCS.Tasks
             List<ImpurityRawEntity> rawEntities;
             try
             {
-                rawEntities = ScanEntitiesForImpurity(
-                    database, cleanLayer, opts.ExcludedLayers,
-                    regionHandles, pickedHandles, opts.ManualKeep);
+                if (opts.ManualKeep && reusedScanRows != null)
+                {
+                    rawEntities = reusedScanRows;
+                    if (addedScanHandles != null && addedScanHandles.Count > 0)
+                    {
+                        Dictionary<string, bool> scannedSet =
+                            new Dictionary<string, bool>(StringComparer.Ordinal);
+                        for (int i = 0; i < rawEntities.Count; i++)
+                        {
+                            if (rawEntities[i] != null && rawEntities[i].Handle.Length > 0)
+                            {
+                                scannedSet[rawEntities[i].Handle] = true;
+                            }
+                        }
+                        List<string> missingHandles = new List<string>();
+                        for (int i = 0; i < addedScanHandles.Count; i++)
+                        {
+                            string h = addedScanHandles[i];
+                            if (!scannedSet.ContainsKey(h))
+                            {
+                                missingHandles.Add(h);
+                            }
+                        }
+                        if (missingHandles.Count > 0)
+                        {
+                            List<ImpurityRawEntity> extraRows = ScanEntitiesForImpurity(
+                                database, cleanLayer, opts.ExcludedLayers,
+                                missingHandles, missingHandles, true);
+                            for (int i = 0; i < extraRows.Count; i++)
+                            {
+                                ImpurityRawEntity er = extraRows[i];
+                                if (er != null && er.Handle.Length > 0 && !scannedSet.ContainsKey(er.Handle))
+                                {
+                                    scannedSet[er.Handle] = true;
+                                    rawEntities.Add(er);
+                                }
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    rawEntities = ScanEntitiesForImpurity(
+                        database, cleanLayer, opts.ExcludedLayers,
+                        regionHandles, pickedHandles, opts.ManualKeep);
+                }
             }
             catch (Exception ex)
             {

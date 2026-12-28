@@ -310,51 +310,10 @@ namespace PureCS.Core.Layout
                     localRightMax[pos] = null;
                     continue;
                 }
-                if (overflow.Count == 2)
-                {
-                    Span2D first = overflow[0];
-                    Span2D second = overflow[1];
-                    if (first.Start > second.Start ||
-                        (first.Start == second.Start &&
-                         first.End > second.End))
-                    {
-                        overflow[0] = second;
-                        overflow[1] = first;
-                    }
-                }
-                else if (overflow.Count > 2)
-                {
-                    overflow.Sort(CompareSpans);
-                }
-                List<Span2D> merged = new List<Span2D>();
-                double currentLo = overflow[0].Start;
-                double currentHi = overflow[0].End;
-                for (int index = 1;
-                     index < overflow.Count;
-                     index++)
-                {
-                    double segLo = overflow[index].Start;
-                    double segHi = overflow[index].End;
-                    if (segLo <= currentHi +
-                        ProfileAndFrontier.EPS)
-                    {
-                        if (segHi > currentHi)
-                        {
-                            currentHi = segHi;
-                        }
-                    }
-                    else
-                    {
-                        merged.Add(new Span2D(
-                            currentLo, currentHi));
-                        currentLo = segLo;
-                        currentHi = segHi;
-                    }
-                }
-                merged.Add(new Span2D(currentLo, currentHi));
-                localRows[pos] = merged;
+                MergeSpansInPlace(overflow);
+                localRows[pos] = overflow;
                 localRightMax[pos] =
-                    merged[merged.Count - 1].End;
+                    overflow[overflow.Count - 1].End;
             }
             DilationResult multi = new DilationResult();
             multi.KPad = kPad;
@@ -699,33 +658,8 @@ namespace PureCS.Core.Layout
                         localRows.Add(new List<Span2D>());
                         continue;
                     }
-                    ov.Sort(CompareSpans);
-                    List<Span2D> merged = new List<Span2D>();
-                    double cs = ov[0].Start;
-                    double ce = ov[0].End;
-                    for (int index = 1;
-                         index < ov.Count;
-                         index++)
-                    {
-                        double segStart = ov[index].Start;
-                        double segEnd = ov[index].End;
-                        if (segStart <=
-                            ce + ProfileAndFrontier.EPS)
-                        {
-                            if (segEnd > ce)
-                            {
-                                ce = segEnd;
-                            }
-                        }
-                        else
-                        {
-                            merged.Add(new Span2D(cs, ce));
-                            cs = segStart;
-                            ce = segEnd;
-                        }
-                    }
-                    merged.Add(new Span2D(cs, ce));
-                    localRows.Add(merged);
+                    MergeSpansInPlace(ov);
+                    localRows.Add(ov);
                 }
                 List<double?> localRightMax =
                     new List<double?>();

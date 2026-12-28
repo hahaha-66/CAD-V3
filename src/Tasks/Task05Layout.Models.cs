@@ -9,6 +9,7 @@ using PureCS.Core.Align;
 using PureCS.Core.Layout;
 using PureCS.Infra.Cad;
 using PureCS.Infra.Storage;
+using PureCS.Tasks.Common;
 
 namespace PureCS.Tasks
 {
@@ -447,16 +448,7 @@ namespace PureCS.Tasks
         // V2 Source: src/autocut_layout_align.py:131-520
         private static List<object> ToStringObjects(IList<string> values)
         {
-            List<object> list = new List<object>();
-            if (values == null)
-            {
-                return list;
-            }
-            for (int i = 0; i < values.Count; i++)
-            {
-                list.Add(values[i] ?? "");
-            }
-            return list;
+            return CadEntityUtils.ToStringObjects(values);
         }
     }
 

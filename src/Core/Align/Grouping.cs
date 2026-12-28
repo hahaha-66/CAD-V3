@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using PureCS.Contracts;
 
@@ -10,20 +11,6 @@ namespace PureCS.Core.Align
     {
         private static readonly Regex _PURE_DIGIT_RE =
             new Regex(@"^\d+$", RegexOptions.Compiled);
-
-        internal delegate double MinVertexDistanceFunction(
-            ScanContour first,
-            ScanContour second,
-            Dictionary<string, List<Point2D>> vertices,
-            double? maxDist);
-
-        internal static MinVertexDistanceFunction MinVertexDistanceOverride;
-
-        internal static void SetMinVertexDistanceOverride(
-            MinVertexDistanceFunction function)
-        {
-            MinVertexDistanceOverride = function;
-        }
 
         internal sealed class GroupingContext
         {
@@ -99,26 +86,6 @@ namespace PureCS.Core.Align
             public ScanContour Shape;
         }
 
-        // V2 Source: src/core/align/grouping.py:51-57 (_resolve_min_vertex_distance)
-        private static MinVertexDistanceFunction ResolveMinVertexDistance()
-        {
-            if (MinVertexDistanceOverride != null)
-            {
-                return MinVertexDistanceOverride;
-            }
-            return new MinVertexDistanceFunction(DefaultMinVertexDistance);
-        }
-
-        private static double DefaultMinVertexDistance(
-            ScanContour first,
-            ScanContour second,
-            Dictionary<string, List<Point2D>> vertices,
-            double? maxDist)
-        {
-            return SpatialAndGeometry.MinVertexDistance(
-                first, second, vertices, maxDist);
-        }
-
         // V2 Source: src/core/align/grouping.py:60-101 (_shape_attachment_distance)
         private static double ShapeAttachmentDistance(
             ScanContour shape,
@@ -158,7 +125,6 @@ namespace PureCS.Core.Align
             }
             if (members != null)
             {
-                MinVertexDistanceFunction minVertex = ResolveMinVertexDistance();
                 for (int index = 0; index < members.Count; index++)
                 {
                     ScanContour member = members[index];
@@ -194,7 +160,7 @@ namespace PureCS.Core.Align
                     {
                         continue;
                     }
-                    double gap = minVertex(
+                    double gap = SpatialAndGeometry.MinVertexDistance(
                         shape, member, vertices, (double?)joinTol);
                     if (gap <= joinTol && gap < best)
                     {
@@ -418,7 +384,6 @@ namespace PureCS.Core.Align
                 }
             }
 
-            double labelGridSize = Math.Max(maxLabelGap, 1.0);
             List<double> spans = new List<double>();
             for (int index = 0; index < ctx.Candidates.Count; index++)
             {
@@ -605,6 +570,9 @@ namespace PureCS.Core.Align
                 return fallback;
             }
             List<T> found = new List<T>();
+            Dictionary<T, bool> seen = new Dictionary<T, bool>(
+                ReferenceEqualityComparer<T>.Instance);
+            bool seenNull = false;
             if (large != null && box.HasValue)
             {
                 BBox query = box.Value;
@@ -622,7 +590,7 @@ namespace PureCS.Core.Align
                     {
                         continue;
                     }
-                    AddUniqueReference(found, row);
+                    AddUniqueReference(found, seen, ref seenNull, row);
                 }
             }
             for (int index = 0; index < cells.Count; index++)
@@ -636,22 +604,48 @@ namespace PureCS.Core.Align
                     rowIndex < bucket.Count;
                     rowIndex++)
                 {
-                    AddUniqueReference(found, bucket[rowIndex]);
+                    AddUniqueReference(found, seen, ref seenNull, bucket[rowIndex]);
                 }
             }
             return found;
         }
 
-        private static void AddUniqueReference<T>(List<T> found, T row)
+        private sealed class ReferenceEqualityComparer<T> : IEqualityComparer<T>
         {
-            for (int index = 0; index < found.Count; index++)
+            public static readonly ReferenceEqualityComparer<T> Instance =
+                new ReferenceEqualityComparer<T>();
+
+            public bool Equals(T x, T y)
             {
-                if (object.ReferenceEquals(found[index], row))
-                {
-                    return;
-                }
+                return object.ReferenceEquals(x, y);
             }
-            found.Add(row);
+
+            public int GetHashCode(T obj)
+            {
+                return RuntimeHelpers.GetHashCode(obj);
+            }
+        }
+
+        private static void AddUniqueReference<T>(
+            List<T> found,
+            Dictionary<T, bool> seen,
+            ref bool seenNull,
+            T row)
+        {
+            if (row == null)
+            {
+                if (!seenNull)
+                {
+                    seenNull = true;
+                    found.Add(row);
+                }
+                return;
+            }
+            if (!seen.ContainsKey(row))
+            {
+                seen[row] = true;
+                found.Add(row);
+            }
         }
     }
 }

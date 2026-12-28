@@ -18,6 +18,13 @@
 
 ## 修复记录（按时间倒序）
 
+### [2026-12-29] V3.0.0（开发联调中 / 未封版） — 修复 `SpatialAndGeometry.Part2.cs` 中 `ShapeContains` 外包框 `ox1`/`oy1` 笔误
+- **所属任务/模块**：核心几何算法（`src/Core/Align/SpatialAndGeometry.Part2.cs`）。
+- **问题现象**：`ShapeContains` 在构建外环候选边 X/Y 范围时，`ox1`、`oy1` 误取较小数导致边界过滤条件失效（可能漏检或错误裁剪候选边）。
+- **根本原因**：三元表达式比较分支笔误，将 `ox1`/`oy1` 的 `max` 误写为 `min` 逻辑；重构合并为显式 `if/else` 同时计算 `ox0/ox1` 与 `oy0/oy1` 时一并修正。
+- **修改文件**：`src/Core/Align/SpatialAndGeometry.Part2.cs`。
+- **验证方式**：`powershell -ExecutionPolicy Bypass -File .\build.ps1` exit=0（0 warnings、`BUILD_VERIFY ... match=OK`）；`tools\gate.ps1 verify` exit=0（`STATIC_CHECK_OK (files=172)`、`ARCH_RULES_OK (files=172, max_class=Task04Align:4844/5000)`、`PARITY_GATE_ALL_OK rules=12`、`TOTAL=23 PASSED=23 FAILED=0 SKIPPED=0`）。
+
 ### [2026-12-29] V3.0.0（开发联调中 / 未封版） — Wave 2 集中修复 27 项 P1 缺陷、清理迁移脚本与仓库噪音并实现 Golden 瘦身及测试 4 并发提速
 - **所属任务/模块**：宿主与引擎（`src/App/`）、核心算法（`src/Core/Align/`、`src/Core/Cut/`、`src/Core/Dimension/`、`src/Core/Impurity/`、`src/Core/Layout/`、`src/Core/Overlap/`）、基础设施（`src/Infra/Cad/`、`src/Infra/Graphics/`、`src/Infra/Storage/`）、精雕 5.21（`src/Jdpaint/`）、任务 1～8（`src/Tasks/`）、UI（`src/Ui/`）、构建/发版/门禁/测试工具链（`build.ps1`、`tools/*.ps1`、`tools/test_*`、`.gitattributes`、`.gitignore`）与文档（`AGENTS.md`、`README*.md`、`DESIGN.md` 等）。
 - **问题现象**：Wave 2 审计识别出 27 项 P1 缺陷及工程噪音（含残留的早期迁移/探针/临时编译检查脚本、空目录 `.gitkeep`、冗余截图与对比报告、Golden 基线体积过大及串行离线测试耗时偏长）；总装跑 `build.ps1` 写 `last_test_build.json` 时进一步暴露 PowerShell 5.1 原子替换缺陷：`[System.IO.File]::Replace($tmp, $Path, $null)` 将 `$null` 隐式转为空串 `""`，抛出 `ArgumentException: The path is not of a legal form.`（同类写法共存在于 6 个 `.ps1` 脚本）。

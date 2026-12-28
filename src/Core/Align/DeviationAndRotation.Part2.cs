@@ -33,12 +33,7 @@ namespace PureCS.Core.Align
             List<List<Point2D>> rotatedSets = new List<List<Point2D>>();
             for (int setIndex = 0; setIndex < pointSets.Count; setIndex++)
             {
-                List<Point2D> rotated = new List<Point2D>();
-                for (int pointIndex = 0; pointIndex < pointSets[setIndex].Count; pointIndex++)
-                {
-                    rotated.Add(RotatePoint(pointSets[setIndex][pointIndex], center, angle));
-                }
-                rotatedSets.Add(rotated);
+                rotatedSets.Add(RotatePoints(pointSets[setIndex], center, angle));
             }
             double score = CurveBendScore(rotatedSets);
             if (score > ARC_BEND_EPS)
@@ -46,14 +41,6 @@ namespace PureCS.Core.Align
                 angle += Math.PI;
             }
             return new LeftFacingRotationResult(angle, vertical.LongAngle, score);
-        }
-
-        // V2 Source: src/core/align/deviation_and_rotation.py:618-633 (left_facing_rotation)
-        public static LeftFacingRotationResult left_facing_rotation(
-            IList<ScanContour> members,
-            Dictionary<string, List<Point2D>> vertices)
-        {
-            return LeftFacingRotation(members, vertices);
         }
 
         // V2 Source: src/core/align/deviation_and_rotation.py:636-704 (split_group_components)
@@ -226,14 +213,6 @@ namespace PureCS.Core.Align
             return components;
         }
 
-        // V2 Source: src/core/align/deviation_and_rotation.py:636-704 (split_group_components)
-        public static List<GroupComponent> split_group_components(
-            AlignGroup group,
-            Dictionary<string, List<Point2D>> vertices)
-        {
-            return SplitGroupComponents(group, vertices);
-        }
-
         // V2 Source: src/core/align/deviation_and_rotation.py:707-718 (natural_label_key)
         public static NaturalLabelKey NaturalLabelKeyFor(string label)
         {
@@ -318,12 +297,6 @@ namespace PureCS.Core.Align
             return NaturalLabelKeyFor(label);
         }
 
-        // V2 Source: src/core/align/deviation_and_rotation.py:707-718 (natural_label_key)
-        public static NaturalLabelKey natural_label_key(string label)
-        {
-            return NaturalLabelKeyFor(label);
-        }
-
         // V2 Source: src/core/align/deviation_and_rotation.py:721-729 (_label_order_key)
         public static LabelOrderKey LabelOrderKeyFor(ScanText text, ScanContour shape)
         {
@@ -338,12 +311,6 @@ namespace PureCS.Core.Align
                 centerX = center.X;
             }
             return new LabelOrderKey(code, negCenterY, centerX, text.Handle);
-        }
-
-        // V2 Source: src/core/align/deviation_and_rotation.py:721-729 (_label_order_key)
-        public static LabelOrderKey _label_order_key(ScanText text, ScanContour shape)
-        {
-            return LabelOrderKeyFor(text, shape);
         }
     }
 }

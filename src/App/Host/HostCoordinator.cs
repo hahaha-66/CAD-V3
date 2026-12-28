@@ -767,22 +767,8 @@ namespace PureCS.Host
             string trimmed = payload.Trim();
             if (trimmed.Length == 0) return "";
             if (trimmed.IndexOf("_STATUS=", StringComparison.OrdinalIgnoreCase) >= 0) return "";
-            if (!ContainsCjk(trimmed)) return "";
+            if (!ChineseErrorFormatter.ContainsChinese(trimmed)) return "";
             return trimmed;
-        }
-
-        private static bool ContainsCjk(string text)
-        {
-            if (string.IsNullOrEmpty(text)) return false;
-            for (int i = 0; i < text.Length; i++)
-            {
-                char ch = text[i];
-                if (ch >= '\u4e00' && ch <= '\u9fff')
-                {
-                    return true;
-                }
-            }
-            return false;
         }
 
         private static string GetTaskChineseTitle(string taskId)

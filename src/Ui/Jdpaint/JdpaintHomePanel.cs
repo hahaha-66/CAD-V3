@@ -716,52 +716,55 @@ namespace PureCS.Ui.Jdpaint
         {
             if (IsDisposed) return;
             _pal = palette != null ? palette : ThemePalette.Current;
-            BackColor = _pal.Bg;
-            _cardsRow.BackColor = _pal.Bg;
-            _cardGenerate.ApplyTheme(_pal);
-            _cardFloatingBar.ApplyTheme(_pal);
-
-            _controlStrip.BackColor = _pal.Bg;
-            _connDotLabel.ForeColor = _controller.IsConnected ? _pal.Success : _pal.Hint;
-            _connTextLabel.ForeColor = _controller.IsConnected ? _pal.Success : _pal.Muted;
-            _connTextLabel.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Bold, null);
-
-            Button[] btns = new Button[] { _probeBtn, _hotkeyToggleBtn, _refreshTplBtn, _calibrateBtn, _schemeEditorBtn, _settingsBtn };
-            for (int i = 0; i < btns.Length; i++)
+            using (Win32WindowHelper.FreezeRedraw(this))
             {
-                bool primary = (btns[i] == _calibrateBtn || btns[i] == _hotkeyToggleBtn);
-                btns[i].BackColor = primary ? _pal.BrandBlueSoft : _pal.SurfaceAlt;
-                btns[i].ForeColor = primary ? _pal.BrandBlue : _pal.TextSecondary;
-                btns[i].FlatAppearance.BorderColor = primary ? _pal.BrandBlueBorder : _pal.CardBorder;
-                btns[i].Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
-            }
-            LayoutControlStrip();
+                BackColor = _pal.Bg;
+                _cardsRow.BackColor = _pal.Bg;
+                _cardGenerate.ApplyTheme(_pal);
+                _cardFloatingBar.ApplyTheme(_pal);
 
-            _previewCard.BackColor = _pal.CardBorder;
-            _previewHeader.BackColor = _pal.HeadBg;
-            _previewTitleLabel.ForeColor = _pal.Text;
-            _previewTitleLabel.Font = ThemePalette.CreateFont("section", 9.8f, FontStyle.Bold, null);
-            _previewNoteLabel.ForeColor = _pal.Muted;
-            _previewNoteLabel.Font = ThemePalette.CreateFont("small", 8.4f, FontStyle.Regular, null);
-            _previewBody.BackColor = _pal.CardBg;
-            RebuildPreviewUi(_controller.LastPreview);
+                _controlStrip.BackColor = _pal.Bg;
+                _connDotLabel.ForeColor = _controller.IsConnected ? _pal.Success : _pal.Hint;
+                _connTextLabel.ForeColor = _controller.IsConnected ? _pal.Success : _pal.Muted;
+                _connTextLabel.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Bold, null);
 
-            _runBarDivider.BackColor = _pal.Divider;
-            _runBar.BackColor = _pal.StatusBg;
-            _runStatusLabel.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Regular, null);
-            ApplyRunStatusColor(_controller.RunStatusLevel);
-            _cancelBtn.BackColor = _pal.DangerSoft;
-            _cancelBtn.ForeColor = _pal.Danger;
-            _cancelBtn.FlatAppearance.BorderColor = _pal.DangerBorder;
-            _cancelBtn.Font = ThemePalette.CreateFont("small", 8.4f, FontStyle.Bold, null);
+                Button[] btns = new Button[] { _probeBtn, _hotkeyToggleBtn, _refreshTplBtn, _calibrateBtn, _schemeEditorBtn, _settingsBtn };
+                for (int i = 0; i < btns.Length; i++)
+                {
+                    bool primary = (btns[i] == _calibrateBtn || btns[i] == _hotkeyToggleBtn);
+                    btns[i].BackColor = primary ? _pal.BrandBlueSoft : _pal.SurfaceAlt;
+                    btns[i].ForeColor = primary ? _pal.BrandBlue : _pal.TextSecondary;
+                    btns[i].FlatAppearance.BorderColor = primary ? _pal.BrandBlueBorder : _pal.CardBorder;
+                    btns[i].Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
+                }
+                LayoutControlStrip();
 
-            if (_floatingBar != null && !_floatingBar.IsDisposed)
-            {
-                _floatingBar.ApplyTheme(_pal);
-            }
-            if (_schemeEditor != null && !_schemeEditor.IsDisposed)
-            {
-                _schemeEditor.ApplyTheme(_pal);
+                _previewCard.BackColor = _pal.CardBorder;
+                _previewHeader.BackColor = _pal.HeadBg;
+                _previewTitleLabel.ForeColor = _pal.Text;
+                _previewTitleLabel.Font = ThemePalette.CreateFont("section", 9.8f, FontStyle.Bold, null);
+                _previewNoteLabel.ForeColor = _pal.Muted;
+                _previewNoteLabel.Font = ThemePalette.CreateFont("small", 8.4f, FontStyle.Regular, null);
+                _previewBody.BackColor = _pal.CardBg;
+                RebuildPreviewUi(_controller.LastPreview);
+
+                _runBarDivider.BackColor = _pal.Divider;
+                _runBar.BackColor = _pal.StatusBg;
+                _runStatusLabel.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Regular, null);
+                ApplyRunStatusColor(_controller.RunStatusLevel);
+                _cancelBtn.BackColor = _pal.DangerSoft;
+                _cancelBtn.ForeColor = _pal.Danger;
+                _cancelBtn.FlatAppearance.BorderColor = _pal.DangerBorder;
+                _cancelBtn.Font = ThemePalette.CreateFont("small", 8.4f, FontStyle.Bold, null);
+
+                if (_floatingBar != null && !_floatingBar.IsDisposed)
+                {
+                    _floatingBar.ApplyTheme(_pal);
+                }
+                if (_schemeEditor != null && !_schemeEditor.IsDisposed)
+                {
+                    _schemeEditor.ApplyTheme(_pal);
+                }
             }
         }
 

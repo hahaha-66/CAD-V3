@@ -70,9 +70,6 @@ namespace PureCS.Jdpaint
     {
         public const int TEMPLATE_COMMAND_ID = 41581;
 
-        public const uint WM_COMMAND = 0x0111;
-        public const uint BM_CLICK = 0x00F5;
-
         public const uint TVM_GETNEXTITEM = 0x110A;
         public const uint TVM_SELECTITEM = 0x110B;
         public const uint TVM_ENSUREVISIBLE = 0x1114;
@@ -99,8 +96,6 @@ namespace PureCS.Jdpaint
         public const uint MEM_RELEASE = 0x8000;
         public const uint PAGE_READWRITE = 0x0004;
 
-        public const uint SMTO_ABORTIFHUNG = 0x0002;
-
         public const string TEMPLATE_DIALOG_CLASS = "#32770";
         public const int TEMPLATE_TREE_ID = 5048;
         public const int BTN_EDIT = 1462;
@@ -108,7 +103,6 @@ namespace PureCS.Jdpaint
         public const int BTN_ADD_METHOD = 5084;
         public const int BTN_ADD_GROUP = 5058;
         public const int GROUP_NAME_EDIT_ID = 7476;
-        public const int GROUP_DESCRIPTION_EDIT_ID = 8007;
 
         public const string CONFIG_FILE_NAME = "路径模板设置.json";
         public const int CONFIG_VERSION = 5;

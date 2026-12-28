@@ -406,7 +406,6 @@ namespace PureCS.Ui
             Color green = pal.Success;
             Color tint = softBg.IsEmpty ? pal.AccentSoft : softBg;
             Color cardFg = pal.CardBg;
-            Color shadow = pal.CardBorder;
             Color muted = pal.Muted;
 
             SmoothingMode oldMode = g.SmoothingMode;
@@ -580,7 +579,7 @@ namespace PureCS.Ui
                 {
                     float c = size * 0.5f;
                     float s = size * 0.31f;
-                    using (Pen p = MakeRoundPen(accent, 2.0f))
+                    using (Pen p = MakeRoundPen(accent, Lw(2.0f, scale)))
                     {
                         g.DrawRectangle(p, ox + c - s * 0.74f, oy + c - s * 0.62f, s * 1.48f, s * 1.24f);
                         g.DrawLine(p, ox + c - s * 0.42f, oy + c - s * 0.16f, ox + c + s * 0.42f, oy + c - s * 0.16f);
@@ -593,7 +592,7 @@ namespace PureCS.Ui
                 float cx2 = ox + size * 0.5f;
                 float cy2 = oy + size * 0.5f;
                 float r2 = size * 0.31f;
-                using (Pen p = MakeRoundPen(accent, 2.0f))
+                using (Pen p = MakeRoundPen(accent, Lw(2.0f, scale)))
                 using (Pen pAlt = MakeRoundPen(muted, 1.6f))
                 using (SolidBrush br = new SolidBrush(cardFg))
                 {
@@ -601,11 +600,6 @@ namespace PureCS.Ui
                     g.FillEllipse(br, cx2 - r2 * 0.30f, cy2 - r2 * 0.30f, r2 * 0.60f, r2 * 0.60f);
                     g.DrawEllipse(pAlt, cx2 - r2 * 0.30f, cy2 - r2 * 0.30f, r2 * 0.60f, r2 * 0.60f);
                     g.DrawLine(pAlt, ox + 10 * scale, oy + 32 * scale, ox + 26 * scale, oy + 32 * scale);
-                }
-                // Suppress unused warning on shadow while keeping reference aligned with V2 palette
-                if (shadow.A == 0)
-                {
-                    return;
                 }
             }
             finally

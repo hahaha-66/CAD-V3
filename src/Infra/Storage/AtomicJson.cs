@@ -253,17 +253,6 @@ namespace PureCS.Infra.Storage
             }
         }
 
-        // V2 Source: src/infra/storage/atomic_json.py:92-100 (copy_file_atomically)
-        public static void CopyFileAtomically(
-            string source,
-            string destination,
-            int retries,
-            double delay)
-        {
-            byte[] rawBytes = ReadAllBytesShared(source);
-            AtomicWriteBytes(destination, rawBytes, retries, delay);
-        }
-
         // V2 Source: src/infra/storage/atomic_json.py:102-113 (read_json_dict)
         public static Dictionary<string, object> ReadJsonDict(string path)
         {

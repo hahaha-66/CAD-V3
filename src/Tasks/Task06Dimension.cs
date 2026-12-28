@@ -7,6 +7,7 @@ using PureCS.Contracts;
 using PureCS.Core.Dimension;
 using PureCS.Infra.Cad;
 using PureCS.Infra.Storage;
+using PureCS.Tasks.Common;
 
 namespace PureCS.Tasks
 {
@@ -178,15 +179,7 @@ namespace PureCS.Tasks
         // V2 Source: src/dimension_cad.py:608-613 (string list helper)
         private static List<object> ToStringObjects(List<string> values)
         {
-            List<object> rows = new List<object>();
-            if (values != null)
-            {
-                for (int i = 0; i < values.Count; i++)
-                {
-                    rows.Add(values[i] ?? "");
-                }
-            }
-            return rows;
+            return CadEntityUtils.ToStringObjects(values);
         }
     }
 
@@ -560,43 +553,14 @@ namespace PureCS.Tasks
         // V2 Source: src/dimension_cad.py:31-38 (_clean_handle)
         private static List<string> CleanHandles(List<string> rawHandles)
         {
-            List<string> result = new List<string>();
-            if (rawHandles == null)
-            {
-                return result;
-            }
-            Dictionary<string, bool> seen =
-                new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < rawHandles.Count; i++)
-            {
-                string h = CleanSingleHandle(rawHandles[i]);
-                if (h.Length > 0 && !seen.ContainsKey(h))
-                {
-                    seen[h] = true;
-                    result.Add(h);
-                }
-            }
-            return result;
+            return CadEntityUtils.CleanHandles(rawHandles, true);
         }
 
         // V2 Source: src/dimension_cad.py:31-38 (_clean_handle)
         private static string CleanSingleHandle(string value)
         {
             string s = (value ?? "").Trim().ToUpperInvariant();
-            if (s.Length == 0)
-            {
-                return "";
-            }
-            for (int i = 0; i < s.Length; i++)
-            {
-                char ch = s[i];
-                bool ok = (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'F');
-                if (!ok)
-                {
-                    return "";
-                }
-            }
-            return s;
+            return CadEntityUtils.IsHexHandle(s) ? s : "";
         }
 
         // V2 Source: src/dimension_cad.py:460-476 (handle lookup set)

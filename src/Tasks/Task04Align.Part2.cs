@@ -142,6 +142,7 @@ namespace PureCS.Tasks
         }
 
         // V2 Source: src/align_cad_apply_lisp.py:197-342 (ap:layout-piece)
+        // Batched into 3 transactions total (copy -> measure -> translate) instead of 3N.
         private static bool ApplyShapes(
             Database database,
             AlignPlan plan,
@@ -151,13 +152,16 @@ namespace PureCS.Tasks
         {
             minBottom = double.MaxValue;
             double finalRight = double.NegativeInfinity;
-            for (int index = 0;
-                index < plan.Layout.Items.Count; index++)
+            int itemCount = plan.Layout.Items.Count;
+            if (itemCount == 0)
             {
-                AlignLayoutItem planItem =
-                    plan.Layout.Items[index];
-                DqApplyItemResult resultItem =
-                    result.Items[index];
+                plan.Layout.FinalRight = finalRight;
+                return true;
+            }
+
+            for (int index = 0; index < itemCount; index++)
+            {
+                AlignLayoutItem planItem = plan.Layout.Items[index];
                 if (planItem.RotationPoint == null ||
                     planItem.RotationAngle == null ||
                     planItem.ShapeTarget == null)
@@ -168,76 +172,110 @@ namespace PureCS.Tasks
                             CultureInfo.InvariantCulture) +
                         " 项缺少图形定位数据。");
                 }
+            }
 
-                List<string> copyHandles = new List<string>();
-                string copyError = CreateShapeCopies(
-                    database,
-                    planItem,
-                    alignLayer,
-                    copyHandles);
-                if (copyError.Length > 0)
-                {
-                    return AddProblem(result, copyError);
-                }
+            // Batch 1: copy, flatten, and rotate all shape members in one transaction.
+            List<List<string>> perItemHandles =
+                new List<List<string>>(itemCount);
+            string copyError = CreateAllShapeCopies(
+                database,
+                plan.Layout.Items,
+                alignLayer,
+                perItemHandles);
+            if (copyError.Length > 0)
+            {
+                return AddProblem(result, copyError);
+            }
+            for (int index = 0; index < itemCount; index++)
+            {
+                List<string> copyHandles = perItemHandles[index];
+                DqApplyItemResult resultItem = result.Items[index];
                 for (int copyIndex = 0;
                     copyIndex < copyHandles.Count; copyIndex++)
                 {
-                    result.CreatedHandles.Add(
-                        copyHandles[copyIndex]);
-                    resultItem.CopyHandles.Add(
-                        copyHandles[copyIndex]);
+                    result.CreatedHandles.Add(copyHandles[copyIndex]);
+                    resultItem.CopyHandles.Add(copyHandles[copyIndex]);
                 }
+            }
 
-                BBox? measured;
-                string measureError = MeasureHandles(
-                    database,
-                    copyHandles,
-                    out measured);
-                if (measureError.Length > 0 ||
-                    !measured.HasValue)
+            // Batch 2: measure true extents of all copied items in one transaction.
+            List<BBox?> perItemBoxes = new List<BBox?>(itemCount);
+            string measureError = MeasureAllShapeHandles(
+                database,
+                perItemHandles,
+                perItemBoxes);
+            if (measureError.Length > 0)
+            {
+                return AddProblem(result, measureError);
+            }
+
+            double[] dxs = new double[itemCount];
+            double[] dys = new double[itemCount];
+            BBox[] actualBoxes = new BBox[itemCount];
+            double[] targetCenterXs = new double[itemCount];
+            double[] widths = new double[itemCount];
+            double[] heights = new double[itemCount];
+            bool anyMove = false;
+            for (int index = 0; index < itemCount; index++)
+            {
+                AlignLayoutItem planItem = plan.Layout.Items[index];
+                BBox? measured = perItemBoxes[index];
+                if (!measured.HasValue)
                 {
                     return AddProblem(
                         result,
-                        measureError.Length > 0
-                            ? measureError
-                            : "无法计算复制轮廓的外包围框。");
+                        "无法计算复制轮廓的外包围框。");
                 }
-
                 BBox box = measured.Value;
                 double width = box.X1 - box.X0;
                 double height = box.Y1 - box.Y0;
-                double targetLeft =
-                    planItem.ShapeTarget.Value.X0;
-                double targetCenterX =
-                    targetLeft + width * 0.5;
-                double targetCenterY =
-                    plan.Layout.DestY;
-                double sourceCenterX =
-                    (box.X0 + box.X1) * 0.5;
-                double sourceCenterY =
-                    (box.Y0 + box.Y1) * 0.5;
+                double targetLeft = planItem.ShapeTarget.Value.X0;
+                double targetCenterX = targetLeft + width * 0.5;
+                double targetCenterY = plan.Layout.DestY;
+                double sourceCenterX = (box.X0 + box.X1) * 0.5;
+                double sourceCenterY = (box.Y0 + box.Y1) * 0.5;
                 double dx = targetCenterX - sourceCenterX;
                 double dy = targetCenterY - sourceCenterY;
+                dxs[index] = dx;
+                dys[index] = dy;
+                if (Math.Abs(dx) > 1.0e-12 || Math.Abs(dy) > 1.0e-12)
+                {
+                    anyMove = true;
+                }
+                widths[index] = width;
+                heights[index] = height;
+                targetCenterXs[index] = targetCenterX;
+                actualBoxes[index] = new BBox(
+                    box.X0 + dx,
+                    box.Y0 + dy,
+                    box.X1 + dx,
+                    box.Y1 + dy);
+            }
 
-                string translateError = TranslateHandlesOnce(
+            // Batch 3: translate all moving items in one transaction.
+            if (anyMove)
+            {
+                string translateError = TranslateAllShapeHandles(
                     database,
-                    copyHandles,
-                    dx,
-                    dy,
+                    perItemHandles,
+                    dxs,
+                    dys,
                     alignLayer);
                 if (translateError.Length > 0)
                 {
                     return AddProblem(result, translateError);
                 }
+            }
 
-                BBox actual = new BBox(
-                    box.X0 + dx,
-                    box.Y0 + dy,
-                    box.X1 + dx,
-                    box.Y1 + dy);
+            for (int index = 0; index < itemCount; index++)
+            {
+                AlignLayoutItem planItem = plan.Layout.Items[index];
+                DqApplyItemResult resultItem = result.Items[index];
+                BBox actual = actualBoxes[index];
+                double targetCenterX = targetCenterXs[index];
                 planItem.ShapeTarget = actual;
-                planItem.Width = width;
-                planItem.Height = height;
+                planItem.Width = widths[index];
+                planItem.Height = heights[index];
                 planItem.ShapeCenterX = targetCenterX;
                 planItem.LabelTarget = new Point2D(
                     targetCenterX,
@@ -262,21 +300,13 @@ namespace PureCS.Tasks
             return true;
         }
 
-        // V2 Source: src/align_cad_apply_lisp.py:147-228 (ap:rotate-all)
-        private static string CreateShapeCopies(
+        // V2 Source: src/align_cad_apply_lisp.py:147-228 (ap:rotate-all, batched)
+        private static string CreateAllShapeCopies(
             Database database,
-            AlignLayoutItem item,
+            IList<AlignLayoutItem> items,
             string alignLayer,
-            List<string> copyHandles)
+            List<List<string>> perItemHandles)
         {
-            if (item.RotationPoint == null ||
-                item.RotationAngle == null)
-            {
-                return "水平对齐第 " +
-                    item.Order.ToString(
-                        CultureInfo.InvariantCulture) +
-                    " 项缺少旋转数据。";
-            }
             bool committed = false;
             using (Transaction transaction =
                 database.TransactionManager.StartTransaction())
@@ -293,63 +323,78 @@ namespace PureCS.Tasks
                         (BlockTableRecord)transaction.GetObject(
                             modelSpaceId,
                             OpenMode.ForWrite);
-                    for (int index = 0;
-                        index < item.Members.Count; index++)
+                    for (int itemIndex = 0;
+                        itemIndex < items.Count; itemIndex++)
                     {
-                        ScanContour member =
-                            item.Members[index];
-                        ObjectId id;
-                        if (member == null ||
-                            !TryResolveHandle(
-                                database,
-                                member.Handle,
-                                out id))
+                        AlignLayoutItem item = items[itemIndex];
+                        if (item.RotationPoint == null ||
+                            item.RotationAngle == null)
                         {
-                            return AddHandleProblem(
-                                "找不到源轮廓对象 " +
-                                (member == null ? "" :
-                                    member.Handle) + "。");
+                            return "水平对齐第 " +
+                                item.Order.ToString(
+                                    CultureInfo.InvariantCulture) +
+                                " 项缺少旋转数据。";
                         }
-                        Entity source =
-                            transaction.GetObject(
-                                id,
-                                OpenMode.ForRead) as Entity;
-                        if (source == null)
-                        {
-                            return AddHandleProblem(
-                                "源对象不是有效图元：" +
-                                member.Handle + "。");
-                        }
-                        Entity copy =
-                            source.GetTransformedCopy(
-                                Matrix3d.Identity);
-                        if (copy == null)
-                        {
-                            return AddHandleProblem(
-                                "无法复制轮廓对象 " +
-                                member.Handle + "。");
-                        }
-                        modelSpace.AppendEntity(copy);
-                        transaction.AddNewlyCreatedDBObject(
-                            copy, true);
-                        copy.Layer = alignLayer;
-                        copy.ColorIndex = 7;
-                        FlattenEntityZ(copy);
+                        List<string> copyHandles = new List<string>();
                         double angle = item.RotationAngle.Value;
-                        if (Math.Abs(angle) > 1.0e-9)
+                        bool needRotate = Math.Abs(angle) > 1.0e-9;
+                        Matrix3d rotation = needRotate
+                            ? Matrix3d.Rotation(
+                                angle,
+                                Vector3d.ZAxis,
+                                new Point3d(
+                                    item.RotationPoint.Value.X,
+                                    item.RotationPoint.Value.Y,
+                                    0.0))
+                            : Matrix3d.Identity;
+                        for (int index = 0;
+                            index < item.Members.Count; index++)
                         {
-                            Point3d center = new Point3d(
-                                item.RotationPoint.Value.X,
-                                item.RotationPoint.Value.Y,
-                                0.0);
-                            copy.TransformBy(
-                                Matrix3d.Rotation(
-                                    angle,
-                                    Vector3d.ZAxis,
-                                    center));
+                            ScanContour member = item.Members[index];
+                            ObjectId id;
+                            if (member == null ||
+                                !TryResolveHandle(
+                                    database,
+                                    member.Handle,
+                                    out id))
+                            {
+                                return AddHandleProblem(
+                                    "找不到源轮廓对象 " +
+                                    (member == null ? "" :
+                                        member.Handle) + "。");
+                            }
+                            Entity source =
+                                transaction.GetObject(
+                                    id,
+                                    OpenMode.ForRead) as Entity;
+                            if (source == null)
+                            {
+                                return AddHandleProblem(
+                                    "源对象不是有效图元：" +
+                                    member.Handle + "。");
+                            }
+                            Entity copy =
+                                source.GetTransformedCopy(
+                                    Matrix3d.Identity);
+                            if (copy == null)
+                            {
+                                return AddHandleProblem(
+                                    "无法复制轮廓对象 " +
+                                    member.Handle + "。");
+                            }
+                            modelSpace.AppendEntity(copy);
+                            transaction.AddNewlyCreatedDBObject(copy, true);
+                            copy.Layer = alignLayer;
+                            copy.ColorIndex = 7;
+                            FlattenEntityZ(copy);
+                            if (needRotate)
+                            {
+                                copy.TransformBy(rotation);
+                            }
+                            copy.RecordGraphicsModified(true);
+                            copyHandles.Add(SafeHandle(copy));
                         }
-                        copy.RecordGraphicsModified(true);
-                        copyHandles.Add(SafeHandle(copy));
+                        perItemHandles.Add(copyHandles);
                     }
                     transaction.Commit();
                     committed = true;
@@ -368,50 +413,54 @@ namespace PureCS.Tasks
             return "";
         }
 
-        // V2 Source: src/align_cad_apply_lisp.py:120-146 (ap:bbox)
-        private static string MeasureHandles(
+        // V2 Source: src/align_cad_apply_lisp.py:120-146 (ap:bbox, batched)
+        private static string MeasureAllShapeHandles(
             Database database,
-            IList<string> handles,
-            out BBox? box)
+            List<List<string>> perItemHandles,
+            List<BBox?> perItemBoxes)
         {
-            box = null;
             try
             {
                 using (Transaction transaction =
                     database.TransactionManager.StartTransaction())
                 {
-                    for (int index = 0;
-                        index < handles.Count; index++)
+                    for (int itemIndex = 0;
+                        itemIndex < perItemHandles.Count; itemIndex++)
                     {
-                        ObjectId id;
-                        if (!TryResolveHandle(
-                            database,
-                            handles[index],
-                            out id))
+                        IList<string> handles = perItemHandles[itemIndex];
+                        BBox? box = null;
+                        for (int index = 0;
+                            index < handles.Count; index++)
                         {
-                            return "Unable to resolve handle " +
-                                handles[index] + ".";
+                            ObjectId id;
+                            if (!TryResolveHandle(
+                                database,
+                                handles[index],
+                                out id))
+                            {
+                                return "Unable to resolve handle " +
+                                    handles[index] + ".";
+                            }
+                            Entity entity =
+                                transaction.GetObject(
+                                    id,
+                                    OpenMode.ForRead) as Entity;
+                            if (entity == null)
+                            {
+                                return "Handle is not an entity: " +
+                                    handles[index] + ".";
+                            }
+                            BBox? one = TryReadExtents(
+                                entity,
+                                "measure handle " + handles[index]);
+                            if (one.HasValue)
+                            {
+                                box = box.HasValue
+                                    ? UnionBoxes(box.Value, one.Value)
+                                    : one;
+                            }
                         }
-                        Entity entity =
-                            transaction.GetObject(
-                                id,
-                                OpenMode.ForRead) as Entity;
-                        if (entity == null)
-                        {
-                            return "Handle is not an entity: " +
-                                handles[index] + ".";
-                        }
-                        BBox? one = TryReadExtents(
-                            entity,
-                            "measure handle " +
-                            handles[index]);
-                        if (one.HasValue)
-                        {
-                            box = box.HasValue
-                                ? UnionBoxes(
-                                    box.Value, one.Value)
-                                : one;
-                        }
+                        perItemBoxes.Add(box);
                     }
                     transaction.Commit();
                 }
@@ -425,50 +474,57 @@ namespace PureCS.Tasks
             return "";
         }
 
-        // V2 Source: src/align_cad_apply_lisp.py:104-119 (ap:translate)
-        private static string TranslateHandlesOnce(
+        // V2 Source: src/align_cad_apply_lisp.py:104-119 (ap:translate, batched)
+        private static string TranslateAllShapeHandles(
             Database database,
-            IList<string> handles,
-            double dx,
-            double dy,
+            List<List<string>> perItemHandles,
+            double[] dxs,
+            double[] dys,
             string alignLayer)
         {
-            if (Math.Abs(dx) <= 1.0e-12 &&
-                Math.Abs(dy) <= 1.0e-12)
-            {
-                return "";
-            }
             try
             {
                 using (Transaction transaction =
                     database.TransactionManager.StartTransaction())
                 {
-                    Matrix3d move = Matrix3d.Displacement(
-                        new Vector3d(dx, dy, 0.0));
-                    for (int index = 0;
-                        index < handles.Count; index++)
+                    for (int itemIndex = 0;
+                        itemIndex < perItemHandles.Count; itemIndex++)
                     {
-                        ObjectId id;
-                        if (!TryResolveHandle(
-                            database,
-                            handles[index],
-                            out id))
+                        double dx = dxs[itemIndex];
+                        double dy = dys[itemIndex];
+                        if (Math.Abs(dx) <= 1.0e-12 &&
+                            Math.Abs(dy) <= 1.0e-12)
                         {
-                            return "Unable to resolve handle " +
-                                handles[index] + ".";
+                            continue;
                         }
-                        Entity entity =
-                            transaction.GetObject(
-                                id,
-                                OpenMode.ForWrite) as Entity;
-                        if (entity == null)
+                        Matrix3d move = Matrix3d.Displacement(
+                            new Vector3d(dx, dy, 0.0));
+                        IList<string> handles = perItemHandles[itemIndex];
+                        for (int index = 0;
+                            index < handles.Count; index++)
                         {
-                            return "Handle is not an entity: " +
-                                handles[index] + ".";
+                            ObjectId id;
+                            if (!TryResolveHandle(
+                                database,
+                                handles[index],
+                                out id))
+                            {
+                                return "Unable to resolve handle " +
+                                    handles[index] + ".";
+                            }
+                            Entity entity =
+                                transaction.GetObject(
+                                    id,
+                                    OpenMode.ForWrite) as Entity;
+                            if (entity == null)
+                            {
+                                return "Handle is not an entity: " +
+                                    handles[index] + ".";
+                            }
+                            entity.TransformBy(move);
+                            entity.Layer = alignLayer;
+                            entity.RecordGraphicsModified(true);
                         }
-                        entity.TransformBy(move);
-                        entity.Layer = alignLayer;
-                        entity.RecordGraphicsModified(true);
                     }
                     transaction.Commit();
                 }

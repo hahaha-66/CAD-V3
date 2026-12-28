@@ -401,13 +401,6 @@ namespace PureCS.Infra.Storage
                 {
                     doubleValue = token[0] == '-' ? double.NegativeInfinity : double.PositiveInfinity;
                 }
-                if (double.IsNaN(doubleValue) || double.IsInfinity(doubleValue))
-                {
-                    if (!hasFractionOrExponent && token[0] == '-')
-                    {
-                        return double.NegativeInfinity;
-                    }
-                }
                 return doubleValue;
             }
 
@@ -591,7 +584,7 @@ namespace PureCS.Infra.Storage
                         _builder.Append(' ');
                     }
                     WriteString(entries[i].Key);
-                    _builder.Append(_indent >= 0 ? ": " : ": ");
+                    _builder.Append(": ");
                     WriteValue(entries[i].Value, depth);
                 }
                 if (_indent >= 0)

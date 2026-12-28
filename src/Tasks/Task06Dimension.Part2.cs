@@ -10,6 +10,7 @@ using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using PureCS.Core.Dimension;
 using PureCS.Infra.Cad;
+using PureCS.Tasks.Common;
 
 namespace PureCS.Tasks
 {
@@ -896,63 +897,12 @@ namespace PureCS.Tasks
             List<Point2d> pts,
             List<double> buls)
         {
-            int count = pl.NumberOfVertices;
-            if (count < 2)
+            if (pl == null || pl.NumberOfVertices < 2)
             {
                 return false;
             }
-            Vector3d normal;
-            try
-            {
-                normal = pl.Normal;
-            }
-            catch (Exception ex)
-            {
-                PluginLog.Warn(
-                    "Task06Dimension: unable to read polyline normal on " + handle + ": " + ex.Message);
-                normal = Vector3d.ZAxis;
-            }
-            bool flip = normal.Z < 0.0;
-            Matrix3d planeToWorld = flip ? Matrix3d.PlaneToWorld(normal) : Matrix3d.Identity;
-            double elevation = 0.0;
-            try
-            {
-                elevation = pl.Elevation;
-            }
-            catch (Exception ex)
-            {
-                PluginLog.Warn(
-                    "Task06Dimension: unable to read polyline elevation on " + handle + ": " + ex.Message);
-            }
-            for (int i = 0; i < count; i++)
-            {
-                Point2d raw = pl.GetPoint2dAt(i);
-                double px;
-                double py;
-                if (flip)
-                {
-                    Point3d w = new Point3d(raw.X, raw.Y, elevation).TransformBy(planeToWorld);
-                    px = w.X;
-                    py = w.Y;
-                }
-                else
-                {
-                    px = raw.X;
-                    py = raw.Y;
-                }
-                if (!IsFinite(px) || !IsFinite(py))
-                {
-                    return false;
-                }
-                pts.Add(new Point2d(px, py));
-                double b = pl.GetBulgeAt(i);
-                if (!IsFinite(b))
-                {
-                    b = 0.0;
-                }
-                buls.Add(flip ? -b : b);
-            }
-            return true;
+            return CadEntityUtils.ReadPolylineWorldPoints(
+                pl, "Task06Dimension", handle, pts, buls, true);
         }
 
         // V2 Source: src/dimension_cad.py:515-525 (bbox extraction fallback)
@@ -1013,54 +963,11 @@ namespace PureCS.Tasks
             List<Point2d> pts,
             List<double> buls)
         {
-            bool flip = false;
-            try
+            if (!CadEntityUtils.ReadPolyline2dWorldPoints(
+                tr, pl2, "Task06Dimension", handle, pts, buls,
+                true, true, true))
             {
-                flip = pl2.Normal.Z < 0.0;
-            }
-            catch (Exception ex)
-            {
-                PluginLog.Warn(
-                    "Task06Dimension: unable to read Polyline2d normal on " + handle + ": " + ex.Message);
-            }
-            foreach (ObjectId vid in pl2)
-            {
-                if (vid.IsNull || vid.IsErased)
-                {
-                    continue;
-                }
-                Vertex2d vertex = tr.GetObject(vid, OpenMode.ForRead) as Vertex2d;
-                if (vertex == null || vertex.VertexType == Vertex2dType.SplineControlVertex)
-                {
-                    continue;
-                }
-                Point3d worldPt;
-                try
-                {
-                    worldPt = pl2.VertexPosition(vertex);
-                }
-                catch (Exception ex)
-                {
-                    PluginLog.Warn(
-                        "Task06Dimension: unable to read Vertex2d on " + handle + ": " + ex.Message);
-                    continue;
-                }
-                if (!IsFinite(worldPt.X) || !IsFinite(worldPt.Y))
-                {
-                    return false;
-                }
-                pts.Add(new Point2d(worldPt.X, worldPt.Y));
-                double b = 0.0;
-                try
-                {
-                    b = vertex.Bulge;
-                }
-                catch (Exception ex)
-                {
-                    PluginLog.Warn(
-                        "Task06Dimension: unable to read Vertex2d bulge on " + handle + ": " + ex.Message);
-                }
-                buls.Add(IsFinite(b) ? (flip ? -b : b) : 0.0);
+                return false;
             }
             return pts.Count >= 2;
         }
@@ -1086,17 +993,7 @@ namespace PureCS.Tasks
         // V2 Source: src/infra/cad/scanner.py:195-230 (effective color lookup)
         private static int ResolveEffectiveColor(Entity entity, LayerFilter layerFilter)
         {
-            int rawColor = entity.ColorIndex;
-            if (rawColor == 0)
-            {
-                return 7;
-            }
-            if (rawColor == 256)
-            {
-                LayerInfo info = layerFilter.GetLayerInfo(entity.Layer);
-                return info.Aci > 0 ? info.Aci : 7;
-            }
-            return rawColor;
+            return CadEntityUtils.ResolveEffectiveColor(entity, layerFilter, 0, null, false);
         }
 
         // V2 Source: src/autocut_sel_lisp.py:242-255 (acut:tieeff ByBlock parent inheritance)
@@ -1148,19 +1045,7 @@ namespace PureCS.Tasks
         // V2 Source: src/infra/cad/scanner.py:551-560 (safe handle string)
         private static string SafeHandle(DBObject obj)
         {
-            if (obj == null)
-            {
-                return "";
-            }
-            try
-            {
-                return obj.Handle.ToString().Trim().ToUpperInvariant();
-            }
-            catch (Exception ex)
-            {
-                PluginLog.Warn("Task06Dimension: unable to read handle: " + ex.Message);
-                return "";
-            }
+            return CadEntityUtils.SafeHandle(obj, "Task06Dimension");
         }
 
         // V2 Source: src/dimension_core.py:55-62 (finite check)

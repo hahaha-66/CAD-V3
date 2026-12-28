@@ -205,8 +205,8 @@ namespace PureCS.Jdpaint
 
             _vkTriggerKeyMap = new Dictionary<string, int>(StringComparer.Ordinal);
             _vkTriggerKeyMap["Alt"] = Win32Defs.VK_MENU;
-            _vkTriggerKeyMap["Ctrl"] = 0x11;
-            _vkTriggerKeyMap["Shift"] = 0x10;
+            _vkTriggerKeyMap["Ctrl"] = Win32Defs.VK_CONTROL;
+            _vkTriggerKeyMap["Shift"] = Win32Defs.VK_SHIFT;
             _vkTriggerKeyMap["Space"] = 0x20;
             _vkTriggerKeyMap["CapsLock"] = 0x14;
             _vkTriggerKeyMap["Tab"] = 0x09;
@@ -335,13 +335,13 @@ namespace PureCS.Jdpaint
             {
                 keys = new int[] { Win32Defs.VK_MENU, Win32Defs.VK_LMENU, Win32Defs.VK_RMENU };
             }
-            else if (vkCode == 0x11)
+            else if (vkCode == Win32Defs.VK_CONTROL)
             {
-                keys = new int[] { 0x11, 0xA2, 0xA3 };
+                keys = new int[] { Win32Defs.VK_CONTROL, Win32Defs.VK_LCONTROL, Win32Defs.VK_RCONTROL };
             }
-            else if (vkCode == 0x10)
+            else if (vkCode == Win32Defs.VK_SHIFT)
             {
-                keys = new int[] { 0x10, 0xA0, 0xA1 };
+                keys = new int[] { Win32Defs.VK_SHIFT, Win32Defs.VK_LSHIFT, Win32Defs.VK_RSHIFT };
             }
             else
             {
@@ -415,90 +415,13 @@ namespace PureCS.Jdpaint
             return true;
         }
 
-        // V2 Source: src/jdpaint_samecolor/startpoint_click.py:423-426 (_window_text)
-        private static string WindowTextInternal(IntPtr hwnd)
-        {
-            if (hwnd == IntPtr.Zero)
-            {
-                return string.Empty;
-            }
-            StringBuilder buffer = new StringBuilder(512);
-            Win32Defs.InternalGetWindowText(hwnd, buffer, buffer.Capacity);
-            return buffer.ToString();
-        }
-
-        // V2 Source: src/jdpaint_samecolor/startpoint_click.py:429-432 (_class_name)
-        private static string ClassNameInternal(IntPtr hwnd)
-        {
-            if (hwnd == IntPtr.Zero)
-            {
-                return string.Empty;
-            }
-            StringBuilder buffer = new StringBuilder(256);
-            Win32Defs.GetClassNameW(hwnd, buffer, buffer.Capacity);
-            return buffer.ToString();
-        }
-
-        // V2 Source: src/jdpaint_samecolor/startpoint_click.py:435-436 (_is_visible)
-        private static bool IsVisibleInternal(IntPtr hwnd)
-        {
-            return hwnd != IntPtr.Zero && Win32Defs.IsWindowVisible(hwnd);
-        }
-
-        // V2 Source: src/jdpaint_samecolor/startpoint_click.py:439-444 (_window_rect)
-        private static Win32Defs.RECT WindowRectInternal(IntPtr hwnd)
-        {
-            Win32Defs.RECT rect;
-            if (!Win32Defs.GetWindowRect(hwnd, out rect))
-            {
-                return new Win32Defs.RECT(0, 0, 0, 0);
-            }
-            return rect;
-        }
-
-        // V2 Source: src/jdpaint_samecolor/startpoint_click.py:447-456 (_enum_top_windows)
-        private static List<IntPtr> EnumTopWindows()
-        {
-            List<IntPtr> found = new List<IntPtr>();
-            Win32Defs.EnumWindowsProc cb = delegate(IntPtr hwnd, IntPtr lParam)
-            {
-                found.Add(hwnd);
-                return true;
-            };
-            Win32Defs.EnumWindows(cb, IntPtr.Zero);
-            GC.KeepAlive(cb);
-            return found;
-        }
-
-        // V2 Source: src/jdpaint_samecolor/startpoint_click.py:459-468 (_enum_child_windows)
-        private static List<IntPtr> EnumChildWindows(IntPtr parent)
-        {
-            List<IntPtr> found = new List<IntPtr>();
-            Win32Defs.EnumWindowsProc cb = delegate(IntPtr hwnd, IntPtr lParam)
-            {
-                found.Add(hwnd);
-                return true;
-            };
-            Win32Defs.EnumChildWindows(parent, cb, IntPtr.Zero);
-            GC.KeepAlive(cb);
-            return found;
-        }
-
-        // V2 Source: src/jdpaint_samecolor/startpoint_click.py:471-474 (_get_window_pid)
-        private static uint GetWindowPid(IntPtr hwnd)
-        {
-            uint pid;
-            Win32Defs.GetWindowThreadProcessId(hwnd, out pid);
-            return pid;
-        }
-
         // V2 Source: src/jdpaint_samecolor/startpoint_click.py:477-488 (_find_canvas)
         private static IntPtr FindCanvas(IntPtr mainHwnd)
         {
             IntPtr found = IntPtr.Zero;
             Win32Defs.EnumWindowsProc cb = delegate(IntPtr hwnd, IntPtr lParam)
             {
-                if (ClassNameInternal(hwnd) == CANVAS_CLASS && IsVisibleInternal(hwnd))
+                if (Win32Input.ClassName(hwnd) == CANVAS_CLASS && Win32Input.IsVisible(hwnd))
                 {
                     found = hwnd;
                     return false;
@@ -517,24 +440,24 @@ namespace PureCS.Jdpaint
             {
                 return false;
             }
-            if (!Win32Defs.IsWindow(entry.Main) || !IsVisibleInternal(entry.Main))
+            if (!Win32Defs.IsWindow(entry.Main) || !Win32Input.IsVisible(entry.Main))
             {
                 return false;
             }
-            if (!Win32Defs.IsWindow(entry.Canvas) || !IsVisibleInternal(entry.Canvas))
+            if (!Win32Defs.IsWindow(entry.Canvas) || !Win32Input.IsVisible(entry.Canvas))
             {
                 return false;
             }
-            uint pid = GetWindowPid(entry.Main);
+            uint pid = Win32Input.WindowPid(entry.Main);
             if (pid == 0 || pid == _currentPid || pid != entry.Pid)
             {
                 return false;
             }
-            if (!TitleMatchesJdpaint(WindowTextInternal(entry.Main)))
+            if (!TitleMatchesJdpaint(Win32Input.InternalWindowText(entry.Main)))
             {
                 return false;
             }
-            return ClassNameInternal(entry.Canvas) == CANVAS_CLASS;
+            return Win32Input.ClassName(entry.Canvas) == CANVAS_CLASS;
         }
 
         // V2 Source: src/jdpaint_samecolor/startpoint_click.py:528-538 (cached_jdpaint_main_window)
@@ -565,7 +488,7 @@ namespace PureCS.Jdpaint
                 for (int i = 0; i < candidates.Count; i++)
                 {
                     IntPtr candidate = candidates[i];
-                    uint pid = GetWindowPid(candidate);
+                    uint pid = Win32Input.WindowPid(candidate);
                     if (pid == _currentPid)
                     {
                         continue;
@@ -574,7 +497,7 @@ namespace PureCS.Jdpaint
                     {
                         return candidate;
                     }
-                    if (!TitleMatchesJdpaint(WindowTextInternal(candidate)))
+                    if (!TitleMatchesJdpaint(Win32Input.InternalWindowText(candidate)))
                     {
                         continue;
                     }
@@ -598,20 +521,20 @@ namespace PureCS.Jdpaint
             IntPtr bestCanvas = IntPtr.Zero;
             uint bestPid = 0;
 
-            List<IntPtr> tops = EnumTopWindows();
+            List<IntPtr> tops = Win32Input.TopWindows();
             for (int i = 0; i < tops.Count; i++)
             {
                 IntPtr hwnd = tops[i];
-                if (!IsVisibleInternal(hwnd))
+                if (!Win32Input.IsVisible(hwnd))
                 {
                     continue;
                 }
-                uint pid = GetWindowPid(hwnd);
+                uint pid = Win32Input.WindowPid(hwnd);
                 if (pid == _currentPid)
                 {
                     continue;
                 }
-                if (!TitleMatchesJdpaint(WindowTextInternal(hwnd)))
+                if (!TitleMatchesJdpaint(Win32Input.InternalWindowText(hwnd)))
                 {
                     continue;
                 }
@@ -620,7 +543,16 @@ namespace PureCS.Jdpaint
                 {
                     continue;
                 }
-                Win32Defs.RECT rect = WindowRectInternal(hwnd);
+                Win32Defs.RECT rect;
+                try
+                {
+                    rect = Win32Input.WindowRect(hwnd);
+                }
+                catch (WindowError ex)
+                {
+                    Win32DebugLog.DebugThrottled("jdpaint.startpoint_click.window_rect", ex);
+                    rect = new Win32Defs.RECT(0, 0, 0, 0);
+                }
                 long w = rect.right > rect.left ? (long)(rect.right - rect.left) : 0;
                 long h = rect.bottom > rect.top ? (long)(rect.bottom - rect.top) : 0;
                 long area = w * h;
@@ -660,8 +592,8 @@ namespace PureCS.Jdpaint
             {
                 return new StartpointCanvasHit(IntPtr.Zero, 0, 0);
             }
-            string classValue = ClassNameInternal(hit);
-            string title = WindowTextInternal(hit);
+            string classValue = Win32Input.ClassName(hit);
+            string title = Win32Input.InternalWindowText(hit);
             if (!IsValidCanvasCandidate(classValue, title))
             {
                 return new StartpointCanvasHit(IntPtr.Zero, 0, 0);

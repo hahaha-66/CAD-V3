@@ -1006,18 +1006,13 @@ namespace PureCS.Core.Layout
             List<BoardItem> items)
         {
             List<BoardItem> copy = new List<BoardItem>(items);
-            for (int i = 1; i < copy.Count; i++)
-            {
-                BoardItem key = copy[i];
-                double keyX = key.ShapeTarget.X0;
-                int j = i - 1;
-                while (j >= 0 && copy[j].ShapeTarget.X0 > keyX)
+            AlignCollection.StableSort(
+                copy,
+                delegate(BoardItem first, BoardItem second)
                 {
-                    copy[j + 1] = copy[j];
-                    j--;
-                }
-                copy[j + 1] = key;
-            }
+                    return first.ShapeTarget.X0.CompareTo(
+                        second.ShapeTarget.X0);
+                });
             return copy;
         }
 
@@ -1025,27 +1020,18 @@ namespace PureCS.Core.Layout
             List<BoardItem> items)
         {
             List<BoardItem> copy = new List<BoardItem>(items);
-            for (int i = 1; i < copy.Count; i++)
-            {
-                BoardItem key = copy[i];
-                double keyX = key.LabelBox.HasValue
-                    ? key.LabelBox.Value.X0
-                    : 0.0;
-                int j = i - 1;
-                while (j >= 0)
+            AlignCollection.StableSort(
+                copy,
+                delegate(BoardItem first, BoardItem second)
                 {
-                    double jX = copy[j].LabelBox.HasValue
-                        ? copy[j].LabelBox.Value.X0
+                    double firstX = first.LabelBox.HasValue
+                        ? first.LabelBox.Value.X0
                         : 0.0;
-                    if (jX <= keyX)
-                    {
-                        break;
-                    }
-                    copy[j + 1] = copy[j];
-                    j--;
-                }
-                copy[j + 1] = key;
-            }
+                    double secondX = second.LabelBox.HasValue
+                        ? second.LabelBox.Value.X0
+                        : 0.0;
+                    return firstX.CompareTo(secondX);
+                });
             return copy;
         }
     }

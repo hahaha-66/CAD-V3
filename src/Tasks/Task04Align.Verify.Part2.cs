@@ -6,12 +6,24 @@ using Autodesk.AutoCAD.Geometry;
 using PureCS.Contracts;
 using PureCS.Core.Align;
 using PureCS.Infra.Cad;
+using PureCS.Tasks.Common;
 
 namespace PureCS.Tasks
 {
     public static partial class Task04Align
     {
+        private sealed class LabelHealTarget
+        {
+            public ObjectId Id;
+            public string Normalized;
+            public double TargetX;
+            public double TargetTopY;
+            public double Dx;
+            public double Dy;
+        }
+
         // V2 Source: src/align_cad.py:937-1004 (heal_align_labels)
+        // Batched into 3 transactions total (normalize attachment -> measure -> translate) instead of 3M.
         private static bool HealLabelsCore(
             Database database,
             List<DqLabelMove> moves)
@@ -21,7 +33,7 @@ namespace PureCS.Tasks
             {
                 return false;
             }
-            bool anyMoved = false;
+            List<LabelHealTarget> candidates = new List<LabelHealTarget>();
             for (int index = 0; index < moves.Count; index++)
             {
                 DqLabelMove move = moves[index];
@@ -32,130 +44,156 @@ namespace PureCS.Tasks
                 {
                     continue;
                 }
-                if (HealOneLabel(
-                    database,
-                    move.Handle,
-                    move.TargetX,
-                    move.TargetTopY))
-                {
-                    anyMoved = true;
-                }
+                LabelHealTarget item = new LabelHealTarget();
+                item.Normalized = NormalizeHandle(move.Handle);
+                item.TargetX = move.TargetX;
+                item.TargetTopY = move.TargetTopY;
+                candidates.Add(item);
             }
-            return anyMoved;
-        }
+            if (candidates.Count == 0)
+            {
+                return false;
+            }
 
-        // V2 Source: src/align_cad.py:937-1004 (single label heal)
-        private static bool HealOneLabel(
-            Database database,
-            string handle,
-            double targetX,
-            double targetTopY)
-        {
-            string normalized = NormalizeHandle(handle);
-            try
+            // Batch 1: normalize MText attachment and mark graphics modified.
+            List<LabelHealTarget> prepared = new List<LabelHealTarget>();
+            using (Transaction transaction =
+                database.TransactionManager.StartTransaction())
+            {
+                for (int index = 0; index < candidates.Count; index++)
+                {
+                    LabelHealTarget item = candidates[index];
+                    try
+                    {
+                        ObjectId id;
+                        if (!TryResolveHandle(
+                            database, item.Normalized, out id))
+                        {
+                            continue;
+                        }
+                        Entity entity = transaction.GetObject(
+                            id, OpenMode.ForWrite) as Entity;
+                        if (!(entity is DBText) &&
+                            !(entity is MText))
+                        {
+                            continue;
+                        }
+                        MText mtext = entity as MText;
+                        if (mtext != null)
+                        {
+                            mtext.Attachment = (AttachmentPoint)1;
+                        }
+                        entity.RecordGraphicsModified(true);
+                        item.Id = id;
+                        prepared.Add(item);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        PluginLog.Exception(
+                            "Task04Align: heal label " +
+                            item.Normalized + " failed", ex);
+                    }
+                }
+                transaction.Commit();
+            }
+            if (prepared.Count == 0)
+            {
+                return false;
+            }
+
+            // Batch 2: read refreshed extents and compute displacements.
+            bool anyMoved = false;
+            List<LabelHealTarget> pendingMoves = new List<LabelHealTarget>();
+            using (Transaction transaction =
+                database.TransactionManager.StartTransaction())
+            {
+                for (int index = 0; index < prepared.Count; index++)
+                {
+                    LabelHealTarget item = prepared[index];
+                    try
+                    {
+                        Entity entity = transaction.GetObject(
+                            item.Id, OpenMode.ForRead) as Entity;
+                        if (entity == null)
+                        {
+                            continue;
+                        }
+                        BBox? box = TryReadExtents(
+                            entity, "heal " + item.Normalized);
+                        MText mtext = entity as MText;
+                        if (mtext != null && box.HasValue)
+                        {
+                            ScanText row = BuildMTextRow(
+                                mtext, item.Normalized, "",
+                                box.Value);
+                            BBox? visual =
+                                LabelsAndProbe._text_visual_bbox(row);
+                            if (visual.HasValue)
+                            {
+                                box = visual;
+                            }
+                        }
+                        if (!box.HasValue)
+                        {
+                            continue;
+                        }
+                        double dx = item.TargetX -
+                            (box.Value.X0 + box.Value.X1) * 0.5;
+                        double dy = item.TargetTopY - box.Value.Y1;
+                        if (Math.Abs(dx) <= 0.05 &&
+                            Math.Abs(dy) <= 0.05)
+                        {
+                            anyMoved = true;
+                            continue;
+                        }
+                        item.Dx = dx;
+                        item.Dy = dy;
+                        pendingMoves.Add(item);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        PluginLog.Exception(
+                            "Task04Align: heal label " +
+                            item.Normalized + " failed", ex);
+                    }
+                }
+                transaction.Commit();
+            }
+
+            // Batch 3: apply all required label translations in one transaction.
+            if (pendingMoves.Count > 0)
             {
                 using (Transaction transaction =
                     database.TransactionManager.StartTransaction())
                 {
-                    ObjectId id;
-                    if (!TryResolveHandle(
-                        database, normalized, out id))
+                    for (int index = 0; index < pendingMoves.Count; index++)
                     {
-                        return false;
-                    }
-                    Entity entity = transaction.GetObject(
-                        id, OpenMode.ForWrite) as Entity;
-                    if (!(entity is DBText) &&
-                        !(entity is MText))
-                    {
-                        return false;
-                    }
-                    MText mtext = entity as MText;
-                    if (mtext != null)
-                    {
-                        mtext.Attachment =
-                            (AttachmentPoint)1;
-                    }
-                    entity.RecordGraphicsModified(true);
-                    transaction.Commit();
-                }
-
-                BBox? box = null;
-                using (Transaction transaction =
-                    database.TransactionManager.StartTransaction())
-                {
-                    ObjectId id;
-                    if (!TryResolveHandle(
-                        database, normalized, out id))
-                    {
-                        return false;
-                    }
-                    Entity entity = transaction.GetObject(
-                        id, OpenMode.ForRead) as Entity;
-                    if (entity == null)
-                    {
-                        return false;
-                    }
-                    box = TryReadExtents(
-                        entity, "heal " + normalized);
-                    MText mtext = entity as MText;
-                    if (mtext != null && box.HasValue)
-                    {
-                        ScanText row = BuildMTextRow(
-                            mtext, normalized, "",
-                            box.Value);
-                        BBox? visual =
-                            LabelsAndProbe._text_visual_bbox(row);
-                        if (visual.HasValue)
+                        LabelHealTarget item = pendingMoves[index];
+                        try
                         {
-                            box = visual;
+                            Entity entity = transaction.GetObject(
+                                item.Id, OpenMode.ForWrite) as Entity;
+                            if (entity == null)
+                            {
+                                continue;
+                            }
+                            entity.TransformBy(
+                                Matrix3d.Displacement(
+                                    new Vector3d(item.Dx, item.Dy, 0.0)));
+                            entity.RecordGraphicsModified(true);
+                            anyMoved = true;
+                        }
+                        catch (System.Exception ex)
+                        {
+                            PluginLog.Exception(
+                                "Task04Align: heal label " +
+                                item.Normalized + " failed", ex);
                         }
                     }
                     transaction.Commit();
                 }
-                if (!box.HasValue)
-                {
-                    return false;
-                }
-                double dx = targetX -
-                    (box.Value.X0 + box.Value.X1) * 0.5;
-                double dy = targetTopY - box.Value.Y1;
-                if (Math.Abs(dx) <= 0.05 &&
-                    Math.Abs(dy) <= 0.05)
-                {
-                    return true;
-                }
-
-                using (Transaction transaction =
-                    database.TransactionManager.StartTransaction())
-                {
-                    ObjectId id;
-                    if (!TryResolveHandle(
-                        database, normalized, out id))
-                    {
-                        return false;
-                    }
-                    Entity entity = transaction.GetObject(
-                        id, OpenMode.ForWrite) as Entity;
-                    if (entity == null)
-                    {
-                        return false;
-                    }
-                    entity.TransformBy(
-                        Matrix3d.Displacement(
-                            new Vector3d(dx, dy, 0.0)));
-                    entity.RecordGraphicsModified(true);
-                    transaction.Commit();
-                }
-                return true;
             }
-            catch (System.Exception ex)
-            {
-                PluginLog.Exception(
-                    "Task04Align: heal label " +
-                    normalized + " failed", ex);
-                return false;
-            }
+            return anyMoved;
         }
 
         // V2 Source: src/align_cad.py:156-380 (mark_deformed)
@@ -258,22 +296,7 @@ namespace PureCS.Tasks
         // V2 Source: src/align_cad.py:304-380
         private static bool IsHexHandle(string handle)
         {
-            if (string.IsNullOrEmpty(handle))
-            {
-                return false;
-            }
-            for (int index = 0;
-                index < handle.Length; index++)
-            {
-                char ch = handle[index];
-                bool isDigit = ch >= '0' && ch <= '9';
-                bool isUpper = ch >= 'A' && ch <= 'F';
-                if (!isDigit && !isUpper)
-                {
-                    return false;
-                }
-            }
-            return true;
+            return CadEntityUtils.IsHexHandle(handle);
         }
     }
 }

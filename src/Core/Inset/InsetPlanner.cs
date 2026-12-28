@@ -186,11 +186,6 @@ namespace PureCS.Core.Inset
                 }
                 result.Rows.Add(row);
             }
-            // Keep unused parameter parity with V2 plan(pieces, objs, dist, to_color)
-            if (toColor < -1000000)
-            {
-                return result;
-            }
             return result;
         }
 

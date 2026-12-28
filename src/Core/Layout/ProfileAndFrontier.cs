@@ -33,7 +33,6 @@ namespace PureCS.Core.Layout
             new OrderedCache<ProfileSourceCacheKey, ProfileSourceCacheEntry>();
         public static readonly OrderedCache<string, object> _LABEL_WINDOW_CACHE =
             new OrderedCache<string, object>();
-        public static readonly object _MIN_LEGAL_CACHE_MISS = new object();
         public const int _DILATION_CACHE_LIMIT = 256;
         public const int _PIECE_PROFILE_CACHE_LIMIT = 384;
         public const int _LABEL_WINDOW_CACHE_LIMIT = 256;
@@ -1091,51 +1090,6 @@ namespace PureCS.Core.Layout
                 TKey evictedKey;
                 TValue evictedValue;
                 cache.PopOldest(out evictedKey, out evictedValue);
-            }
-        }
-
-        // V2 Source: src/core/layout/profile_and_frontier.py:494-503 (_cache_put_bounded)
-        public static void _cache_put_bounded<TKey, TValue>(
-            Dictionary<TKey, TValue> cache,
-            TKey key,
-            TValue value)
-        {
-            _cache_put_bounded(cache, key, value, _PROFILE_SUBCACHE_LIMIT);
-        }
-
-        // V2 Source: src/core/layout/profile_and_frontier.py:494-503 (_cache_put_bounded)
-        public static void _cache_put_bounded<TKey, TValue>(
-            Dictionary<TKey, TValue> cache,
-            TKey key,
-            TValue value,
-            int limit)
-        {
-            cache[key] = value;
-            while (cache.Count > limit)
-            {
-                List<TKey> keys = new List<TKey>(cache.Keys);
-                TKey evictKey = keys[0];
-                string evictText = Convert.ToString(
-                    evictKey, CultureInfo.InvariantCulture);
-                if (evictText == null)
-                {
-                    evictText = "";
-                }
-                for (int index = 1; index < keys.Count; index++)
-                {
-                    string text = Convert.ToString(
-                        keys[index], CultureInfo.InvariantCulture);
-                    if (text == null)
-                    {
-                        text = "";
-                    }
-                    if (string.CompareOrdinal(text, evictText) < 0)
-                    {
-                        evictKey = keys[index];
-                        evictText = text;
-                    }
-                }
-                cache.Remove(evictKey);
             }
         }
     }

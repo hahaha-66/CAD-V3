@@ -40,15 +40,7 @@ namespace PureCS.Jdpaint
         // V2 Source: src/jdpaint_samecolor/path_template.py:168-178 (_descendants)
         public static List<IntPtr> Descendants(IntPtr hwnd)
         {
-            List<IntPtr> found = new List<IntPtr>();
-            Win32Defs.EnumWindowsProc callback = delegate(IntPtr child, IntPtr lParam)
-            {
-                found.Add(child);
-                return true;
-            };
-            Win32Defs.EnumChildWindows(hwnd, callback, IntPtr.Zero);
-            GC.KeepAlive(callback);
-            return found;
+            return Win32Input.ChildWindows(hwnd);
         }
 
         // V2 Source: src/jdpaint_samecolor/path_template.py:184-185 (_clear_status_bar_cache)
@@ -483,7 +475,7 @@ namespace PureCS.Jdpaint
             IntPtr target = cancelBtn != IntPtr.Zero ? cancelBtn : okBtn;
             if (target != IntPtr.Zero)
             {
-                return Win32Defs.PostMessageW(target, PathTemplateConsts.BM_CLICK, UIntPtr.Zero, IntPtr.Zero);
+                return Win32Defs.PostMessageW(target, Win32Defs.BM_CLICK, UIntPtr.Zero, IntPtr.Zero);
             }
             int[] fallbackIds = new int[] { 2, 1, 0 };
             for (int i = 0; i < fallbackIds.Length; i++)
@@ -491,7 +483,7 @@ namespace PureCS.Jdpaint
                 IntPtr button = PathTemplateConsts.GetDlgItem(dialog, fallbackIds[i]);
                 if (button != IntPtr.Zero && Win32Input.IsVisible(button))
                 {
-                    return Win32Defs.PostMessageW(button, PathTemplateConsts.BM_CLICK, UIntPtr.Zero, IntPtr.Zero);
+                    return Win32Defs.PostMessageW(button, Win32Defs.BM_CLICK, UIntPtr.Zero, IntPtr.Zero);
                 }
             }
             return false;
@@ -561,7 +553,7 @@ namespace PureCS.Jdpaint
             }
             if (!Win32Defs.PostMessageW(
                 window.Main,
-                PathTemplateConsts.WM_COMMAND,
+                Win32Defs.WM_COMMAND,
                 new UIntPtr((uint)PathTemplateConsts.TEMPLATE_COMMAND_ID),
                 IntPtr.Zero))
             {
