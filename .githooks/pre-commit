@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+if [ -z "$REPO_ROOT" ]; then
+    echo "PRE-COMMIT ERROR: unable to determine git repo root" >&2
+    exit 1
+fi
+
+GATE_PS1="$REPO_ROOT/tools/gate.ps1"
+if [ ! -f "$GATE_PS1" ]; then
+    echo "PRE-COMMIT ERROR: missing $GATE_PS1" >&2
+    exit 1
+fi
+
+if command -v cygpath >/dev/null 2>&1; then
+    GATE_PS1_WIN="$(cygpath -w "$GATE_PS1")"
+else
+    GATE_PS1_WIN="$GATE_PS1"
+fi
+
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$GATE_PS1_WIN" fast
+exit $?

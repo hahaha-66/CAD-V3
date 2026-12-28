@@ -1,0 +1,356 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace PureCS.Ui
+{
+    /// <summary>
+    /// Win32 window placement, desktop work area clamping, DPI scaling,
+    /// double-buffering, redraw freeze, and smooth titlebar theming helpers.
+    /// Safe on Windows XP SP3 (no dwmapi.dll) and Windows 10/11.
+    /// Zero AutoCAD / Infra.Cad dependencies. Compatible with C# 2.0 / .NET 2.0.
+    /// </summary>
+    public static class Win32WindowHelper
+    {
+        private const int WM_SETREDRAW = 0x000B;
+        private const int WM_NCACTIVATE = 0x0086;
+        private const uint RDW_INVALIDATE = 0x0001;
+        private const uint RDW_ERASE = 0x0004;
+        private const uint RDW_ALLCHILDREN = 0x0080;
+        private const uint RDW_UPDATENOW = 0x0100;
+        private const uint RDW_FRAME = 0x0400;
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOMOVE = 0x0002;
+        private const uint SWP_NOZORDER = 0x0004;
+        private const uint SWP_NOACTIVATE = 0x0010;
+        private const uint SWP_FRAMECHANGED = 0x0020;
+
+        private const int WINDOW_FRAME_MARGIN = 8;
+
+        private static bool _dwmUnavailable = false;
+        private static PropertyInfo _doubleBufferedProp = null;
+        private static bool _doubleBufferedPropResolved = false;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern bool RedrawWindow(IntPtr hWnd, IntPtr lprcUpdate, IntPtr hrgnUpdate, uint flags);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        /// <summary>
+        /// Enables WinForms DoubleBuffered on any Control (including Panel / TableLayoutPanel) via reflection.
+        /// Eliminates flicker on XP and Win10/11 without subclassing every stock control.
+        /// </summary>
+        public static void EnableDoubleBuffer(Control control)
+        {
+            if (control == null) return;
+            try
+            {
+                if (!_doubleBufferedPropResolved)
+                {
+                    _doubleBufferedProp = typeof(Control).GetProperty(
+                        "DoubleBuffered",
+                        BindingFlags.Instance | BindingFlags.NonPublic);
+                    _doubleBufferedPropResolved = true;
+                }
+                if (_doubleBufferedProp != null)
+                {
+                    _doubleBufferedProp.SetValue(control, true, null);
+                }
+            }
+            catch (System.Security.SecurityException ex)
+            {
+                Trace.TraceWarning("EnableDoubleBuffer security error: " + ex.Message);
+            }
+            catch (TargetInvocationException ex)
+            {
+                Trace.TraceWarning("EnableDoubleBuffer invocation error: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Returns the system DPI scale factor relative to 96 DPI (clamped 1.0 - 2.5).
+        /// Safe to call before any Form handle is created.
+        /// </summary>
+        public static float GetSystemDpiScale()
+        {
+            Graphics g = null;
+            try
+            {
+                g = Graphics.FromHwnd(IntPtr.Zero);
+                float s = g.DpiX / 96.0f;
+                if (s < 1.0f) return 1.0f;
+                if (s > 2.5f) return 2.5f;
+                return s;
+            }
+            catch (ArgumentException ex)
+            {
+                Trace.TraceWarning("GetSystemDpiScale failed: " + ex.Message);
+            }
+            catch (ExternalException ex)
+            {
+                Trace.TraceWarning("GetSystemDpiScale GDI error: " + ex.Message);
+            }
+            finally
+            {
+                if (g != null)
+                {
+                    g.Dispose();
+                }
+            }
+            return 1.0f;
+        }
+
+        /// <summary>
+        /// Returns the DPI scale factor relative to 96 DPI (clamped 1.0 - 2.5).
+        /// Falls back to system DPI when control is null or handle is not yet created.
+        /// </summary>
+        public static float GetDpiScale(Control control)
+        {
+            try
+            {
+                if (control != null && !control.IsDisposed && control.IsHandleCreated)
+                {
+                    using (Graphics g = control.CreateGraphics())
+                    {
+                        float s = g.DpiX / 96.0f;
+                        if (s < 1.0f) return 1.0f;
+                        if (s > 2.5f) return 2.5f;
+                        return s;
+                    }
+                }
+            }
+            catch (ArgumentException ex)
+            {
+                Trace.TraceWarning("GetDpiScale failed: " + ex.Message);
+            }
+            catch (ExternalException ex)
+            {
+                Trace.TraceWarning("GetDpiScale GDI error: " + ex.Message);
+            }
+            return GetSystemDpiScale();
+        }
+
+        public static int ScalePx(int px, float dpiScale)
+        {
+            float s = dpiScale < 1.0f ? 1.0f : dpiScale;
+            return (int)Math.Round(px * s);
+        }
+
+        /// <summary>
+        /// Returns the desktop working area (excluding taskbar) for the screen containing referenceControl.
+        /// </summary>
+        public static Rectangle GetWorkArea(Control referenceControl)
+        {
+            try
+            {
+                Screen scr = (referenceControl != null && !referenceControl.IsDisposed)
+                    ? Screen.FromControl(referenceControl)
+                    : Screen.PrimaryScreen;
+                if (scr != null)
+                {
+                    return scr.WorkingArea;
+                }
+            }
+            catch (ArgumentException ex)
+            {
+                Trace.TraceWarning("GetWorkArea failed: " + ex.Message);
+            }
+            return new Rectangle(0, 0, 1024, 728);
+        }
+
+        /// <summary>
+        /// Sizes and clamps a Form to the desktop work area (800x600 safe).
+        /// </summary>
+        public static void FitToWorkArea(Form form, Control owner, int desiredWidth, int desiredHeight, int minWidth, int minHeight)
+        {
+            if (form == null || form.IsDisposed) return;
+            float s = GetDpiScale(owner != null ? owner : (Control)form);
+            int margin = ScalePx(WINDOW_FRAME_MARGIN, s);
+            Rectangle wa = GetWorkArea(owner != null ? owner : (Control)form);
+            int maxW = Math.Max(480, wa.Width - margin * 2);
+            int maxH = Math.Max(360, wa.Height - margin * 2);
+            int w = Math.Min(ScalePx(desiredWidth, s), maxW);
+            int h = Math.Min(ScalePx(desiredHeight, s), maxH);
+            int fitMinW = Math.Min(ScalePx(minWidth, s), w);
+            int fitMinH = Math.Min(ScalePx(minHeight, s), h);
+            form.MinimumSize = new Size(fitMinW, fitMinH);
+            form.Size = new Size(w, h);
+        }
+
+        /// <summary>
+        /// Centers a Form over its owner (or desktop work area) and clamps fully inside the work area.
+        /// </summary>
+        public static void CenterAndClamp(Form form, Form owner)
+        {
+            if (form == null || form.IsDisposed) return;
+            Rectangle wa = GetWorkArea(owner != null ? (Control)owner : (Control)form);
+            int w = form.Width;
+            int h = form.Height;
+            int x;
+            int y;
+            if (owner != null && !owner.IsDisposed && owner.Visible)
+            {
+                x = owner.Left + (owner.Width - w) / 2;
+                y = owner.Top + (owner.Height - h) / 2;
+            }
+            else
+            {
+                x = wa.Left + (wa.Width - w) / 2;
+                y = wa.Top + (wa.Height - h) / 2;
+            }
+            if (x + w > wa.Right) x = wa.Right - w;
+            if (y + h > wa.Bottom) y = wa.Bottom - h;
+            if (x < wa.Left) x = wa.Left;
+            if (y < wa.Top) y = wa.Top;
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new Point(x, y);
+        }
+
+        /// <summary>
+        /// Converts a Color to Win32 COLORREF (0x00BBGGRR).
+        /// </summary>
+        public static int ToColorRef(Color c)
+        {
+            return (c.B << 16) | (c.G << 8) | c.R;
+        }
+
+        /// <summary>
+        /// Best-effort Win10 1809+/Win11 dark titlebar sync. Safe no-op on Windows XP SP3.
+        /// </summary>
+        public static bool ApplyTitleBarTheme(Form form, bool isDark)
+        {
+            if (form == null || form.IsDisposed || !form.IsHandleCreated) return false;
+            if (_dwmUnavailable) return false;
+            if (Environment.OSVersion.Platform != PlatformID.Win32NT) return false;
+            // Windows Vista is major 6; XP is 5.1 (no dwmapi.dll).
+            if (Environment.OSVersion.Version.Major < 10) return false;
+
+            IntPtr hwnd = form.Handle;
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+
+            try
+            {
+                int enabled = isDark ? 1 : 0;
+                int hr = DwmSetWindowAttribute(hwnd, 20, ref enabled, 4);
+                if (hr != 0)
+                {
+                    DwmSetWindowAttribute(hwnd, 19, ref enabled, 4);
+                }
+                ThemePalette pal = isDark ? ThemePalette.Dark : ThemePalette.Light;
+                int captionColor = isDark ? ToColorRef(pal.HeadBg) : unchecked((int)0xFFFFFFFF);
+                int textColor = isDark ? ToColorRef(pal.HeadFg) : unchecked((int)0xFFFFFFFF);
+                DwmSetWindowAttribute(hwnd, 35, ref captionColor, 4);
+                DwmSetWindowAttribute(hwnd, 36, ref textColor, 4);
+
+                if (IsWindowVisible(hwnd))
+                {
+                    SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                    bool isActive = (GetForegroundWindow() == hwnd);
+                    SendMessage(hwnd, WM_NCACTIVATE, new IntPtr(isActive ? 0 : 1), IntPtr.Zero);
+                    SendMessage(hwnd, WM_NCACTIVATE, new IntPtr(isActive ? 1 : 0), IntPtr.Zero);
+                    RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, RDW_INVALIDATE | RDW_UPDATENOW | RDW_FRAME);
+                }
+                return true;
+            }
+            catch (DllNotFoundException ex)
+            {
+                _dwmUnavailable = true;
+                Trace.TraceInformation("dwmapi.dll unavailable (expected on XP): " + ex.Message);
+                return false;
+            }
+            catch (EntryPointNotFoundException ex)
+            {
+                _dwmUnavailable = true;
+                Trace.TraceInformation("DwmSetWindowAttribute unavailable: " + ex.Message);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Suspends native WM_SETREDRAW painting during batch layout or theme updates.
+        /// Dispose restores painting and forces one atomic repaint.
+        /// </summary>
+        public static IDisposable FreezeRedraw(Control control)
+        {
+            return new RedrawFreezeScope(control);
+        }
+
+        private sealed class RedrawFreezeScope : IDisposable
+        {
+            private readonly Control _control;
+            private readonly IntPtr _hwnd;
+            private bool _disposed;
+
+            public RedrawFreezeScope(Control control)
+            {
+                _control = control;
+                _hwnd = IntPtr.Zero;
+                if (control != null && !control.IsDisposed && control.IsHandleCreated)
+                {
+                    IntPtr h = control.Handle;
+                    if (h != IntPtr.Zero && IsWindow(h) && IsWindowVisible(h))
+                    {
+                        _hwnd = h;
+                        SendMessage(_hwnd, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+                    }
+                }
+            }
+
+            public void Dispose()
+            {
+                if (_disposed) return;
+                _disposed = true;
+                if (_hwnd != IntPtr.Zero && _control != null && !_control.IsDisposed && IsWindow(_hwnd))
+                {
+                    SendMessage(_hwnd, WM_SETREDRAW, new IntPtr(1), IntPtr.Zero);
+                    RedrawWindow(_hwnd, IntPtr.Zero, IntPtr.Zero,
+                        RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Smoothly shows a non-modal Form centered over owner with titlebar theme sync.
+        /// </summary>
+        public static void PresentSmooth(Form form, Form owner, bool center, bool isDark)
+        {
+            if (form == null || form.IsDisposed) return;
+            bool wasVisible = form.Visible;
+            if (center && !wasVisible)
+            {
+                CenterAndClamp(form, owner);
+            }
+            if (!wasVisible)
+            {
+                form.Show(owner);
+            }
+            else if (form.WindowState == FormWindowState.Minimized)
+            {
+                form.WindowState = FormWindowState.Normal;
+            }
+            ApplyTitleBarTheme(form, isDark);
+            form.BringToFront();
+            form.Activate();
+        }
+    }
+}

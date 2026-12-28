@@ -1,0 +1,56 @@
+{
+  "acceptance_tests": [
+    "tools\\gate.ps1 verify",
+    "tools\\parity_gate.ps1",
+    "tools\\golden_diff.py"
+  ],
+  "ai_entry_docs": [
+    "AGENTS.md",
+    "START_HERE_FOR_AI.md",
+    "AI_HANDOFF.md",
+    "README.md",
+    "PARITY_CONTRACT.md"
+  ],
+  "build": {
+    "compiler": "C:\\Windows\\Microsoft.NET\\Framework\\v2.0.50727\\csc.exe",
+    "flags": "/platform:x86 /warn:4 /warnaserror+ /optimize+ /codepage:65001",
+    "build_command": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\build.ps1",
+    "verify_command": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\tools\\gate.ps1 verify",
+    "promote_command": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\tools\\release.ps1 -Promote",
+    "output_dir": "dist"
+  },
+  "engine_reference": {
+    "dll": "build/PureCS.Engine.dll",
+    "dll_md5": "c1cede9352880131b3b78ffc46a3c649",
+    "dll_sha256": "A886904153DA5513F9C6C0D773F8841AF2BCB14DA3CF445E80ACBF2F29677533",
+    "dll_size": 999424
+  },
+  "executable_version": "3.0.0.0",
+  "formal_release_reference": {
+    "directory": "dist",
+    "exe": "dist/CAD插件.exe",
+    "exe_md5": "6020af5e83d97e3c8cefb4e3c1967ba5",
+    "exe_sha256": "3E413438507B45FF6957D0095C1D6C21A337561757FA0983E3446AB0153A0492",
+    "exe_size": 1617920
+  },
+  "generated_date": "2026-12-28",
+  "jdpaint_module_version": "3.0.0",
+  "package_kind": "purecs_single_exe_portable",
+  "product": "CAD插件",
+  "product_version": "3.0.0",
+  "product_version_label": "V3.0.0",
+  "release_status": "unreleased_dev",
+  "release_status_label": "开发联调中 / 未封版",
+  "runtime": {
+    "architecture": "x86",
+    "framework": ".NET Framework 2.0",
+    "language": "C# 2.0"
+  },
+  "source_root": ".",
+  "target_environment": {
+    "autocad": "AutoCAD 2007",
+    "jdpaint": "JDPaint 5.21",
+    "dotnet": ".NET Framework 2.0",
+    "os": "Windows XP SP3"
+  }
+}

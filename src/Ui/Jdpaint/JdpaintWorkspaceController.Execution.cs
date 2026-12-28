@@ -1,0 +1,574 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Threading;
+using PureCS.Jdpaint;
+
+namespace PureCS.Ui.Jdpaint
+{
+    public sealed partial class JdpaintWorkspaceController
+    {
+        // ==================== Floating Bar Config ====================
+        public void SetFloatingBarEnabled(bool enabled, bool save)
+        {
+            _config.FloatingBarEnabled = enabled;
+            if (save) SaveTemplateConfigIfChanged();
+            RaiseStateChanged();
+        }
+
+        public void SaveFloatingBarPosition(int x, int y)
+        {
+            _config.FloatingBarX = x;
+            _config.FloatingBarY = y;
+            SaveTemplateConfigIfChanged();
+        }
+
+        private void SaveTemplateConfigIfChanged()
+        {
+            string sig = ComputeConfigSignature(_config);
+            if (sig != null && sig == _lastTemplateConfigSig) return;
+            try
+            {
+                PathTemplate.SaveConfig(_config, _templateConfigPath);
+                _lastTemplateConfigSig = ComputeConfigSignature(_config);
+            }
+            catch (Exception error)
+            {
+                EmitLog("保存精雕模板配置失败：" + error.Message);
+            }
+        }
+
+        private static string ComputeConfigSignature(TemplateConfig cfg)
+        {
+            if (cfg == null) return null;
+            Dictionary<string, object> d = cfg.ToDict();
+            d.Remove("updated");
+            try
+            {
+                return PureCS.Infra.Storage.MiniJson.Serialize(d, false, true, 0);
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("ComputeConfigSignature failed: " + ex.Message);
+                return null;
+            }
+        }
+
+        // ==================== Hotkey & Click-to-Startpoint ====================
+        public void ToggleHotkeyPause()
+        {
+            if (_busy) return;
+            _hotkeyPaused = !_hotkeyPaused;
+            if (_hotkeyPaused)
+            {
+                StopMonitors();
+                EmitLog("设起点触发已临时暂停。");
+            }
+            else
+            {
+                ApplyClickStartpointSetting(false, true);
+                if (_hotkeyManager != null && _config.ClickStartpointEnabled && !_closing)
+                {
+                    StartHotkeyMonitor(null);
+                }
+            }
+            RaiseStateChanged();
+        }
+
+        public bool ApplyClickStartpointSetting(bool save, bool announce)
+        {
+            string key = StartpointClick.NormalizeTriggerKey(_config.ClickStartpointKey);
+            _config.ClickStartpointKey = key;
+            if (save) SaveTemplateConfigIfChanged();
+
+            if (!_config.ClickStartpointEnabled || _hotkeyPaused || _closing)
+            {
+                StopMonitors();
+                if (announce)
+                {
+                    EmitLog(!_config.ClickStartpointEnabled
+                        ? "[点击设起点] 已关闭。"
+                        : "[点击设起点] 已暂停。");
+                }
+                RaiseStateChanged();
+                return false;
+            }
+
+            if (_clickMonitor == null)
+            {
+                _clickMonitor = new StartPointClickMonitor(
+                    OnStartpointClicked,
+                    HotkeyManager.IsJdpaintForeground,
+                    CanClickStartpointTrigger,
+                    delegate(string msg) { EmitLog("[点击设起点] " + msg); });
+            }
+            StartpointMonitorStartResult res = _clickMonitor.Start(key);
+            if (res.Ok)
+            {
+                _config.ClickStartpointKey = res.CanonicalKey;
+                if (announce)
+                {
+                    EmitLog("[点击设起点] 已开启（触发键：" + res.CanonicalKey + "）。");
+                }
+                RaiseStateChanged();
+                return true;
+            }
+            EmitLog("[点击设起点] 启动失败：" + res.Message);
+            RaiseStateChanged();
+            return false;
+        }
+
+        public void SetClickStartpointConfig(bool enabled, string triggerKey, bool startMonitor)
+        {
+            _config.ClickStartpointEnabled = enabled;
+            _config.ClickStartpointKey = StartpointClick.NormalizeTriggerKey(triggerKey);
+            SaveTemplateConfigIfChanged();
+            if (startMonitor)
+            {
+                ApplyClickStartpointSetting(false, true);
+            }
+            else
+            {
+                RaiseStateChanged();
+            }
+        }
+
+        private bool CanClickStartpointTrigger()
+        {
+            return !_hotkeyPaused && !_closing && !_busy && _config.ClickStartpointEnabled;
+        }
+
+        private void OnStartpointClicked(int sx, int sy)
+        {
+            PostUi(delegate { HandleClickStartpoint(sx, sy); });
+        }
+
+        private void HandleClickStartpoint(int sx, int sy)
+        {
+            if (_hotkeyPaused || _closing || _busy || !_config.ClickStartpointEnabled) return;
+            if (!HotkeyManager.IsJdpaintForeground()) return;
+            long nowTicks = DateTime.UtcNow.Ticks;
+            if (nowTicks - _clickLastTriggerTicks < TimeSpan.TicksPerMillisecond * 500) return;
+            _clickLastTriggerTicks = nowTicks;
+
+            string templateName = ResolveExecutionTemplateName();
+            SetBusy(true);
+            EmitLog("[点击设起点] 正在将点击位置设为图形起点…");
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                StartpointResult sr = null;
+                try
+                {
+                    sr = StartpointClick.SetStartpointAtScreenPos(
+                        sx, sy, IntPtr.Zero,
+                        delegate(string msg) { EmitLog("[点击设起点] " + msg); },
+                        2.0);
+                    EmitLog("[点击设起点] " + (sr != null ? sr.Message : "已完成"));
+                }
+                catch (Exception ex)
+                {
+                    EmitLog("[点击设起点] 设置起点异常：" + ex.Message);
+                }
+                bool ok = (sr != null && sr.Ok);
+                PostUi(delegate
+                {
+                    _lastRunOutcome = ok ? "ok" : "error";
+                    SetBusy(false);
+                    if (ok && !_closing && !string.IsNullOrEmpty(templateName))
+                    {
+                        GenerateToolpaths("hotkey");
+                    }
+                });
+            });
+        }
+
+        public bool StartHotkeyMonitor(string hotkeyStr)
+        {
+            if (_closing) return false;
+            string hk = string.IsNullOrEmpty(hotkeyStr) ? _config.Hotkey : hotkeyStr.Trim();
+            if (string.IsNullOrEmpty(hk)) hk = "F9";
+            if (_hotkeyManager == null)
+            {
+                _hotkeyManager = new HotkeyManager(
+                    OnGlobalHotkeyPressed,
+                    HotkeyManager.IsJdpaintForeground,
+                    1088,
+                    delegate(bool isError, string msg)
+                    {
+                        EmitLog((isError ? "[快捷键警告] " : "[快捷键] ") + msg);
+                    });
+            }
+            HotkeyStartResult res = _hotkeyManager.Start(hk);
+            if (res.Success)
+            {
+                _config.Hotkey = res.Canonical;
+                EmitLog("[快捷键] " + res.Message);
+                RaiseStateChanged();
+                return true;
+            }
+            EmitLog("[快捷键] 启动失败：" + res.Message);
+            RaiseStateChanged();
+            return false;
+        }
+
+        private void OnGlobalHotkeyPressed()
+        {
+            if (_hotkeyPaused || _closing) return;
+            if (!HotkeyManager.IsJdpaintForeground()) return;
+            long nowTicks = DateTime.UtcNow.Ticks;
+            if (nowTicks - _hotkeyLastTriggerTicks < TimeSpan.TicksPerMillisecond * 500) return;
+            _hotkeyLastTriggerTicks = nowTicks;
+            if (_busy)
+            {
+                _hotkeyPending = 1;
+                EmitLog("[快捷键] 上一条刀路仍在计算，已排队等待。");
+                return;
+            }
+            PostUi(delegate { GenerateToolpaths("hotkey"); });
+        }
+
+        private void StopMonitors()
+        {
+            if (_hotkeyManager != null)
+            {
+                try { _hotkeyManager.Stop(); }
+                catch (Exception ex) { Trace.TraceWarning("HotkeyManager.Stop error: " + ex.Message); }
+            }
+            if (_clickMonitor != null)
+            {
+                try { _clickMonitor.Stop(); }
+                catch (Exception ex) { Trace.TraceWarning("StartPointClickMonitor.Stop error: " + ex.Message); }
+            }
+        }
+
+        // ==================== Live Probe & Background Execution ====================
+        public void RefreshJdpaintStatusAsync(bool manual)
+        {
+            if (_closing || _busy) return;
+            if (Interlocked.CompareExchange(ref _probeRunning, 1, 0) != 0) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                bool connected = false;
+                string title = "";
+                int? selCount = null;
+                try
+                {
+                    WindowInfo w = Win32Input.FindMainWindow(0);
+                    if (w != null && Win32Defs.IsWindow(w.Main))
+                    {
+                        connected = true;
+                        title = w.Title ?? "";
+                        selCount = PathTemplate.SelectionCount(w, null);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceInformation("JDPaint status probe missed: " + ex.Message);
+                    connected = false;
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _probeRunning, 0);
+                }
+                if (_closing) return;
+                PostUi(delegate
+                {
+                    _connected = connected;
+                    _windowTitle = title;
+                    _selectionCount = selCount;
+                    EventHandler<JdpaintConnectionEventArgs> h = ConnectionStatusChanged;
+                    if (h != null) h(this, new JdpaintConnectionEventArgs(connected, title, selCount));
+                    if (manual)
+                    {
+                        EmitLog(connected
+                            ? ("精雕连接检测：已连接（已选 " + (selCount.HasValue ? selCount.Value.ToString(CultureInfo.InvariantCulture) : "未知") + " 个对象）")
+                            : "精雕连接检测：未检测到 JDPaint 5.21 窗口");
+                    }
+                });
+            });
+        }
+
+        public void ReadNativeTemplates(bool auto, bool forceWindowProbe)
+        {
+            if (_busy) return;
+            MthChoicesResult res = ReadMthChoicesCached();
+            if (res.Choices.Count > 0)
+            {
+                _activeMthPath = res.HitPath;
+                ApplyNativeChoices(res.Choices);
+                UpdateMethodStatus();
+                RebuildPreview();
+                if (!forceWindowProbe)
+                {
+                    if (!auto)
+                    {
+                        EmitLog(string.Format(
+                            CultureInfo.InvariantCulture,
+                            "已从本地 Method.mth 刷新 {0} 个精雕模板（未打断精雕窗口）。",
+                            res.Choices.Count));
+                    }
+                    return;
+                }
+            }
+
+            StartBackgroundTask("probe_templates", delegate
+            {
+                WindowInfo w = Win32Input.FindMainWindow(0);
+                if (w == null || !Win32Defs.IsWindow(w.Main))
+                {
+                    throw new TemplateError("未检测到 JDPaint 5.21 主窗口。");
+                }
+                List<TemplateItem> rawItems;
+                List<string> probed = PathTemplate.ProbeTemplates(
+                    w, 12.0, delegate(string m) { EmitLog(m); }, out rawItems);
+                return probed;
+            }, delegate(object resultObj)
+            {
+                List<string> probed = resultObj as List<string>;
+                if (probed != null && probed.Count > 0)
+                {
+                    SetNativeChoiceValues(probed, _selectedTemplate);
+                    SetRunStatus("已从精雕刷新 " + probed.Count.ToString(CultureInfo.InvariantCulture) + " 个模板。", STATUS_SUCCESS);
+                }
+            }, "正在读取精雕路径模板列表…");
+        }
+
+        public void CalibrateNativeTemplate()
+        {
+            if (_busy) return;
+            string tplName = ResolveExecutionTemplateName();
+            if (string.IsNullOrEmpty(tplName))
+            {
+                SetRunStatus("请先选择一个精雕模板后再核对。", STATUS_WARNING);
+                return;
+            }
+            if (PathTemplateWizardOps.WizardBridge == null)
+            {
+                SetRunStatus("当前精雕向导桥接尚未注册，暂不能执行实机只读核对。", STATUS_WARNING);
+                EmitLog("核对精雕已跳过：PathTemplateWizardOps.WizardBridge 尚未注册。");
+                return;
+            }
+            ToolLibrary lib = _library;
+            StartBackgroundTask("calibrate_template", delegate
+            {
+                WindowInfo w = Win32Input.FindMainWindow(0);
+                if (w == null || !Win32Defs.IsWindow(w.Main))
+                {
+                    throw new TemplateError("未检测到 JDPaint 5.21 主窗口。");
+                }
+                return PathTemplate.ReadTemplateWizardDetails(w, tplName, lib, 20.0, delegate(string m) { EmitLog(m); });
+            }, delegate(object resultObj)
+            {
+                Dictionary<string, object> details = resultObj as Dictionary<string, object>;
+                if (details != null)
+                {
+                    RebuildPreview();
+                    SetRunStatus("已从精雕实机核对模板“" + tplName + "”参数（只读，未修改模板）。", STATUS_SUCCESS);
+                    EmitLog("[完成] 精雕模板“" + tplName + "”实机参数核对完成。");
+                }
+            }, "正在从精雕编辑向导只读核对模板“" + tplName + "”…");
+        }
+
+        public void GenerateToolpaths(string source)
+        {
+            if (_busy)
+            {
+                if (source == "hotkey") EmitLog("[快捷键] 正在处理上一条刀路，请稍候…");
+                return;
+            }
+            string tplName = ResolveExecutionTemplateName();
+            if (string.IsNullOrEmpty(tplName))
+            {
+                ParameterError err = new ParameterError("当前没有选择精雕模板。请从首页“精雕模板”下拉菜单选择，或点“刷新模板”。");
+                RaiseFaultAdvice(err.Message, false);
+                return;
+            }
+            _lastWorkerSource = string.IsNullOrEmpty(source) ? "card" : source;
+            _cancelRequested = false;
+            JdpaintCancelState.Clear();
+            EmitLog("[精雕生成] 触发来源=" + _lastWorkerSource + "，目标模板=“" + tplName + "”");
+
+            StartBackgroundTask("generate_template", delegate
+            {
+                WindowInfo w = Win32Input.FindMainWindow(0);
+                if (w == null || !Win32Defs.IsWindow(w.Main))
+                {
+                    throw new TemplateError("未检测到 JDPaint 5.21 主窗口，请先打开图纸并选中图形。");
+                }
+                Win32Input.EnsureSameDrawing(w);
+                return PathTemplate.ApplyTemplate(
+                    w,
+                    tplName,
+                    240.0,
+                    delegate(string m) { EmitLog(m); },
+                    delegate { return _cancelRequested || JdpaintCancelState.Requested(); });
+            }, delegate(object resultObj)
+            {
+                TemplateApplyResult res = resultObj as TemplateApplyResult;
+                string selText = (res != null && res.Selection.HasValue)
+                    ? (res.Selection.Value.ToString(CultureInfo.InvariantCulture) + " 个对象")
+                    : "未知";
+                SetRunStatus("[完成] 刀路已生成：模板“" + tplName + "”，选择=" + selText, STATUS_SUCCESS);
+                EmitLog("[完成] 精雕模板生成完成：模板=" + tplName + "，选择=" + selText);
+                if (_hotkeyPending > 0)
+                {
+                    _hotkeyPending = 0;
+                    long nowTicks = DateTime.UtcNow.Ticks;
+                    if (nowTicks - _hotkeyLastTriggerTicks >= TimeSpan.TicksPerMillisecond * 500)
+                    {
+                        _hotkeyLastTriggerTicks = nowTicks;
+                        GenerateToolpaths("hotkey");
+                    }
+                }
+            }, "正在精雕中应用模板“" + tplName + "”…");
+        }
+
+        public void RequestCancel()
+        {
+            _cancelRequested = true;
+            _hotkeyPending = 0;
+            JdpaintCancelState.Request();
+            EmitLog("!! 已请求中断精雕任务，正在退出等待并检查残留向导…");
+            SetRunStatus("正在中断精雕任务…", STATUS_WARNING);
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    WindowInfo win = Win32Input.FindMainWindow(0);
+                    if (win == null || !Win32Defs.IsWindow(win.Main)) return;
+                    IntPtr dialog = ToolpathWizardBridge.Instance.FindOpenWizard(win);
+                    if (dialog != IntPtr.Zero)
+                    {
+                        IToolpathWizardSession session = ToolpathWizardBridge.Instance.CreateWizardSession(win, dialog);
+                        if (session != null)
+                        {
+                            session.Cancel();
+                            EmitLog("  已关闭精雕残留路径向导。");
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    EmitLog("  检查或关闭精雕残留路径向导时出错：" + ex.Message);
+                }
+            });
+        }
+
+        public string ResolveExecutionTemplateName()
+        {
+            string name = (_selectedTemplate ?? "").Trim();
+            if (!string.IsNullOrEmpty(name)) return name;
+            name = (_config.NativeTemplate ?? "").Trim();
+            if (!string.IsNullOrEmpty(name)) return name;
+            Scheme s = FindScheme(_activeSchemeName);
+            if (s != null)
+            {
+                return !string.IsNullOrEmpty(s.NativeTemplate) ? s.NativeTemplate : s.Name;
+            }
+            return "";
+        }
+
+        private delegate object WorkerBody();
+        private delegate void WorkerSuccess(object result);
+
+        private void StartBackgroundTask(string mode, WorkerBody body, WorkerSuccess onSuccess, string statusText)
+        {
+            _cancelRequested = false;
+            JdpaintCancelState.Clear();
+            _lastRunOutcome = "ok";
+            SetBusy(true);
+            SetRunStatus(statusText, STATUS_INFO);
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                object result = null;
+                Exception error = null;
+                try
+                {
+                    result = body();
+                }
+                catch (Exception ex)
+                {
+                    error = ex;
+                }
+
+                PostUi(delegate
+                {
+                    if (_closing) return;
+                    if (error != null)
+                    {
+                        _lastRunOutcome = _cancelRequested ? "warning" : "error";
+                        SetBusy(false);
+                        string shortErr = FirstLine(error.Message);
+                        EmitLog("执行失败（" + mode + "）：" + error.Message);
+                        if (mode == "generate_template" && !_cancelRequested)
+                        {
+                            RaiseFaultAdvice(error.Message, false);
+                        }
+                        else
+                        {
+                            SetRunStatus("执行失败：" + shortErr, STATUS_DANGER);
+                        }
+                        return;
+                    }
+                    _lastRunOutcome = "ok";
+                    SetBusy(false);
+                    if (onSuccess != null) onSuccess(result);
+                });
+            });
+        }
+
+        private void RaiseFaultAdvice(string errorText, bool showDialog)
+        {
+            string shortErr = FirstLine(errorText);
+            if (shortErr.Length > 120) shortErr = shortErr.Substring(0, 120) + "...";
+            FaultAdvice advice = new FaultAdvice();
+            advice.TaskName = "jdpaint_samecolor";
+            advice.Title = "精雕同色出刀路：任务执行出错";
+            advice.Reason = "精雕刀路生成失败：" + shortErr;
+            advice.Steps.Add("确认 JDPaint 5.21 已打开图纸并选中至少 1 个图形；");
+            advice.Steps.Add("在参数设置中刷新精雕模板库 Method.mth 与刀具库 ToolLib.tst；");
+            advice.Steps.Add("点击下方“查看运行日志”查看详细排查信息。");
+            advice.TechnicalDetail = shortErr;
+            advice.Severity = "danger";
+
+            SetRunStatus(shortErr + "（点击底部状态条查看详情）", STATUS_DANGER);
+            EmitLog("[精雕生成] " + shortErr);
+
+            EventHandler<JdpaintFaultAdviceEventArgs> h = FaultAdviceRaised;
+            if (h != null) h(this, new JdpaintFaultAdviceEventArgs(advice, showDialog));
+            if (_attachedMainForm != null && !_attachedMainForm.IsDisposed)
+            {
+                MainForm target = _attachedMainForm;
+                PostUi(delegate
+                {
+                    if (target != null && !target.IsDisposed)
+                    {
+                        target.SetFaultAdvice(advice, showDialog);
+                    }
+                });
+            }
+        }
+
+        private static string FirstLine(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "未知错误";
+            int idx = text.IndexOf('\n');
+            string line = idx >= 0 ? text.Substring(0, idx) : text;
+            return line.Trim();
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _closing = true;
+            _cancelRequested = true;
+            StopMonitors();
+            AttachMainForm(null);
+        }
+    }
+}

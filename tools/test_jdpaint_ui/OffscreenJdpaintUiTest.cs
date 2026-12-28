@@ -1,0 +1,367 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
+using PureCS.Jdpaint;
+using PureCS.Ui;
+using PureCS.Ui.Jdpaint;
+
+namespace PureCS.Tests
+{
+    public static class OffscreenJdpaintUiTest
+    {
+        private static int _passed = 0;
+
+        private static void AssertTrue(bool cond, string message)
+        {
+            if (!cond)
+            {
+                throw new InvalidOperationException("ASSERT FAILED: " + message);
+            }
+            _passed++;
+        }
+
+        private static void AssertEqual(object expected, object actual, string message)
+        {
+            string e = expected == null ? "<null>" : expected.ToString();
+            string a = actual == null ? "<null>" : actual.ToString();
+            if (e != a)
+            {
+                throw new InvalidOperationException("ASSERT FAILED: " + message + " (expected=" + e + ", actual=" + a + ")");
+            }
+            _passed++;
+        }
+
+        [STAThread]
+        public static int Main()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "purecs_jd_ui_test_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            ToolLibraryReader.SettingsFolderOverride = delegate { return tempDir; };
+
+            try
+            {
+                string schemePath = Path.Combine(tempDir, "schemes.json");
+                string cfgPath = Path.Combine(tempDir, "path_template_cfg.json");
+
+                // 1. Controller initialization (startMonitors=false: zero hooks, zero JDPaint launch)
+                PathTemplateWizardOps.WizardBridge = null;
+                using (JdpaintWorkspaceController ctrl = new JdpaintWorkspaceController(schemePath, cfgPath, null))
+                {
+                    AssertTrue(PathTemplateWizardOps.WizardBridge != null, "WizardBridge auto-registered after controller construction");
+                    List<string> logs = new List<string>();
+                    ctrl.LogMessage += delegate(object s, JdpaintLogEventArgs e)
+                    {
+                        logs.Add(e.Message);
+                    };
+
+                    ctrl.Initialize(false);
+                    AssertTrue(!ctrl.IsBusy, "Controller initially idle");
+                    AssertTrue(ctrl.FloatingBarEnabled, "Floating bar default enabled");
+                    AssertTrue(ctrl.ClickStartpointEnabled, "Click startpoint default enabled");
+                    AssertEqual("Alt", ctrl.EffectiveTriggerKey, "Default trigger key Alt");
+
+                    // 2. SchemeStore CRUD + .bak verification
+                    Scheme s1 = new Scheme(
+                        "亚克力切割_3mm",
+                        new ContourParameters("向外偏移", 0.0, 3.0, 0.0, 0.0),
+                        new ToolParameters("直刀", "D3.0", "圆弧", 0.01, "逆铣优先", "区域优先"),
+                        new CuttingParameters(18000, 12.0, 1.5, 0.0, 0.5, 0.5, "关闭"),
+                        new PathParameters("向外偏移", false, 0.0, false, false, "直线相切", 2.0, 3.0, 90.0, "缩短进刀长度", "轮廓起点"),
+                        JdpaintParameters.EXECUTION_NATIVE,
+                        "亚克力_3mm");
+                    ctrl.SaveScheme(s1);
+                    AssertTrue(File.Exists(schemePath), "schemes.json created");
+                    AssertEqual(1, ctrl.Schemes.Count, "1 scheme saved");
+
+                    Scheme s2 = new Scheme(
+                        "铝塑板开槽_4mm",
+                        new ContourParameters("关闭", 0.0, 4.0, 0.0, 0.0),
+                        new ToolParameters("V刀", "V90", "直线", 0.01, "顺铣优先", "区域优先"),
+                        new CuttingParameters(16000, 10.0, 2.0, 0.0, 0.5, 0.5, "关闭"),
+                        new PathParameters("关闭", false, 0.0, false, false, "关闭", 2.0, 3.0, 90.0, "缩短进刀长度", "轮廓起点"),
+                        JdpaintParameters.EXECUTION_NATIVE,
+                        "铝塑板_4mm");
+                    ctrl.SaveScheme(s2);
+                    AssertTrue(File.Exists(schemePath + ".bak"), "schemes.json.bak created on second save");
+                    AssertEqual(2, ctrl.Schemes.Count, "2 schemes saved");
+
+                    // Cross-field validation: CutDepth > MachiningDepth
+                    bool caughtDepth = false;
+                    try
+                    {
+                        Scheme bad = new Scheme(
+                            "坏方案",
+                            new ContourParameters("向外偏移", 0.0, 2.0, 0.0, 0.0),
+                            new ToolParameters("直刀", "D3.0"),
+                            new CuttingParameters(16000, 6.0, 5.0, 0.0, 0.5, 0.5, "关闭"),
+                            new PathParameters());
+                        ctrl.SaveScheme(bad);
+                    }
+                    catch (ParameterError)
+                    {
+                        caughtDepth = true;
+                    }
+                    AssertTrue(caughtDepth, "CutDepth > MachiningDepth rejected");
+
+                    // Delete scheme
+                    ctrl.DeleteScheme("铝塑板开槽_4mm");
+                    AssertEqual(1, ctrl.Schemes.Count, "1 scheme left after delete");
+
+                    // Reload in a fresh store to prove disk persistence
+                    List<SchemeIssue> issues;
+                    List<Scheme> reloaded = new SchemeStore(schemePath).Load(out issues);
+                    AssertEqual(1, reloaded.Count, "Reloaded 1 scheme from disk");
+                    AssertEqual(0, issues.Count, "0 store issues");
+                    AssertEqual("亚克力切割_3mm", reloaded[0].Name, "Reloaded scheme name matches");
+
+                    // Template list & selection
+                    ctrl.SetNativeChoiceValues(new string[] { "模板A", "模板B", "模板C" }, "模板B");
+                    AssertEqual(3, ctrl.NativeTemplateLabels.Count, "3 templates loaded");
+                    AssertEqual("模板B", ctrl.SelectedTemplate, "Preferred template selected");
+                    ctrl.SetSelectedTemplate("模板C", true);
+                    AssertEqual("模板C", ctrl.SelectedTemplate, "Switched to 模板C");
+
+                    // Verify preview builds 4 groups from scheme
+                    JdpaintTemplatePreviewSnapshot preview =
+                        JdpaintWorkspaceController.BuildPreviewFromScheme(s1, null, s1.Name);
+                    AssertEqual(4, preview.Groups.Count, "Preview has 4 wizard groups");
+                    AssertEqual("1 轮廓切割", preview.Groups[0].Section, "Group 1 title");
+                    AssertEqual("4 加工路径", preview.Groups[3].Section, "Group 4 title");
+
+                    // 3. Test JdpaintFloatingBarForm (offscreen, never calling Show!)
+                    using (JdpaintFloatingBarForm bar = new JdpaintFloatingBarForm(100, 120))
+                    {
+                        AssertEqual(JdpaintFloatingBarForm.CARD_WIDTH, bar.Width, "Floating bar width 215");
+                        AssertEqual(FormBorderStyle.None, bar.FormBorderStyle, "Floating bar borderless");
+                        AssertTrue(bar.TopMost, "Floating bar TopMost");
+                        AssertTrue(!bar.ShowInTaskbar, "Floating bar hidden from taskbar");
+
+                        bar.SetChoices(ctrl.NativeTemplateLabels, "模板A");
+                        AssertEqual("模板A", bar.SelectedTemplate, "Bar initial template A");
+                        bool stepped = bar.StepChoice(1);
+                        AssertTrue(stepped, "Bar StepChoice(+1) succeeded");
+                        AssertEqual("模板B", bar.SelectedTemplate, "Bar stepped to B");
+                        bar.StepChoice(-2);
+                        AssertEqual("模板C", bar.SelectedTemplate, "Bar wrapped to C");
+
+                        bar.SetCollapsed(true);
+                        AssertTrue(bar.IsCollapsed, "Bar collapsed");
+                        AssertEqual(JdpaintFloatingBarForm.COLLAPSED_HEIGHT, bar.Height, "Bar collapsed height");
+                        bar.SetCollapsed(false);
+                        AssertTrue(!bar.IsCollapsed, "Bar expanded");
+                        AssertEqual(JdpaintFloatingBarForm.EXPANDED_HEIGHT, bar.Height, "Bar expanded height");
+
+                        bar.SetTriggerStatus(true, true, "Q");
+                        AssertTrue(bar.TriggerPaused, "Bar trigger paused");
+                        AssertEqual("Q", bar.TriggerKey, "Bar trigger key Q");
+
+                        Rectangle wa = new Rectangle(0, 0, 1024, 728);
+                        Point snapped = JdpaintFloatingBarForm.SnapToNearestEdge(8, 100, 215, 128, wa, 16);
+                        AssertEqual(0, snapped.X, "Snapped to left edge");
+                        Point clamped = bar.ClampToWorkArea(2000, -50, wa);
+                        AssertEqual(1024 - 215, clamped.X, "Clamped X inside work area");
+                        AssertEqual(0, clamped.Y, "Clamped Y inside work area");
+
+                        // Dual theme switch on floating bar
+                        bar.ApplyTheme(ThemePalette.Dark);
+                        bar.ApplyTheme(ThemePalette.Light);
+                    }
+
+                    // 4. Test JdpaintSchemeEditorForm (offscreen)
+                    using (JdpaintSchemeEditorForm editor = new JdpaintSchemeEditorForm(ctrl))
+                    {
+                        AssertEqual(5, editor.WizardTabs.TabPages.Count, "Scheme editor has 5 tabs");
+                        editor.ApplySchemeToForm(s1);
+                        AssertEqual("亚克力切割_3mm", editor.CurrentSchemeName, "Editor loaded s1 name");
+                        Scheme built = editor.BuildSchemeFromForm(null);
+                        AssertEqual(3.0, built.Contour.MachiningDepth, "Built depth matches");
+                        AssertEqual("轮廓起点", built.Path.ApproachPosition, "Built approach position matches");
+                        editor.RefreshVerifyPreview();
+                        editor.ApplyTheme(ThemePalette.Dark);
+                        editor.ApplyTheme(ThemePalette.Light);
+                        editor.AllowRealClose();
+                    }
+
+                    // 5. Test JdpaintHomePanel mounted into MainForm (offscreen)
+                    using (MainForm main = new MainForm())
+                    using (JdpaintHomePanel home = new JdpaintHomePanel(ctrl))
+                    {
+                        main.SetJdpaintHomeControl(home);
+                        home.AttachHostMainForm(main);
+                        main.SwitchPage(MainForm.PAGE_SAMECOLOR);
+                        AssertEqual(MainForm.PAGE_SAMECOLOR, main.ActivePage, "MainForm switched to samecolor page");
+
+                        home.SyncFromController();
+                        AssertTrue(home.GenerateCardChipText.IndexOf("模板C", StringComparison.Ordinal) >= 0, "Card 01 chip shows active template");
+                        AssertEqual("已开启", home.FloatingBarCardBadgeText, "Card 02 badge initially 已开启");
+
+                        bool toggledOff = home.ToggleFloatingBar(false);
+                        AssertTrue(!toggledOff, "Floating bar toggled off");
+                        AssertEqual("已关闭", home.FloatingBarCardBadgeText, "Card 02 badge updated to 已关闭");
+                        bool toggledOn = home.ToggleFloatingBar(false);
+                        AssertTrue(toggledOn, "Floating bar toggled back on");
+                        AssertEqual("已开启", home.FloatingBarCardBadgeText, "Card 02 badge updated back to 已开启");
+
+                        // Verify offscreen EnsureFloatingBar + EnsureSchemeEditor + theme & font switches
+                        JdpaintFloatingBarForm mountedBar = home.EnsureFloatingBar();
+                        AssertTrue(mountedBar != null, "EnsureFloatingBar returned instance");
+                        JdpaintSchemeEditorForm mountedEditor = home.EnsureSchemeEditor();
+                        AssertTrue(mountedEditor != null, "EnsureSchemeEditor returned instance");
+
+                        ThemePalette.SetActiveMode(ThemePalette.MODE_DARK);
+                        home.ApplyTheme(ThemePalette.Dark);
+                        ThemePalette.SetActiveFontScale(ThemePalette.FONT_SCALE_STANDARD);
+                        home.ApplyTheme(ThemePalette.Dark);
+                        ThemePalette.SetActiveMode(ThemePalette.MODE_LIGHT);
+                        ThemePalette.SetActiveFontScale(ThemePalette.FONT_SCALE_LARGE);
+                        home.ApplyTheme(ThemePalette.Light);
+
+                        // Verify log forwarding reached controller subscribers
+                        ctrl.EmitLog("离屏日志测试消息");
+                        AssertTrue(logs.Count > 0, "Log events forwarded");
+
+                        // Verify SchemeStore survives floating bar config save
+                        ctrl.SaveFloatingBarPosition(320, 180);
+                        AssertEqual(320, ctrl.Config.FloatingBarX.Value, "Saved floating bar X");
+                        AssertEqual(180, ctrl.Config.FloatingBarY.Value, "Saved floating bar Y");
+                    }
+
+                    // 5b. Verify _controlStrip wraps cleanly at narrow width (680px) with zero clipping or overlap
+                    using (JdpaintHomePanel narrowHome = new JdpaintHomePanel(ctrl))
+                    {
+                        narrowHome.CreateControl();
+                        narrowHome.Size = new Size(680, 500);
+                        narrowHome.PerformLayout();
+                        string[] expectedBtnTexts = new string[]
+                        {
+                            "检测", "暂停触发", "刷新模板", "核对精雕", "方案编辑", "精雕设置"
+                        };
+                        List<Button> stripButtons = new List<Button>();
+                        CollectStripButtons(narrowHome, expectedBtnTexts, stripButtons);
+                        AssertEqual(expectedBtnTexts.Length, stripButtons.Count, "Found all 6 control strip buttons");
+                        Control stripParent = stripButtons[0].Parent;
+                        AssertTrue(stripParent != null, "Control strip parent exists");
+                        int stripW = stripParent.ClientSize.Width;
+                        int stripH = stripParent.ClientSize.Height;
+                        for (int i = 0; i < stripButtons.Count; i++)
+                        {
+                            Button b = stripButtons[i];
+                            AssertTrue(b.Left >= 0, "Strip button Left >= 0: " + b.Text);
+                            AssertTrue(b.Top >= 0, "Strip button Top >= 0: " + b.Text);
+                            AssertTrue(b.Right <= stripW, "Strip button Right <= strip ClientWidth: " + b.Text + " (" + b.Right + ">" + stripW + ")");
+                            AssertTrue(b.Bottom <= stripH, "Strip button Bottom <= strip ClientHeight: " + b.Text + " (" + b.Bottom + ">" + stripH + ")");
+                            for (int j = i + 1; j < stripButtons.Count; j++)
+                            {
+                                AssertTrue(!b.Bounds.IntersectsWith(stripButtons[j].Bounds),
+                                    "Strip buttons do not overlap: " + b.Text + " vs " + stripButtons[j].Text);
+                            }
+                        }
+                    }
+                    // 6. Verify GenerateToolpaths never auto-pops FaultAdvisor dialog
+                    // 6a. Empty template path
+                    string emptySchemePath = Path.Combine(tempDir, "empty_schemes.json");
+                    string emptyCfgPath = Path.Combine(tempDir, "empty_cfg.json");
+                    using (JdpaintWorkspaceController emptyCtrl = new JdpaintWorkspaceController(
+                        emptySchemePath, emptyCfgPath, delegate(MethodInvoker action) { action(); }))
+                    {
+                        List<JdpaintFaultAdviceEventArgs> emptyFaults = new List<JdpaintFaultAdviceEventArgs>();
+                        emptyCtrl.FaultAdviceRaised += delegate(object s, JdpaintFaultAdviceEventArgs e)
+                        {
+                            emptyFaults.Add(e);
+                        };
+                        emptyCtrl.GenerateToolpaths("card");
+                        AssertEqual(1, emptyFaults.Count, "Empty template raises fault advice once");
+                        AssertTrue(!emptyFaults[0].ShowDialog, "Empty template must not auto-show FaultAdvisor dialog");
+                        AssertEqual(JdpaintWorkspaceController.STATUS_DANGER, emptyCtrl.RunStatusLevel, "Empty template sets danger status");
+                    }
+
+                    // 6b. Missing JDPaint main window path (only when JDPaint is not currently running)
+                    WindowInfo liveJd = null;
+                    try
+                    {
+                        liveJd = Win32Input.FindMainWindow(0);
+                    }
+                    catch (WindowError)
+                    {
+                        liveJd = null;
+                    }
+                    if (liveJd == null || !Win32Defs.IsWindow(liveJd.Main))
+                    {
+                        List<JdpaintFaultAdviceEventArgs> raisedFaults = new List<JdpaintFaultAdviceEventArgs>();
+                        System.Threading.ManualResetEvent faultEvent = new System.Threading.ManualResetEvent(false);
+                        try
+                        {
+                            ctrl.SetUiInvoker(delegate(MethodInvoker action) { action(); });
+                            ctrl.FaultAdviceRaised += delegate(object s, JdpaintFaultAdviceEventArgs e)
+                            {
+                                raisedFaults.Add(e);
+                                faultEvent.Set();
+                            };
+                            ctrl.SetSelectedTemplate("测试模板_不存在窗口", false);
+                            ctrl.GenerateToolpaths("card");
+                            AssertTrue(faultEvent.WaitOne(5000, false), "Missing JDPaint window raises fault advice within 5s");
+                            AssertEqual(1, raisedFaults.Count, "Missing JDPaint window raises fault advice once");
+                            AssertTrue(!raisedFaults[0].ShowDialog, "Missing JDPaint window must not auto-show FaultAdvisor dialog");
+                            AssertEqual(JdpaintWorkspaceController.STATUS_DANGER, ctrl.RunStatusLevel, "Missing JDPaint window sets danger status");
+                            AssertTrue(raisedFaults[0].Advice != null && raisedFaults[0].Advice.Reason.IndexOf("JDPaint", StringComparison.Ordinal) >= 0,
+                                "Missing JDPaint advice mentions JDPaint");
+                        }
+                        finally
+                        {
+                            faultEvent.Close();
+                        }
+                    }
+                    else
+                    {
+                        Console.WriteLine("  [SKIP] Live JDPaint window detected; skipped 6b missing-window execution test.");
+                    }
+                }
+
+                Console.WriteLine("PASS: OffscreenJdpaintUiTest completed (" + _passed + " assertions passed).");
+                return 0;
+            }
+            finally
+            {
+                ToolLibraryReader.SettingsFolderOverride = null;
+                if (Directory.Exists(tempDir))
+                {
+                    try
+                    {
+                        Directory.Delete(tempDir, true);
+                    }
+                    catch (IOException ex)
+                    {
+                        Console.Error.WriteLine("Temp cleanup warning: " + ex.Message);
+                    }
+                }
+            }
+        }
+
+        private static void CollectStripButtons(Control root, string[] targetTexts, List<Button> results)
+        {
+            if (root == null) return;
+            for (int i = 0; i < root.Controls.Count; i++)
+            {
+                Control child = root.Controls[i];
+                Button btn = child as Button;
+                if (btn != null)
+                {
+                    for (int t = 0; t < targetTexts.Length; t++)
+                    {
+                        if (btn.Text == targetTexts[t] && !results.Contains(btn))
+                        {
+                            results.Add(btn);
+                            break;
+                        }
+                    }
+                }
+                if (child.Controls.Count > 0)
+                {
+                    CollectStripButtons(child, targetTexts, results);
+                }
+            }
+        }
+    }
+}

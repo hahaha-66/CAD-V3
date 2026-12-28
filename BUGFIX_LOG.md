@@ -1,0 +1,75 @@
+# CAD插件 PureCS — Bug 修复台账（BUGFIX_LOG.md）
+
+> **硬性规则**：每次修复任何真实缺陷，必须在本文件顶部追加记录（包含：日期、版本、所属任务/模块、问题现象、根本原因、修改文件、验证方式）。本文件严守纯缺陷台账边界，不混入纯功能迭代或重构计划。
+
+---
+
+## 记录模板
+```markdown
+### [日期] 版本号 — 简短标题
+- **所属任务/模块**：
+- **问题现象**：
+- **根本原因**：
+- **修改文件**：
+- **验证方式**：
+```
+
+---
+
+## 修复记录（按时间倒序）
+
+### [2026-12-28] V3.0.0（开发联调中 / 未封版） — 修复 `tools\static_check.ps1` `-DiffGuard` 参数数组扁平化报错（工具维护，未升号）
+- **所属任务/模块**：工程门禁工具（`tools\static_check.ps1`）。
+- **问题现象**：执行 `tools\gate.ps1 verify`（启用 `-DiffGuard` 且存在 `.git` 目录）时，`static_check.ps1` 报 `git: 'd' is not a git command` 并中断退出。
+- **根本原因**：`$diffArgsList += @(@("diff", ...))` 在 PowerShell 5.1 中将二维参数数组扁平化为字符串元素，`@dargs` 展开字符串时按字符拆分传给 `git`。
+- **修改文件**：`tools\static_check.ps1`（改用 `System.Collections.Generic.List[object]` 保存参数组）。
+- **验证方式**：重跑 `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 verify`，`STATIC_CHECK_OK (files=170)`、`ARCH_RULES_OK (files=170)`、`PARITY_GATE_ALL_OK rules=12`、`TOTAL=29 PASSED=29 FAILED=0 SKIPPED=0` 全通。
+
+### [2026-12-28] V3.0.0（开发联调中 / 未封版） — 修复 `CadScanner` 置于 `Infra\Cad` 导致的 `Infra -> Core` 分层倒挂
+- **所属任务/模块**：架构分层 / 跨任务只读扫描桥接（`CadScanner.cs` / `CadScanner.Part2.cs` 已归位至 `src\Tasks\Common\`）。
+- **问题现象**：`CadScanner.cs` 与 `CadScanner.Part2.cs` 位于 L1 `src\Infra\Cad\`，但其实现直接依赖 L2 `Core` 几何/业务类型，违反 `Contracts(0) -> Infra(1) -> Core(2) -> Tasks(3) -> App(4) -> Ui(5)` 六层单向依赖红线。
+- **根本原因**：移植早期将多任务共享的 CAD 图元扫描辅助类暂放在基础设施目录 `Infra\Cad`，未独立收敛到任务层共享子目录 `Tasks\Common`。
+- **修改文件**：已将 `src\Infra\Cad\CadScanner.cs`、`src\Infra\Cad\CadScanner.Part2.cs` 迁移至 `src\Tasks\Common\`，并同步 `build.ps1` 与架构门禁规则 `tools\arch_rules.ps1`。
+- **验证方式**：`powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 verify` 校验六层单向依赖零倒挂且编译通过。
+
+### [2026-12-28] V3.0.0（开发联调中 / 未封版） — 修复高分屏与 XP 缩放下 WinForms 字体发虚及缩放失衡
+- **所属任务/模块**：L5 WinForms UI（`src\Ui\ThemePalette.cs`、`src\Ui\MainForm.cs`、`src\Ui\SettingsForm.cs`、`src\Ui\QuickParamDialog.cs`、`src\Ui\LogViewerForm.cs`、`src\Ui\FaultAdvisorForm.cs`、`src\Ui\CadHomeGrid.cs`、`src\Ui\SideRail.cs`）。
+- **问题现象**：高分屏或非 100% DPI 缩放环境下，部分窗体触发 WinForms 自动缩放及半像素文本渲染，导致卡片与导航文字发虚、控件比例偏移，且缺少与 V2.0 一致的 `xlarge` 超大护眼档位。
+- **根本原因**：窗体未统一锁定 `AutoScaleMode = AutoScaleMode.None`，自绘文字未显式指定 `TextRenderingHint.ClearTypeGridFit`，字号体系缺少 `FONT_SCALE_XLARGE`。
+- **修改文件**：`src\Ui\ThemePalette.cs`、`src\Ui\MainForm.cs`、`src\Ui\SettingsForm.cs`、`src\Ui\QuickParamDialog.cs`、`src\Ui\LogViewerForm.cs`、`src\Ui\FaultAdvisorForm.cs`、`src\Ui\CadHomeGrid.cs`、`src\Ui\SideRail.cs`。
+- **验证方式**：`tools\parity_gate.ps1` 第 11 条防走样契约强校验通过，构建产物 `dist\CAD插件.exe` 零警告。
+
+### [2026-12-28] V3.0.0（开发联调中 / 未封版） — 修复任务 3 手动选图前误关虚线高亮与提前开启撤销组
+- **所属任务/模块**：任务 3 手动选图切割（`src\Tasks\Task03Cut.cs`、`src\Tasks\Task03Cut.Select.cs`）。
+- **问题现象**：启动任务 3 后，在交互选图阶段对象不显示虚线高亮反馈，且用户在选图阶段按 `Esc` 取消也会留下空撤销组记录。
+- **根本原因**：`Task03Cut.cs` 中 `UndoGuard.Begin()` 与 `SetWorkingValue("HIGHLIGHT", 0)` 调用早于交互选图 `ResolveInputs(...)`，导致选图阶段高亮已被关闭且提前进入撤销事务。
+- **修改文件**：`src\Tasks\Task03Cut.cs`、`src\Tasks\Task03Cut.Select.cs`。
+- **验证方式**：`tools\parity_gate.ps1` 第 7 条防走样契约强校验（验证 `ResolveInputs(` 早于 `UndoGuard.Begin()` 与 `SetWorkingValue("HIGHLIGHT", 0)`，且全 8 张卡调用 `CadSelectionGuard.ClearImpliedSelection`）。
+
+### [2026-12-28] V3.0.0（开发联调中 / 未封版） — 修复精雕 `ToolpathWizardBridge` 未注册、同步阻塞 UI 及取消残留向导
+- **所属任务/模块**：精雕 5.21 模块与 UI 控制（`src\Jdpaint\PathTemplateWizardOps.cs`、`src\Ui\Jdpaint\JdpaintWorkspaceController.cs`、`src\Ui\Jdpaint\JdpaintWorkspaceController.Execution.cs`、`src\Ui\Jdpaint\JdpaintSchemeEditorForm.cs`）。
+- **问题现象**：模板与向导桥接在部分入口未完成注册导致联动失效；方案编辑窗执行同步操作阻塞 WinForms UI 主线程；执行取消时可能残留未关闭的精雕路径向导对话框，且异常曾以阻断式大弹窗打断操作。
+- **根本原因**：缺少统一的 `ToolpathWizardBridge.Register()` 双处调用；同步操作直接在 UI 线程执行；`RequestCancel` 未探测并关闭残留向导；异常上报路径传入了强阻断弹窗标记。
+- **修改文件**：`src\Jdpaint\PathTemplateWizardOps.cs`、`src\Ui\Jdpaint\JdpaintWorkspaceController.cs`、`src\Ui\Jdpaint\JdpaintWorkspaceController.Execution.cs`、`src\Ui\Jdpaint\JdpaintSchemeEditorForm.cs`。
+- **验证方式**：`tools\parity_gate.ps1` 第 4、5、6 条防走样契约强校验通过（验证双处注册、`ThreadPool.QueueUserWorkItem` 异步执行、`FindOpenWizard` 取消清理及禁止 `RaiseFaultAdvice(..., true)`）。
+
+### [2026-12-28] V3.0.0（开发联调中 / 未封版） — 修复引擎 DLL 被占用时报错英文及 `.tmp` 临时文件残留
+- **所属任务/模块**：单 EXE 宿主释放缓存（`src\App\Host\EmbeddedPluginCache.cs`、`src\App\Host\AcadComLauncher.cs`、`src\App\Host\HostCoordinator.cs`、`src\Contracts\ChineseErrorFormatter.cs`）。
+- **问题现象**：AutoCAD 进程已加载并锁定旧版 `PureCS.Engine.dll` 时，更新释放失败向用户暴露底层英文 `IOException` / `UnauthorizedAccessException` 文案，并在缓存目录残留 `.tmp` 临时文件。
+- **根本原因**：宿主释放逻辑未在异常路径清理临时写入文件，且未统一通过 `ChineseErrorFormatter` 映射为用户可读的纯中文排障提示。
+- **修改文件**：`src\App\Host\EmbeddedPluginCache.cs`、`src\App\Host\AcadComLauncher.cs`、`src\App\Host\HostCoordinator.cs`、`src\Contracts\ChineseErrorFormatter.cs`。
+- **验证方式**：`tools\parity_gate.ps1` 第 12 条防走样契约强校验（验证 `ChineseErrorFormatter` 全覆盖）与 `build.ps1` 编译零警告。
+
+### [2026-12-28] V3.0.0（开发联调中 / 未封版） — 修复任务 2 局部细笔画失败误报 `NS_STATUS=FAILED` 与英文报错暴露
+- **所属任务/模块**：任务 2 图形内缩（`src\Tasks\Task02Inset.cs`、`src\Tasks\Task02Inset.Ops.cs`、`src\Contracts\ChineseErrorFormatter.cs`）。
+- **问题现象**：批量内缩包含局部极细笔画或退化图形时，虽然其余图形已正常产出内缩结果，但状态仍误报为整体 `NS_STATUS=FAILED`，且部分异常消息直接暴露英文异常文本。
+- **根本原因**：局部跳过/退化分支与整批致命错误未做区分，违背“任务 100% 完成优先、异常件隔离降级”原则；错误输出未统一经过中文格式化兜底。
+- **修改文件**：`src\Tasks\Task02Inset.cs`、`src\Tasks\Task02Inset.Ops.cs`、`src\Contracts\ChineseErrorFormatter.cs`。
+- **验证方式**：`build.ps1` 编译零警告、`tools\parity_gate.ps1` 通过，验证局部细笔画降级回报与中文提示符合契约。
+
+### [2026-12-28] V3.0.0（开发联调中 / 未封版） — 修复任务 8 一键净图隔离全局热键未接线
+- **所属任务/模块**：宿主热键控制器（`src\App\Host\CadHotkeyController.cs`、`src\App\Host\HostCoordinator.cs`）。
+- **问题现象**：设置中配置的净图隔离全局快捷键（默认 `Alt+Q`）在 AutoCAD 窗口激活时按下无响应，无法快速触发任务 8。
+- **根本原因**：宿主侧缺少与设置项同步的全局热键注册与派发接线，未将按键回调转发到任务 8 命令入口。
+- **修改文件**：`src\App\Host\CadHotkeyController.cs`、`src\App\Host\HostCoordinator.cs`。
+- **验证方式**：`build.ps1` 两段式编译与 `tools\parity_gate.ps1` 全部 12 条防走样契约通过。

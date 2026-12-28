@@ -1,0 +1,30 @@
+# Build & package outputs
+build/
+dist/
+
+# Python caches (offline verification / parity tools)
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Test & probe harness outputs, golden fixtures & compiled binaries
+tests/golden/
+tools/test_*/out/
+tools/test_*/*.exe
+tools/test_*/*.dll
+tools/test_*/*.pdb
+tools/probe_*/*.exe
+tools/probe_*/*.dll
+tools/probe_*/*.pdb
+
+# Temp, backup, logs, and local user settings
+*.tmp
+*.bak
+*.log
+gui_settings_*.json
+logs/
+
+# IDE user state
+*.user
+*.suo
+.vs/

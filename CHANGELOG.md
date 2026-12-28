@@ -1,0 +1,25 @@
+# CAD插件 PureCS — 变更日志（CHANGELOG.md）
+
+## [V3.0.0] — 2026-12-28（开发联调中 / 未封版）
+
+### 新增与里程碑
+- **纯 C# 2.0 / .NET 2.0 x86 单文件架构**：采用 `build\PureCS.Engine.dll` 内嵌于 `dist\CAD插件.exe` 的两段式编译方案（`csc.exe /platform:x86 /warn:4 /warnaserror+`），运行时按 SHA256 校验按需释放至当前用户目录，适配 Windows XP SP3 + AutoCAD 2007 + JDPaint 5.21。
+- **6 层单向架构与 100% 源码约束达标**：170 个 `.cs` 源文件（125,665 行），全 `src\` 单文件严格 `≤ 1,200` 行（最大 `1,199` 行），零静默空 `catch`。
+- **V2.0 黄金对拍 14/14 0 差异**：核心几何与任务算法基线固化至 `tests\golden\`，通过 `tools\golden_diff.py` 校验 0 差异。
+- **全功能 1:1 复刻**：
+  - CAD 侧 8 张核心任务卡（闭合多段线、图形内缩、手动选图切割、水平对齐、排版对齐、一键标注尺寸、删除重叠线/图形、一键净图隔离）；
+  - 精雕 5.21 侧 2 张任务卡（设起点并生成刀路、模板悬浮窗）、真实刀具库与模板库联动、核对精雕向导；
+  - 统一 12 页非模态设置窗（实时自动保存、3 档字号、浅/深双主题）、快捷参数弹窗、任务故障排错窗、独立运行日志窗。
+- **11 项 1:1 找茬清零与交互加固**：
+  - 接入任务 8 全局热键（默认 `Alt+Q`）与任务 1～8 全量耗时统计；
+  - 修复任务 2 局部细笔画失败误报与英文报错暴露，统一接入 `ChineseErrorFormatter` 纯中文兜底；
+  - 修复精雕 `ToolpathWizardBridge` 双处注册、异步同步操作与取消清理残留向导；
+  - 修复任务 3 选图前误关虚线高亮与提前开启撤销组；
+  - 强化高分屏字体清晰度（全窗体 `AutoScaleMode.None` + 网格/侧栏 `ClearTypeGridFit` + `xlarge` 超大护眼档）。
+- **V2.0 同级工程护栏与文档底座迁入**：
+  - 新增/同步 `AGENTS.md`、`.gitignore`、`README.md`、`START_HERE_FOR_AI.md`、`AI_HANDOFF.md`、`VERSION_SUMMARY.md`、`CHANGELOG.md`、`BUGFIX_LOG.md`、`PRODUCT_SPEC_AND_BOUNDARIES.md`、`DESIGN.md`、`package_info.json`、`release_history.json`；
+  - 更新 `README_ARCHITECTURE.md` 与上级目录 `AGENTS.md`；
+  - 固化 `PARITY_CONTRACT.md` 12 条防走样契约，对接 `tools\gate.ps1 fast|verify|release`。
+
+### 缺陷修复
+- 详见纯缺陷台账 [`BUGFIX_LOG.md`](BUGFIX_LOG.md)。

@@ -1,0 +1,1140 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.Threading;
+using System.Windows.Forms;
+using PureCS.Jdpaint;
+
+namespace PureCS.Ui.Jdpaint
+{
+    /// <summary>
+    /// JDPaint 5.21 4-page scheme editor, parameter verification & template sync dialog.
+    /// Mirrored 1:1 from V2 scheme_template_mixin.py and jdpaint_template_sync.py preview.
+    /// Preserves SchemeStore (schemes.json + .bak atomic backup & corruption isolation).
+    /// Guards wizard sync through PathTemplateWizardOps.WizardBridge (decoupled from concrete wizard implementation).
+    /// Compatible with Windows XP (800x600 safe) and C# 2.0 / .NET 2.0.
+    /// </summary>
+    public sealed class JdpaintSchemeEditorForm : Form
+    {
+        private readonly JdpaintWorkspaceController _controller;
+        private readonly float _dpiScale;
+        private ThemePalette _pal;
+        private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
+        private bool _allowRealClose = false;
+        private bool _suppressSchemeCombo = false;
+        private bool _suppressToolCombo = false;
+        private volatile bool _syncInProgress = false;
+
+        private Panel _topBar;
+        private ComboBox _schemeCombo;
+        private TextBox _schemeNameBox;
+        private Button _newBtn;
+        private Button _saveBtn;
+        private Button _deleteBtn;
+        private Button _defaultBtn;
+        private Button _syncBtn;
+        private Label _statusBanner;
+
+        private TabControl _tabs;
+        private TabPage _pageContour;
+        private TabPage _pageTool;
+        private TabPage _pageCutting;
+        private TabPage _pagePath;
+        private TabPage _pageVerify;
+
+        // Page 1: Contour
+        private ComboBox _radiusCompCombo;
+        private TextBox _surfaceHeightBox;
+        private TextBox _machiningDepthBox;
+        private TextBox _sideAngleBox;
+        private TextBox _allowanceBox;
+
+        // Page 2: Tool
+        private ComboBox _toolGroupCombo;
+        private ComboBox _toolNameCombo;
+        private Button _applyToolDefaultsBtn;
+        private Label _toolGeometryLabel;
+        private ComboBox _approachMethodCombo;
+        private TextBox _machiningPrecisionBox;
+        private ComboBox _cuttingDirectionCombo;
+        private ComboBox _machiningOrderCombo;
+
+        // Page 3: Cutting
+        private TextBox _spindleSpeedBox;
+        private TextBox _feedSpeedBox;
+        private TextBox _cutDepthBox;
+        private TextBox _slotDepthBox;
+        private TextBox _pathSpacingBox;
+        private TextBox _rampingAngleBox;
+        private ComboBox _rampingModeCombo;
+
+        // Page 4: Path
+        private ComboBox _pathRadiusCompCombo;
+        private CheckBox _defineCompCheck;
+        private TextBox _compValueBox;
+        private CheckBox _retainCurveHeightCheck;
+        private CheckBox _cutFromBottomCheck;
+        private ComboBox _approachStyleCombo;
+        private TextBox _approachLineLenBox;
+        private TextBox _approachArcRadiusBox;
+        private TextBox _approachArcAngleBox;
+        private ComboBox _approachFailureCombo;
+        private ComboBox _approachPositionCombo;
+
+        // Page 5: Verify preview
+        private Label _verifyTitleLabel;
+        private Label _verifyNoteLabel;
+        private TextBox _verifyBox;
+
+        private Panel _footerBar;
+        private Button _closeBtn;
+
+        public event EventHandler SchemesUpdated;
+
+        public JdpaintSchemeEditorForm(JdpaintWorkspaceController controller)
+        {
+            if (controller == null) throw new ArgumentNullException("controller");
+            _controller = controller;
+            _dpiScale = Win32WindowHelper.GetSystemDpiScale();
+            _pal = ThemePalette.Current;
+
+            Text = "精雕方案管理与 4 页参数核对";
+            ShowInTaskbar = false;
+            Win32WindowHelper.FitToWorkArea(this, null, 760, 560, 620, 460);
+            Win32WindowHelper.EnableDoubleBuffer(this);
+
+            BuildLayout();
+            RefreshSchemeList("");
+            LoadInitialFormScheme();
+            RefreshVerifyPreview();
+            ApplyTheme(_pal);
+
+            _controller.SchemesChanged += OnControllerSchemesChanged;
+            ThemePalette.ThemeChanged += OnGlobalThemeChanged;
+            ThemePalette.FontScaleChanged += OnGlobalFontScaleChanged;
+        }
+
+        public string CurrentSchemeName
+        {
+            get { return _schemeNameBox.Text.Trim(); }
+        }
+
+        public TabControl WizardTabs
+        {
+            get { return _tabs; }
+        }
+
+        public void AllowRealClose()
+        {
+            _allowRealClose = true;
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (!_allowRealClose && e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                Hide();
+                return;
+            }
+            base.OnFormClosing(e);
+        }
+
+        private void BuildLayout()
+        {
+            _topBar = new Panel();
+            _topBar.Dock = DockStyle.Top;
+            _topBar.Height = S(76);
+            _topBar.Padding = new Padding(S(12), S(8), S(12), S(6));
+
+            Label pickLbl = MakeLabel("已存方案", 12, 10, 66, 24);
+            _schemeCombo = new ComboBox();
+            _schemeCombo.SetBounds(S(82), S(10), S(170), S(24));
+            _schemeCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+            _schemeCombo.SelectedIndexChanged += OnSchemeComboChanged;
+
+            Label nameLbl = MakeLabel("方案名称", 264, 10, 66, 24);
+            _schemeNameBox = new TextBox();
+            _schemeNameBox.SetBounds(S(334), S(10), S(180), S(24));
+
+            _newBtn = MakeButton("新建", 524, 9, 54, 25, OnNewSchemeClicked);
+            _saveBtn = MakeButton("保存", 584, 9, 54, 25, OnSaveSchemeClicked);
+            _deleteBtn = MakeButton("删除", 644, 9, 54, 25, OnDeleteSchemeClicked);
+
+            _defaultBtn = MakeButton("载入默认", 12, 42, 82, 24, OnLoadDefaultClicked);
+            _syncBtn = MakeButton("同步到精雕模板", 102, 42, 130, 24, OnSyncToJdpaintClicked);
+
+            _statusBanner = new Label();
+            _statusBanner.SetBounds(S(244), S(42), S(490), S(24));
+            _statusBanner.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            _statusBanner.TextAlign = ContentAlignment.MiddleLeft;
+            _statusBanner.AutoEllipsis = true;
+            _statusBanner.Text = _controller.SchemeStatusText;
+
+            _topBar.Controls.Add(pickLbl);
+            _topBar.Controls.Add(_schemeCombo);
+            _topBar.Controls.Add(nameLbl);
+            _topBar.Controls.Add(_schemeNameBox);
+            _topBar.Controls.Add(_newBtn);
+            _topBar.Controls.Add(_saveBtn);
+            _topBar.Controls.Add(_deleteBtn);
+            _topBar.Controls.Add(_defaultBtn);
+            _topBar.Controls.Add(_syncBtn);
+            _topBar.Controls.Add(_statusBanner);
+
+            _tabs = new TabControl();
+            _tabs.Dock = DockStyle.Fill;
+            _tabs.Padding = new Point(S(10), S(4));
+
+            _pageContour = new TabPage("1 轮廓切割");
+            _pageTool = new TabPage("2 刀具参数");
+            _pageCutting = new TabPage("3 切削用量");
+            _pagePath = new TabPage("4 加工路径");
+            _pageVerify = new TabPage("核对预览");
+
+            BuildContourPage(_pageContour);
+            BuildToolPage(_pageTool);
+            BuildCuttingPage(_pageCutting);
+            BuildPathPage(_pagePath);
+            BuildVerifyPage(_pageVerify);
+
+            _tabs.TabPages.Add(_pageContour);
+            _tabs.TabPages.Add(_pageTool);
+            _tabs.TabPages.Add(_pageCutting);
+            _tabs.TabPages.Add(_pagePath);
+            _tabs.TabPages.Add(_pageVerify);
+            _tabs.SelectedIndexChanged += delegate
+            {
+                if (_tabs.SelectedTab == _pageVerify)
+                {
+                    RefreshVerifyPreview();
+                }
+            };
+
+            _footerBar = new Panel();
+            _footerBar.Dock = DockStyle.Bottom;
+            _footerBar.Height = S(42);
+            _footerBar.Padding = new Padding(S(12), S(8), S(12), S(8));
+
+            Label footerHint = new Label();
+            footerHint.Dock = DockStyle.Fill;
+            footerHint.TextAlign = ContentAlignment.MiddleLeft;
+            footerHint.Text = "方案自动原子保存至 schemes.json（含 .bak 备份与损坏隔离）；不会改动 AutoCAD 图纸。";
+
+            _closeBtn = new Button();
+            _closeBtn.Text = "关闭";
+            _closeBtn.Dock = DockStyle.Right;
+            _closeBtn.Width = S(78);
+            _closeBtn.FlatStyle = FlatStyle.Flat;
+            _closeBtn.FlatAppearance.BorderSize = 1;
+            _closeBtn.Cursor = Cursors.Hand;
+            _closeBtn.Click += delegate { Close(); };
+
+            _footerBar.Controls.Add(footerHint);
+            _footerBar.Controls.Add(_closeBtn);
+
+            Controls.Add(_tabs);
+            Controls.Add(_footerBar);
+            Controls.Add(_topBar);
+        }
+
+        private void BuildContourPage(TabPage page)
+        {
+            int y = 20;
+            AddRowLabel(page, "半径补偿", 20, y);
+            _radiusCompCombo = AddDropDown(page, RadiusCompensation.Values, 130, y, 160);
+            _radiusCompCombo.SelectedIndexChanged += delegate { OnRadiusCompChanged(); };
+
+            y += 38;
+            AddRowLabel(page, "表面高度 (mm)", 20, y);
+            _surfaceHeightBox = AddText(page, "0", 130, y, 160);
+
+            y += 38;
+            AddRowLabel(page, "加工深度 (mm)", 20, y);
+            _machiningDepthBox = AddText(page, "25", 130, y, 160);
+
+            y += 38;
+            AddRowLabel(page, "侧面角度 (度)", 20, y);
+            _sideAngleBox = AddText(page, "0", 130, y, 160);
+
+            y += 38;
+            AddRowLabel(page, "加工余量 (mm)", 20, y);
+            _allowanceBox = AddText(page, "0", 130, y, 160);
+
+            Label tip = MakeLabel("提示：半径补偿设为“关闭”时，侧面角度与加工余量将自动归零并禁用。", 20, y + 46, 560, 24);
+            tip.Tag = "muted";
+            page.Controls.Add(tip);
+        }
+
+        private void BuildToolPage(TabPage page)
+        {
+            int y = 18;
+            AddRowLabel(page, "刀具组", 20, y);
+            _toolGroupCombo = new ComboBox();
+            _toolGroupCombo.SetBounds(S(130), S(y), S(220), S(24));
+            _toolGroupCombo.DropDownStyle = ComboBoxStyle.DropDown;
+            _toolGroupCombo.SelectedIndexChanged += OnToolGroupChanged;
+            page.Controls.Add(_toolGroupCombo);
+
+            y += 34;
+            AddRowLabel(page, "刀具名称", 20, y);
+            _toolNameCombo = new ComboBox();
+            _toolNameCombo.SetBounds(S(130), S(y), S(220), S(24));
+            _toolNameCombo.DropDownStyle = ComboBoxStyle.DropDown;
+            _toolNameCombo.SelectedIndexChanged += OnToolChanged;
+            page.Controls.Add(_toolNameCombo);
+
+            _applyToolDefaultsBtn = MakeButton("应用刀具默认转速/进给", 366, y - 1, 176, 25, OnApplyToolDefaultsClicked);
+            page.Controls.Add(_applyToolDefaultsBtn);
+
+            y += 34;
+            _toolGeometryLabel = MakeLabel("真实刀具库尚未加载，可直接填写刀具组与刀具名称。", 130, y, 480, 54);
+            _toolGeometryLabel.Tag = "muted";
+            page.Controls.Add(_toolGeometryLabel);
+
+            y += 62;
+            AddRowLabel(page, "逼近方式", 20, y);
+            _approachMethodCombo = AddDropDown(page, ApproachMethod.Values, 130, y, 160);
+
+            AddRowLabel(page, "加工精度 (mm)", 320, y);
+            _machiningPrecisionBox = AddText(page, "0.01", 430, y, 140);
+
+            y += 36;
+            AddRowLabel(page, "走刀方向", 20, y);
+            _cuttingDirectionCombo = AddDropDown(page, CuttingDirection.Values, 130, y, 160);
+
+            AddRowLabel(page, "加工顺序", 320, y);
+            _machiningOrderCombo = AddDropDown(page, MachiningOrder.Values, 430, y, 140);
+
+            PopulateToolChoicesFromLibrary();
+        }
+
+        private void BuildCuttingPage(TabPage page)
+        {
+            int y = 20;
+            AddRowLabel(page, "主轴转速 (r/min)", 20, y);
+            _spindleSpeedBox = AddText(page, "16000", 140, y, 150);
+
+            AddRowLabel(page, "进给速度", 320, y);
+            _feedSpeedBox = AddText(page, "6", 430, y, 150);
+
+            y += 38;
+            AddRowLabel(page, "吃刀深度 (mm)", 20, y);
+            _cutDepthBox = AddText(page, "1", 140, y, 150);
+
+            AddRowLabel(page, "开槽深度 (mm)", 320, y);
+            _slotDepthBox = AddText(page, "0", 430, y, 150);
+
+            y += 38;
+            AddRowLabel(page, "路径间距 (mm)", 20, y);
+            _pathSpacingBox = AddText(page, "0.5", 140, y, 150);
+
+            AddRowLabel(page, "下刀角度 (度)", 320, y);
+            _rampingAngleBox = AddText(page, "0.5", 430, y, 150);
+
+            y += 38;
+            AddRowLabel(page, "进刀方式", 20, y);
+            _rampingModeCombo = AddDropDown(page, RampingMode.Values, 140, y, 150);
+
+            Label tip = MakeLabel("校验规则：吃刀深度不能大于第 1 页“轮廓切割”的加工深度。", 20, y + 46, 560, 24);
+            tip.Tag = "muted";
+            page.Controls.Add(tip);
+        }
+
+        private void BuildPathPage(TabPage page)
+        {
+            int y = 18;
+            AddRowLabel(page, "路径半径补偿", 20, y);
+            _pathRadiusCompCombo = AddDropDown(page, RadiusCompensation.Values, 130, y, 160);
+            _pathRadiusCompCombo.SelectedIndexChanged += delegate { OnPathRadiusCompChanged(); };
+
+            _defineCompCheck = new CheckBox();
+            _defineCompCheck.Text = "定义补偿值";
+            _defineCompCheck.SetBounds(S(320), S(y), S(106), S(24));
+            _defineCompCheck.CheckedChanged += delegate { OnDefineCompChanged(); };
+            page.Controls.Add(_defineCompCheck);
+
+            _compValueBox = AddText(page, "0", 430, y, 130);
+
+            y += 36;
+            _retainCurveHeightCheck = new CheckBox();
+            _retainCurveHeightCheck.Text = "保留曲线高度";
+            _retainCurveHeightCheck.SetBounds(S(130), S(y), S(150), S(24));
+            page.Controls.Add(_retainCurveHeightCheck);
+
+            _cutFromBottomCheck = new CheckBox();
+            _cutFromBottomCheck.Text = "从下向上切割";
+            _cutFromBottomCheck.SetBounds(S(320), S(y), S(150), S(24));
+            page.Controls.Add(_cutFromBottomCheck);
+
+            y += 38;
+            AddRowLabel(page, "进刀方式", 20, y);
+            _approachStyleCombo = AddDropDown(page, ApproachStyle.Values, 130, y, 160);
+            _approachStyleCombo.SelectedIndexChanged += delegate { OnApproachStyleChanged(); };
+
+            AddRowLabel(page, "直线长度 (mm)", 320, y);
+            _approachLineLenBox = AddText(page, "2", 430, y, 130);
+
+            y += 36;
+            AddRowLabel(page, "圆弧半径 (mm)", 20, y);
+            _approachArcRadiusBox = AddText(page, "3", 130, y, 160);
+
+            AddRowLabel(page, "圆弧角度 (度)", 320, y);
+            _approachArcAngleBox = AddText(page, "90", 430, y, 130);
+
+            y += 36;
+            AddRowLabel(page, "计算失败时", 20, y);
+            _approachFailureCombo = AddDropDown(page, ApproachFailure.Values, 130, y, 160);
+
+            AddRowLabel(page, "进刀位置", 320, y);
+            _approachPositionCombo = AddDropDown(page, ApproachPosition.Values, 430, y, 130);
+
+            Label tip = MakeLabel("提示：配合“Alt+左键设起点”使用时，建议精雕模板进刀位置设为“轮廓起点”。", 20, y + 44, 580, 24);
+            tip.Tag = "muted";
+            page.Controls.Add(tip);
+        }
+
+        private void BuildVerifyPage(TabPage page)
+        {
+            _verifyTitleLabel = MakeLabel("方案参数核对预览", 16, 12, 660, 24);
+            _verifyTitleLabel.Tag = "title";
+            _verifyNoteLabel = MakeLabel("", 16, 36, 660, 22);
+            _verifyNoteLabel.Tag = "muted";
+
+            _verifyBox = new TextBox();
+            _verifyBox.Multiline = true;
+            _verifyBox.ReadOnly = true;
+            _verifyBox.ScrollBars = ScrollBars.Vertical;
+            _verifyBox.SetBounds(S(16), S(64), Math.Max(S(420), page.ClientSize.Width - S(32)), Math.Max(S(220), page.ClientSize.Height - S(80)));
+            _verifyBox.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+
+            page.Controls.Add(_verifyTitleLabel);
+            page.Controls.Add(_verifyNoteLabel);
+            page.Controls.Add(_verifyBox);
+        }
+
+        private Label MakeLabel(string text, int x, int y, int w, int h)
+        {
+            Label lbl = new Label();
+            lbl.Text = text;
+            lbl.SetBounds(S(x), S(y), S(w), S(h));
+            lbl.TextAlign = ContentAlignment.MiddleLeft;
+            return lbl;
+        }
+
+        private void AddRowLabel(Control parent, string text, int x, int y)
+        {
+            parent.Controls.Add(MakeLabel(text, x, y, 110, 24));
+        }
+
+        private TextBox AddText(Control parent, string text, int x, int y, int w)
+        {
+            TextBox tb = new TextBox();
+            tb.Text = text;
+            tb.SetBounds(S(x), S(y), S(w), S(24));
+            parent.Controls.Add(tb);
+            return tb;
+        }
+
+        private ComboBox AddDropDown(Control parent, string[] values, int x, int y, int w)
+        {
+            ComboBox cb = new ComboBox();
+            cb.SetBounds(S(x), S(y), S(w), S(24));
+            cb.DropDownStyle = ComboBoxStyle.DropDownList;
+            if (values != null)
+            {
+                for (int i = 0; i < values.Length; i++) cb.Items.Add(values[i]);
+                if (cb.Items.Count > 0) cb.SelectedIndex = 0;
+            }
+            parent.Controls.Add(cb);
+            return cb;
+        }
+
+        private Button MakeButton(string text, int x, int y, int w, int h, EventHandler onClick)
+        {
+            Button btn = new Button();
+            btn.Text = text;
+            btn.SetBounds(S(x), S(y), S(w), S(h));
+            btn.FlatStyle = FlatStyle.Flat;
+            btn.FlatAppearance.BorderSize = 1;
+            btn.Cursor = Cursors.Hand;
+            btn.Click += onClick;
+            return btn;
+        }
+
+        // ==================== Scheme Sync & Binding ====================
+        public void RefreshSchemeList(string preferredName)
+        {
+            List<Scheme> list = _controller.Schemes;
+            _suppressSchemeCombo = true;
+            try
+            {
+                _schemeCombo.Items.Clear();
+                for (int i = 0; i < list.Count; i++)
+                {
+                    _schemeCombo.Items.Add(list[i].Name);
+                }
+                string want = !string.IsNullOrEmpty(preferredName) ? preferredName : _controller.ActiveSchemeName;
+                int idx = _schemeCombo.Items.IndexOf(want);
+                if (idx < 0 && _schemeCombo.Items.Count > 0) idx = 0;
+                if (idx >= 0) _schemeCombo.SelectedIndex = idx;
+                _deleteBtn.Enabled = _schemeCombo.Items.Count > 0;
+            }
+            finally
+            {
+                _suppressSchemeCombo = false;
+            }
+            _statusBanner.Text = _controller.SchemeStatusText;
+        }
+
+        private void LoadInitialFormScheme()
+        {
+            Scheme active = _controller.FindScheme(_controller.ActiveSchemeName);
+            if (active == null && _controller.Schemes.Count > 0)
+            {
+                active = _controller.Schemes[0];
+            }
+            if (active != null)
+            {
+                ApplySchemeToForm(active);
+            }
+            else
+            {
+                ApplySchemeToForm(JdpaintParameters.DefaultScheme("新模板"));
+            }
+        }
+
+        public void ApplySchemeToForm(Scheme scheme)
+        {
+            if (scheme == null) return;
+            _schemeNameBox.Text = scheme.Name;
+
+            SetComboValue(_radiusCompCombo, scheme.Contour.RadiusCompensation);
+            _surfaceHeightBox.Text = JdpaintParameters.FormatNumber(scheme.Contour.SurfaceHeight);
+            _machiningDepthBox.Text = JdpaintParameters.FormatNumber(scheme.Contour.MachiningDepth);
+            _sideAngleBox.Text = JdpaintParameters.FormatNumber(scheme.Contour.SideAngle);
+            _allowanceBox.Text = JdpaintParameters.FormatNumber(scheme.Contour.Allowance);
+
+            _suppressToolCombo = true;
+            try
+            {
+                _toolGroupCombo.Text = scheme.Tool.GroupName;
+                PopulateToolNamesForGroup(scheme.Tool.GroupName);
+                _toolNameCombo.Text = scheme.Tool.ToolName;
+            }
+            finally
+            {
+                _suppressToolCombo = false;
+            }
+            SetComboValue(_approachMethodCombo, scheme.Tool.ApproachMethod);
+            _machiningPrecisionBox.Text = JdpaintParameters.FormatNumber(scheme.Tool.MachiningPrecision);
+            SetComboValue(_cuttingDirectionCombo, scheme.Tool.CuttingDirection);
+            SetComboValue(_machiningOrderCombo, scheme.Tool.MachiningOrder);
+
+            _spindleSpeedBox.Text = JdpaintParameters.FormatNumber(scheme.Cutting.SpindleSpeed);
+            _feedSpeedBox.Text = JdpaintParameters.FormatNumber(scheme.Cutting.FeedSpeed);
+            _cutDepthBox.Text = JdpaintParameters.FormatNumber(scheme.Cutting.CutDepth);
+            _slotDepthBox.Text = JdpaintParameters.FormatNumber(scheme.Cutting.SlotDepth);
+            _pathSpacingBox.Text = JdpaintParameters.FormatNumber(scheme.Cutting.PathSpacing);
+            _rampingAngleBox.Text = JdpaintParameters.FormatNumber(scheme.Cutting.RampingAngle);
+            SetComboValue(_rampingModeCombo, scheme.Cutting.RampingMode);
+
+            SetComboValue(_pathRadiusCompCombo, scheme.Path.RadiusCompensation);
+            _defineCompCheck.Checked = scheme.Path.DefineCompensation;
+            _compValueBox.Text = JdpaintParameters.FormatNumber(scheme.Path.CompensationValue);
+            _retainCurveHeightCheck.Checked = scheme.Path.RetainCurveHeight;
+            _cutFromBottomCheck.Checked = scheme.Path.CutFromBottom;
+            SetComboValue(_approachStyleCombo, scheme.Path.ApproachStyle);
+            _approachLineLenBox.Text = JdpaintParameters.FormatNumber(scheme.Path.ApproachLineLength);
+            _approachArcRadiusBox.Text = JdpaintParameters.FormatNumber(scheme.Path.ApproachArcRadius);
+            _approachArcAngleBox.Text = JdpaintParameters.FormatNumber(scheme.Path.ApproachArcAngle);
+            SetComboValue(_approachFailureCombo, scheme.Path.ApproachFailure);
+            SetComboValue(_approachPositionCombo, scheme.Path.ApproachPosition);
+
+            OnRadiusCompChanged();
+            OnPathRadiusCompChanged();
+            OnDefineCompChanged();
+            OnApproachStyleChanged();
+            UpdateToolGeometryDisplay();
+            _deleteBtn.Enabled = (_controller.FindScheme(scheme.Name) != null);
+        }
+
+        public Scheme BuildSchemeFromForm(string overrideName)
+        {
+            string name = overrideName != null ? overrideName : _schemeNameBox.Text;
+            string existingNative = "";
+            Scheme existing = _controller.FindScheme(name.Trim());
+            if (existing != null) existingNative = existing.NativeTemplate;
+
+            return new Scheme(
+                name,
+                new ContourParameters(
+                    _radiusCompCombo.Text,
+                    _surfaceHeightBox.Text,
+                    _machiningDepthBox.Text,
+                    _sideAngleBox.Text,
+                    _allowanceBox.Text),
+                new ToolParameters(
+                    _toolGroupCombo.Text,
+                    _toolNameCombo.Text,
+                    _approachMethodCombo.Text,
+                    _machiningPrecisionBox.Text,
+                    _cuttingDirectionCombo.Text,
+                    _machiningOrderCombo.Text),
+                new CuttingParameters(
+                    _spindleSpeedBox.Text,
+                    _feedSpeedBox.Text,
+                    _cutDepthBox.Text,
+                    _slotDepthBox.Text,
+                    _pathSpacingBox.Text,
+                    _rampingAngleBox.Text,
+                    _rampingModeCombo.Text),
+                new PathParameters(
+                    _pathRadiusCompCombo.Text,
+                    _defineCompCheck.Checked,
+                    _compValueBox.Text,
+                    _retainCurveHeightCheck.Checked,
+                    _cutFromBottomCheck.Checked,
+                    _approachStyleCombo.Text,
+                    _approachLineLenBox.Text,
+                    _approachArcRadiusBox.Text,
+                    _approachArcAngleBox.Text,
+                    _approachFailureCombo.Text,
+                    _approachPositionCombo.Text),
+                JdpaintParameters.EXECUTION_NATIVE,
+                existingNative);
+        }
+
+        private void PopulateToolChoicesFromLibrary()
+        {
+            ToolLibrary lib = _controller.Library;
+            if (lib == null) return;
+            _suppressToolCombo = true;
+            try
+            {
+                _toolGroupCombo.Items.Clear();
+                List<string> groups = lib.GroupNames();
+                for (int i = 0; i < groups.Count; i++) _toolGroupCombo.Items.Add(groups[i]);
+            }
+            finally
+            {
+                _suppressToolCombo = false;
+            }
+        }
+
+        private void PopulateToolNamesForGroup(string groupName)
+        {
+            ToolLibrary lib = _controller.Library;
+            _toolNameCombo.Items.Clear();
+            if (lib == null) return;
+            List<Tool> tools = lib.ToolsForGroup(groupName);
+            for (int i = 0; i < tools.Count; i++) _toolNameCombo.Items.Add(tools[i].Name);
+        }
+
+        private void OnToolGroupChanged(object sender, EventArgs e)
+        {
+            if (_suppressToolCombo) return;
+            _suppressToolCombo = true;
+            try
+            {
+                PopulateToolNamesForGroup(_toolGroupCombo.Text);
+                if (_toolNameCombo.Items.Count > 0) _toolNameCombo.SelectedIndex = 0;
+            }
+            finally
+            {
+                _suppressToolCombo = false;
+            }
+            UpdateToolGeometryDisplay();
+        }
+
+        private void OnToolChanged(object sender, EventArgs e)
+        {
+            if (_suppressToolCombo) return;
+            UpdateToolGeometryDisplay();
+        }
+
+        private void UpdateToolGeometryDisplay()
+        {
+            ToolLibrary lib = _controller.Library;
+            if (lib == null)
+            {
+                _toolGeometryLabel.Text = "真实刀具库尚未加载，可直接填写刀具组与刀具名称。";
+                return;
+            }
+            try
+            {
+                Tool tool = lib.GetTool(_toolGroupCombo.Text.Trim(), _toolNameCombo.Text.Trim());
+                KeyValuePair<string, string>[] vals = tool.DisplayValues();
+                List<string> lines = new List<string>();
+                for (int i = 0; i < vals.Length; i += 2)
+                {
+                    string line = vals[i].Key + "：" + vals[i].Value;
+                    if (i + 1 < vals.Length) line += "    " + vals[i + 1].Key + "：" + vals[i + 1].Value;
+                    lines.Add(line);
+                }
+                _toolGeometryLabel.Text = string.Join("\r\n", lines.ToArray());
+            }
+            catch (ToolLibraryError err)
+            {
+                _toolGeometryLabel.Text = FormatUserMessage(err, "无法读取当前刀具信息，请查看运行日志。");
+            }
+        }
+
+        private void OnApplyToolDefaultsClicked(object sender, EventArgs e)
+        {
+            ToolLibrary lib = _controller.Library;
+            if (lib == null)
+            {
+                SetBanner("真实刀具库尚未加载，无法填充默认转速/进给。", true);
+                return;
+            }
+            try
+            {
+                Tool tool = lib.GetTool(_toolGroupCombo.Text.Trim(), _toolNameCombo.Text.Trim());
+                _spindleSpeedBox.Text = JdpaintParameters.FormatNumber(tool.DefaultSpindleSpeed);
+                _feedSpeedBox.Text = JdpaintParameters.FormatNumber(tool.DefaultFeedSpeed);
+                SetBanner("已应用刀具默认主轴转速与进给速度。", false);
+            }
+            catch (ToolLibraryError err)
+            {
+                SetBanner(FormatUserMessage(err, "无法读取刀具默认参数，请查看运行日志。"), true);
+            }
+        }
+
+        private void OnRadiusCompChanged()
+        {
+            bool closed = (_radiusCompCombo.Text == "关闭");
+            _sideAngleBox.Enabled = !closed;
+            _allowanceBox.Enabled = !closed;
+            if (closed)
+            {
+                _sideAngleBox.Text = "0";
+                _allowanceBox.Text = "0";
+            }
+        }
+
+        private void OnPathRadiusCompChanged()
+        {
+            if (_pathRadiusCompCombo.Text == "关闭" && _defineCompCheck.Checked)
+            {
+                _defineCompCheck.Checked = false;
+                OnDefineCompChanged();
+            }
+        }
+
+        private void OnDefineCompChanged()
+        {
+            _compValueBox.Enabled = _defineCompCheck.Checked;
+        }
+
+        private void OnApproachStyleChanged()
+        {
+            string st = _approachStyleCombo.Text;
+            _approachLineLenBox.Enabled = (st == "直线连接" || st == "直线相切");
+            _approachArcRadiusBox.Enabled = (st == "圆弧相切");
+            _approachArcAngleBox.Enabled = (st == "圆弧相切");
+            _approachFailureCombo.Enabled = (st != "关闭");
+        }
+
+        private void OnSchemeComboChanged(object sender, EventArgs e)
+        {
+            if (_suppressSchemeCombo || _schemeCombo.SelectedItem == null) return;
+            string name = Convert.ToString(_schemeCombo.SelectedItem);
+            Scheme s = _controller.FindScheme(name);
+            if (s != null)
+            {
+                ApplySchemeToForm(s);
+                _controller.SetActiveScheme(s.Name, true);
+                RefreshVerifyPreview();
+                SetBanner("已载入方案“" + s.Name + "”。", false);
+            }
+        }
+
+        private void OnNewSchemeClicked(object sender, EventArgs e)
+        {
+            string suggested = SuggestNewName();
+            try
+            {
+                Scheme s = BuildSchemeFromForm(suggested);
+                _controller.SaveScheme(s);
+                RefreshSchemeList(s.Name);
+                ApplySchemeToForm(s);
+                RefreshVerifyPreview();
+                SetBanner("已新建方案“" + s.Name + "”（尚未写入精雕模板）。", false);
+                RaiseSchemesUpdated();
+            }
+            catch (Exception ex)
+            {
+                SetBanner("新建失败：" + FormatUserMessage(ex, "发生未知系统异常，请查看运行日志。"), true);
+            }
+        }
+
+        private void OnSaveSchemeClicked(object sender, EventArgs e)
+        {
+            try
+            {
+                Scheme s = BuildSchemeFromForm(null);
+                _controller.SaveScheme(s);
+                RefreshSchemeList(s.Name);
+                _deleteBtn.Enabled = true;
+                RefreshVerifyPreview();
+                SetBanner("已保存方案“" + s.Name + "”至 schemes.json。", false);
+                RaiseSchemesUpdated();
+            }
+            catch (Exception ex)
+            {
+                SetBanner("保存失败：" + FormatUserMessage(ex, "发生未知系统异常，请查看运行日志。"), true);
+            }
+        }
+
+        private void OnDeleteSchemeClicked(object sender, EventArgs e)
+        {
+            string name = _schemeNameBox.Text.Trim();
+            if (_controller.FindScheme(name) == null)
+            {
+                SetBanner("没有找到可删除的方案“" + name + "”。", true);
+                return;
+            }
+            if (MessageBox.Show(
+                this,
+                "确定删除插件方案“" + name + "”吗？\n\n仅删除插件内方案记录，不会删除精雕软件中的同名模板。",
+                "确认删除方案",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning) != DialogResult.Yes)
+            {
+                return;
+            }
+            try
+            {
+                _controller.DeleteScheme(name);
+                RefreshSchemeList("");
+                LoadInitialFormScheme();
+                RefreshVerifyPreview();
+                SetBanner("已删除方案“" + name + "”。", false);
+                RaiseSchemesUpdated();
+            }
+            catch (Exception ex)
+            {
+                SetBanner("删除失败：" + FormatUserMessage(ex, "发生未知系统异常，请查看运行日志。"), true);
+            }
+        }
+
+        private void OnLoadDefaultClicked(object sender, EventArgs e)
+        {
+            string name = _schemeNameBox.Text.Trim();
+            if (string.IsNullOrEmpty(name)) name = SuggestNewName();
+            ApplySchemeToForm(JdpaintParameters.DefaultScheme(name));
+            RefreshVerifyPreview();
+            SetBanner("已载入默认 4 页参数（点击“保存”持久化）。", false);
+        }
+
+        private void OnSyncToJdpaintClicked(object sender, EventArgs e)
+        {
+            if (_syncInProgress)
+            {
+                return;
+            }
+            if (PathTemplateWizardOps.WizardBridge == null)
+            {
+                SetBanner("精雕路径向导桥接尚未注册，暂不能直接写入精雕模板。", true);
+                _controller.EmitLog("同步到精雕模板已跳过：PathTemplateWizardOps.WizardBridge 尚未注册。");
+                return;
+            }
+            ToolLibrary library = _controller.Library;
+            if (library == null)
+            {
+                SetBanner("真实刀具库 ToolLib.tst 尚未加载，不能写入精雕模板。", true);
+                return;
+            }
+            Scheme scheme;
+            try
+            {
+                scheme = BuildSchemeFromForm(null);
+                SchemeStore.RequireExactTool(library, scheme);
+            }
+            catch (Exception ex)
+            {
+                SetBanner("同步校验失败：" + FormatUserMessage(ex, "方案参数校验出现异常，请检查输入项。"), true);
+                return;
+            }
+
+            bool allowReplace = !string.IsNullOrEmpty(scheme.NativeTemplate) && scheme.NativeTemplate == scheme.Name;
+            string targetName = scheme.Name;
+            _syncInProgress = true;
+            _syncBtn.Enabled = false;
+            SetBanner("正在同步至精雕模板，请稍候...", false);
+            _controller.EmitLog("开始后台同步方案至精雕模板：" + targetName);
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                TemplateSaveResult res = null;
+                Exception error = null;
+                try
+                {
+                    WindowInfo w = Win32Input.FindMainWindow(0);
+                    if (w == null || !Win32Defs.IsWindow(w.Main))
+                    {
+                        throw new TemplateError("未检测到 JDPaint 5.21 主窗口。");
+                    }
+                    res = PathTemplateWizardOps.SaveSchemeTemplate(
+                        w, scheme, library, targetName,
+                        delegate(string msg) { _controller.EmitLog(msg); },
+                        30.0,
+                        allowReplace);
+                }
+                catch (Exception ex)
+                {
+                    error = ex;
+                }
+
+                PostUiSafe(delegate
+                {
+                    _syncInProgress = false;
+                    if (_syncBtn != null && !_syncBtn.IsDisposed)
+                    {
+                        _syncBtn.Enabled = true;
+                    }
+                    if (error != null)
+                    {
+                        string msg = FormatUserMessage(error, "同步到精雕模板时发生系统异常，请查看运行日志。");
+                        SetBanner("同步失败：" + msg, true);
+                        _controller.EmitLog("同步到精雕模板失败：" + error.Message);
+                    }
+                    else if (res != null)
+                    {
+                        SetBanner("已同步至精雕模板：" + res.Template, false);
+                        _controller.EmitLog("已同步至精雕模板：" + res.Template);
+                    }
+                    else
+                    {
+                        SetBanner("同步未返回结果，请查看运行日志。", true);
+                    }
+                });
+            });
+        }
+
+        private static bool ContainsChinese(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char ch = text[i];
+                if (ch >= '\u4e00' && ch <= '\u9fff') return true;
+            }
+            return false;
+        }
+
+        private string FormatUserMessage(Exception ex, string fallbackChinese)
+        {
+            if (ex == null) return fallbackChinese;
+            string raw = (ex.Message ?? "").Trim();
+            if (ContainsChinese(raw))
+            {
+                return raw;
+            }
+            _controller.EmitLog(fallbackChinese + "（原始异常：" + ex.GetType().Name + " - " + raw + "）");
+            return fallbackChinese;
+        }
+
+        private void PostUiSafe(MethodInvoker action)
+        {
+            if (action == null || IsDisposed || !IsHandleCreated)
+            {
+                return;
+            }
+            try
+            {
+                BeginInvoke(action);
+            }
+            catch (ObjectDisposedException ex)
+            {
+                Trace.TraceInformation("JdpaintSchemeEditorForm PostUiSafe disposed: " + ex.Message);
+            }
+            catch (InvalidOperationException ex)
+            {
+                Trace.TraceInformation("JdpaintSchemeEditorForm PostUiSafe invalid op: " + ex.Message);
+            }
+        }
+
+        public void RefreshVerifyPreview()
+        {
+            try
+            {
+                Scheme s = BuildSchemeFromForm(null);
+                JdpaintTemplatePreviewSnapshot snap =
+                    JdpaintWorkspaceController.BuildPreviewFromScheme(s, _controller.Library, s.Name);
+                _verifyTitleLabel.Text = snap.Title;
+                _verifyNoteLabel.Text = snap.Note;
+                List<string> lines = new List<string>();
+                for (int g = 0; g < snap.Groups.Count; g++)
+                {
+                    TemplateDetailGroup grp = snap.Groups[g];
+                    lines.Add("[" + grp.Section + "]");
+                    for (int r = 0; r < grp.Rows.Length; r++)
+                    {
+                        lines.Add("  " + grp.Rows[r].Key + "：" + grp.Rows[r].Value);
+                    }
+                    lines.Add("");
+                }
+                _verifyBox.Text = string.Join("\r\n", lines.ToArray());
+            }
+            catch (Exception ex)
+            {
+                string msg = FormatUserMessage(ex, "参数校验出现异常，请检查输入项。");
+                _verifyTitleLabel.Text = "参数校验未通过";
+                _verifyNoteLabel.Text = msg;
+                _verifyBox.Text = "请修正以下参数错误后重新核对：\r\n" + msg;
+            }
+        }
+
+        private string SuggestNewName()
+        {
+            List<Scheme> list = _controller.Schemes;
+            string baseName = "新模板";
+            if (!NameExists(list, baseName)) return baseName;
+            for (int i = 2; i < 999; i++)
+            {
+                string cand = baseName + " " + i.ToString(CultureInfo.InvariantCulture);
+                if (!NameExists(list, cand)) return cand;
+            }
+            return baseName + " " + DateTime.Now.ToString("HHmmss", CultureInfo.InvariantCulture);
+        }
+
+        private static bool NameExists(IList<Scheme> list, string name)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].Name == name) return true;
+            }
+            return false;
+        }
+
+        private static void SetComboValue(ComboBox combo, string value)
+        {
+            if (combo == null || string.IsNullOrEmpty(value)) return;
+            int idx = combo.Items.IndexOf(value);
+            if (idx >= 0) combo.SelectedIndex = idx;
+        }
+
+        private void SetBanner(string text, bool isError)
+        {
+            _statusBanner.Text = text ?? "";
+            _statusBanner.ForeColor = isError ? _pal.Danger : _pal.Success;
+        }
+
+        private void RaiseSchemesUpdated()
+        {
+            EventHandler h = SchemesUpdated;
+            if (h != null) h(this, EventArgs.Empty);
+        }
+
+        private void OnControllerSchemesChanged(object sender, EventArgs e)
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                BeginInvoke(new MethodInvoker(delegate { RefreshSchemeList(""); }));
+                return;
+            }
+            RefreshSchemeList("");
+        }
+
+        public void ApplyTheme(ThemePalette palette)
+        {
+            if (IsDisposed) return;
+            _pal = palette != null ? palette : ThemePalette.Current;
+            BackColor = _pal.Bg;
+            _topBar.BackColor = _pal.HeadBg;
+            _footerBar.BackColor = _pal.StatusBg;
+            _statusBanner.ForeColor = _pal.Muted;
+            _statusBanner.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Regular, null);
+
+            Button[] btns = new Button[] { _newBtn, _saveBtn, _deleteBtn, _defaultBtn, _syncBtn, _closeBtn, _applyToolDefaultsBtn };
+            for (int i = 0; i < btns.Length; i++)
+            {
+                if (btns[i] == null) continue;
+                btns[i].BackColor = (btns[i] == _saveBtn || btns[i] == _syncBtn) ? _pal.BrandBlueSoft : _pal.SurfaceAlt;
+                btns[i].ForeColor = (btns[i] == _saveBtn || btns[i] == _syncBtn) ? _pal.BrandBlue : _pal.TextSecondary;
+                btns[i].FlatAppearance.BorderColor = (btns[i] == _saveBtn || btns[i] == _syncBtn) ? _pal.BrandBlueBorder : _pal.CardBorder;
+                btns[i].Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Bold, null);
+            }
+
+            TabPage[] pages = new TabPage[] { _pageContour, _pageTool, _pageCutting, _pagePath, _pageVerify };
+            for (int i = 0; i < pages.Length; i++)
+            {
+                pages[i].BackColor = _pal.CardBg;
+                StyleChildControls(pages[i]);
+            }
+            StyleChildControls(_topBar);
+            StyleChildControls(_footerBar);
+            _verifyBox.BackColor = _pal.LogBg;
+            _verifyBox.ForeColor = _pal.LogFg;
+            _verifyBox.Font = ThemePalette.CreateFont("body", 9.0f, FontStyle.Regular, null);
+            Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
+        }
+
+        private void StyleChildControls(Control container)
+        {
+            for (int i = 0; i < container.Controls.Count; i++)
+            {
+                Control c = container.Controls[i];
+                if (c is Label)
+                {
+                    if (c == _statusBanner) continue;
+                    string tag = c.Tag as string;
+                    c.ForeColor = (tag == "muted") ? _pal.Muted : _pal.Text;
+                    c.Font = ThemePalette.CreateFont("body", tag == "title" ? 10.0f : 9.0f, tag == "title" ? FontStyle.Bold : FontStyle.Regular, null);
+                }
+                else if (c is TextBox && c != _verifyBox)
+                {
+                    c.BackColor = _pal.InputBg;
+                    c.ForeColor = _pal.InputFg;
+                }
+                else if (c is ComboBox)
+                {
+                    c.BackColor = _pal.InputBg;
+                    c.ForeColor = _pal.InputFg;
+                }
+                else if (c is CheckBox)
+                {
+                    c.ForeColor = _pal.Text;
+                }
+            }
+        }
+
+        private void OnGlobalThemeChanged(object sender, EventArgs e)
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                BeginInvoke(new MethodInvoker(delegate { ApplyTheme(ThemePalette.Current); }));
+                return;
+            }
+            ApplyTheme(ThemePalette.Current);
+        }
+
+        private void OnGlobalFontScaleChanged(object sender, EventArgs e)
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                BeginInvoke(new MethodInvoker(delegate { ApplyTheme(_pal); }));
+                return;
+            }
+            ApplyTheme(_pal);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _controller.SchemesChanged -= OnControllerSchemesChanged;
+                ThemePalette.ThemeChanged -= OnGlobalThemeChanged;
+                ThemePalette.FontScaleChanged -= OnGlobalFontScaleChanged;
+            }
+            base.Dispose(disposing);
+        }
+    }
+}

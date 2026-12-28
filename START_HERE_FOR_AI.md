@@ -1,0 +1,49 @@
+# START_HERE_FOR_AI — PureCS V3.0.0 代码接手地图
+
+> 当前版本：**V3.0.0（开发联调中 / 未封版）**。
+> 开工前必读：[`AGENTS.md`](AGENTS.md) 与 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md)。
+> 只读基准仓：`C:\Users\HaHa\Desktop\ge\CAD插件_V1.7.16_T3交接独立版`（**永久只读，严禁修改/新建/删除**）。
+
+## 1. 六层单向依赖架构
+
+依赖方向强制单向：`Contracts(0) -> Infra(1) -> Core(2) -> Tasks(3) -> App(4) -> Ui(5)`，全 `src\` 任意单文件严格 `≤ 1,200` 行，零空 `catch` 块。
+
+| 层级 | 目录 | 职责说明 | 关键入口文件 |
+| :---: | :--- | :--- | :--- |
+| **L0** | `src\Contracts\` | 版本单源、默认图层/色号/热键、设置契约、纯中文报错格式化 | `Version.cs`、`Defaults.cs`、`SettingsSchema.cs`、`Types.cs`、`ChineseErrorFormatter.cs` |
+| **L1** | `src\Infra\Cad\`<br>`src\Infra\Storage\`<br>`src\Infra\Graphics\` | AutoCAD 原生命令/系统变量守卫/Undo 组/预选清理/图层过滤/XData/日志；原子 JSON；GDI 文字轮廓 | `AcadNativeCmd.cs`、`CadSelectionGuard.cs`、`LayerFilter.cs`、`SysVarGuard.cs`、`UndoGuard.cs`、`XDataIc.cs`、`AtomicJson.cs`、`GdiTextPolylines.cs` |
+| **L2** | `src\Core\*` | 8 大任务纯算法内核（无 UI、无精雕依赖） | `Bh\BhFilter.cs`、`Inset\InsetPlanner.cs`、`Cut\FacesAndPlanning.cs`、`Align\AlignPlanRunner.cs`、`Layout\PackingStrategy.cs`、`Dimension\DimensionCore.cs`、`Overlap\OverlapCore.cs`、`Impurity\ImpurityClassify.cs` |
+| **L3** | `src\Tasks\`<br>`src\Tasks\Common\` | 8 张 CAD 任务卡编排（`Task01`～`Task08` 跨任务物理隔离）；`Tasks\Common\` 为跨任务共享只读/扫描桥接层（`CadScanner*.cs` 已归位至 `src\Tasks\Common\`，消除 `Infra -> Core` 倒挂） | `Task01Bh.cs`、`Task02Inset.cs`、`Task03Cut.cs`、`Task04Align.cs`、`Task05Layout.cs`、`Task06Dimension.cs`、`Task07Dedup.cs`、`Task08CleanImpurity.cs` |
+| **L4** | `src\App\`<br>`src\App\Engine\`<br>`src\App\Host\` | 状态机、设置服务、任务注册；AutoCAD `.NETLOAD` 命令入口；单 EXE 宿主（组合根白名单：`Program.cs`、`HostCoordinator.cs`） | `AppStateMachine.cs`、`SettingsService.cs`、`TaskRegistry.cs`、`PluginCommands.cs`、`HostCoordinator.cs`、`Program.cs`、`EmbeddedPluginCache.cs`、`AcadComLauncher.cs`、`CadHotkeyController.cs` |
+| **独立域** | `src\Jdpaint\` | 精雕 5.21 同色刀路（刀库、模板、方案、路径向导、Win32/UIA、全局热键）；严禁 CAD Core 反向依赖 | `MethodLibrary.cs`、`ToolLibrary.cs`、`PathTemplate.cs`、`PathTemplateWizardOps.cs`、`SchemeStore.cs`、`ToolpathWizard.cs`、`StartpointClick.cs` |
+| **L5** | `src\Ui\`<br>`src\Ui\Jdpaint\` | WinForms UI（主窗、侧栏、4×2 任务卡、12 页设置窗、快捷参数弹窗、排错窗、日志窗、精雕首页/悬浮条/方案编辑） | `MainForm.cs`、`CadHomeGrid.cs`、`SideRail.cs`、`ThemePalette.cs`、`SettingsForm.cs`、`QuickParamDialog.cs`、`FaultAdvisorForm.cs`、`LogViewerForm.cs`、`JdpaintWorkspaceController.cs` |
+
+> 说明：`CadScanner.cs` / `CadScanner.Part2.cs` 已归位至 `src\Tasks\Common\`，并已同步更新 `build.ps1` 与架构门禁规则 `tools\arch_rules.ps1`。
+
+## 2. 关键构建与产物
+
+- **编译脚本**：[`build.ps1`](build.ps1) / `build.bat`（两段式：引擎 DLL → 生成 SHA256 → 内嵌编译单 EXE → 自动跑 `tools\parity_gate.ps1`）。
+- **中间产物**：`build\PureCS.Engine.dll`、`build\gen\EmbeddedPluginHash.cs`。
+- **交付产物**：`dist\CAD插件.exe`。
+- **测试与对拍基线**：`tests\golden\`（禁止手改）、`tools\test_*`、`tools\golden_diff.py`。
+
+## 3. 标准验证流程
+
+```powershell
+# 提交前快检
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 fast
+
+# 全量离线验证（静态检查 + 架构门禁 + 单测 + 构建 + 12 条防走样）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 verify
+
+# 正式发版校验（需先具备 XP SP3 实测回执 build\state\xp_pass_receipt.json）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 release
+```
+
+## 4. 改码前必查清单
+
+1. 只改目标模块，不碰只读基准仓 `CAD插件_V1.7.16_T3交接独立版`；
+2. 严守 C# 2.0 / `.NET 2.0` 语法（零 `var`、lambda、LINQ、`async`/`await`、`$""`）；
+3. 新增/修改错误提示一律经 `ChineseErrorFormatter` 转纯中文，零空 `catch`；
+4. 修真实 Bug 同步顶部追加 [`BUGFIX_LOG.md`](BUGFIX_LOG.md)；
+5. 核心大文件改动超过 30 行，提交前派发独立只读审查子智能体专审 `git diff`。

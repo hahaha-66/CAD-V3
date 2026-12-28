@@ -1,0 +1,470 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
+using PureCS.App;
+using PureCS.Contracts;
+using PureCS.Ui;
+
+namespace PureCS.UiPart2Test
+{
+    internal static class Program
+    {
+        private static int _passed = 0;
+
+        private static void Assert(bool cond, string msg)
+        {
+            if (!cond)
+            {
+                throw new InvalidOperationException("ASSERT FAILED: " + msg);
+            }
+            _passed++;
+        }
+
+        [STAThread]
+        private static int Main()
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
+            string tempSettings = Path.Combine(
+                Path.GetTempPath(),
+                "purecs_ui_part2_test_" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                TestQuickParamDialog();
+                TestSettingsForm12PagesAndRoundTrip();
+                TestMainFormIntegration(tempSettings);
+                Console.WriteLine("ALL OFFSCREEN TESTS PASSED: " + _passed + " assertions.");
+                return 0;
+            }
+            finally
+            {
+                TryDelete(tempSettings);
+                TryDelete(tempSettings + ".bak");
+            }
+        }
+
+        private static void TryDelete(string path)
+        {
+            try
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+            catch (IOException ex)
+            {
+                Console.WriteLine("Temp cleanup warning: " + ex.Message);
+            }
+        }
+
+        private static void TestQuickParamDialog()
+        {
+            Dictionary<string, object> defaults = SettingsSchema.DefaultGuiSettings();
+            Rectangle anchor = new Rectangle(120, 300, 180, 26);
+
+            // 1. Inset mode
+            using (QuickParamDialog dlg = new QuickParamDialog("inset", defaults, anchor))
+            {
+                Assert(dlg.TaskId == "inset", "QuickParamDialog inset taskId");
+                Dictionary<string, object> vals;
+                string err;
+                bool ok = dlg.TryValidateAndBuildValues(out vals, out err);
+                Assert(ok && vals.ContainsKey("inset_dist"), "QuickParamDialog inset default valid: " + err);
+                dlg.ApplyTheme(ThemePalette.Dark);
+                dlg.ApplyTheme(ThemePalette.Light);
+            }
+
+            // 2. Cut mode
+            using (QuickParamDialog dlg = new QuickParamDialog("cut", defaults, anchor))
+            {
+                Assert(dlg.TaskId == "cut", "QuickParamDialog cut taskId");
+                Dictionary<string, object> vals;
+                string err;
+                bool ok = dlg.TryValidateAndBuildValues(out vals, out err);
+                Assert(ok && vals.ContainsKey("cut_over_mm"), "QuickParamDialog cut default valid: " + err);
+                dlg.ApplyTheme(ThemePalette.Dark);
+                dlg.ApplyTheme(ThemePalette.Light);
+            }
+
+            // 3. Layout mode: only material / quantity / customer
+            defaults["board_w"] = "1500";
+            defaults["board_h"] = "3000";
+            defaults["piece_gap"] = "22";
+            defaults["layout_pack_mode"] = SettingsSchema.LAYOUT_PACK_MODE_COMPACT;
+            defaults["layout_pian_features"] = "PX";
+            defaults["layout_materials_list"] = new List<object>(new object[] { "亚克力3mm" });
+            defaults["layout_quantities_list"] = new List<object>(new object[] { "5" });
+            defaults["layout_customers_list"] = new List<object>(new object[] { "测试客户A" });
+            defaults["layout_material"] = "亚克力3mm";
+            defaults["layout_quantity"] = "5";
+            defaults["layout_customer"] = "测试客户A";
+
+            using (QuickParamDialog dlg = new QuickParamDialog("layout", defaults, anchor))
+            {
+                Assert(dlg.TaskId == "layout", "QuickParamDialog layout taskId");
+                Dictionary<string, object> vals;
+                string err;
+                bool ok = dlg.TryValidateAndBuildValues(out vals, out err);
+                Assert(ok, "QuickParamDialog layout default valid: " + err);
+                Assert(vals.Count == 3, "QuickParamDialog layout must return exactly 3 keys, got " + vals.Count);
+                Assert(vals.ContainsKey("layout_material"), "QuickParamDialog layout has layout_material");
+                Assert(vals.ContainsKey("layout_quantity"), "QuickParamDialog layout has layout_quantity");
+                Assert(vals.ContainsKey("layout_customer"), "QuickParamDialog layout has layout_customer");
+                Assert(!vals.ContainsKey("board_w"), "QuickParamDialog layout omits board_w");
+                Assert(!vals.ContainsKey("board_h"), "QuickParamDialog layout omits board_h");
+                Assert(!vals.ContainsKey("left_margin"), "QuickParamDialog layout omits left_margin");
+                Assert(!vals.ContainsKey("right_margin"), "QuickParamDialog layout omits right_margin");
+                Assert(!vals.ContainsKey("top_margin"), "QuickParamDialog layout omits top_margin");
+                Assert(!vals.ContainsKey("bottom_margin"), "QuickParamDialog layout omits bottom_margin");
+                Assert(!vals.ContainsKey("piece_gap"), "QuickParamDialog layout omits piece_gap");
+                Assert(!vals.ContainsKey("layout_pack_mode"), "QuickParamDialog layout omits layout_pack_mode");
+                Assert(!vals.ContainsKey("layout_pian_features"), "QuickParamDialog layout omits layout_pian_features");
+
+                // Ensure saving layout quick options only touches the 3 meta keys
+                Dictionary<string, object> merged = SettingsForm.CloneSettingsDict(defaults);
+                dlg.ParamsSaved += delegate(object s, QuickParamSavedEventArgs saved)
+                {
+                    foreach (KeyValuePair<string, object> kv in saved.UpdatedValues)
+                    {
+                        merged[kv.Key] = kv.Value;
+                    }
+                };
+                Assert(dlg.CommitAndClose(), "QuickParamDialog layout CommitAndClose succeeds");
+                Assert(Convert.ToString(merged["layout_material"]) == "亚克力3mm", "layout_material saved");
+                Assert(Convert.ToString(merged["layout_quantity"]) == "5", "layout_quantity saved");
+                Assert(Convert.ToString(merged["layout_customer"]) == "测试客户A", "layout_customer saved");
+                Assert(Convert.ToString(merged["board_w"]) == "1500", "board_w untouched");
+                Assert(Convert.ToString(merged["board_h"]) == "3000", "board_h untouched");
+                Assert(Convert.ToString(merged["piece_gap"]) == "22", "piece_gap untouched");
+                Assert(Convert.ToString(merged["layout_pack_mode"]) == SettingsSchema.LAYOUT_PACK_MODE_COMPACT, "layout_pack_mode untouched");
+                Assert(Convert.ToString(merged["layout_pian_features"]) == "PX", "layout_pian_features untouched");
+            }
+
+            // 4. Layout dual theme check
+            using (QuickParamDialog dlg = new QuickParamDialog("layout", defaults, anchor))
+            {
+                dlg.ApplyTheme(ThemePalette.Dark);
+                dlg.ApplyTheme(ThemePalette.Light);
+            }
+
+            // 5. Deactivate auto-dismiss (guarded before OnShown, cancels after OnShown)
+            using (QuickParamDialog dlg = new QuickParamDialog("layout", defaults, anchor))
+            {
+                System.Reflection.MethodInfo onDeactivate = typeof(Form).GetMethod(
+                    "OnDeactivate",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                System.Reflection.MethodInfo onShown = typeof(Form).GetMethod(
+                    "OnShown",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                Assert(onDeactivate != null && onShown != null, "Reflection located Form.OnDeactivate/OnShown");
+
+                onDeactivate.Invoke(dlg, new object[] { EventArgs.Empty });
+                Assert(!dlg.DismissedByDeactivate, "Deactivate before OnShown must not dismiss");
+                Assert(!dlg.IsDisposed, "Dialog remains alive before OnShown");
+
+                onShown.Invoke(dlg, new object[] { EventArgs.Empty });
+                Assert(dlg.ReadyForDeactivate, "ReadyForDeactivate true after OnShown");
+                onDeactivate.Invoke(dlg, new object[] { EventArgs.Empty });
+                Assert(dlg.DismissedByDeactivate, "Deactivate after OnShown marks DismissedByDeactivate");
+                Assert(dlg.DialogResult == DialogResult.Cancel, "Deactivate sets DialogResult.Cancel");
+            }
+
+            Console.WriteLine("  [OK] QuickParamDialog (inset / cut / layout 3-field / deactivate dismiss + dual theme)");
+        }
+
+        private static void TestSettingsForm12PagesAndRoundTrip()
+        {
+            Dictionary<string, object> defaults = SettingsSchema.DefaultGuiSettings();
+            defaults["custom_preserve_key"] = "keep_me_lossless";
+            defaults["inset_dist"] = "2.5";
+            defaults["cut_over_mm"] = "-1.5";
+            defaults["layout_pack_mode"] = SettingsSchema.LAYOUT_PACK_MODE_COMPACT;
+
+            using (SettingsForm form = new SettingsForm(defaults))
+            {
+                Assert(form.PageCount == 12, "SettingsForm must have exactly 12 pages");
+                Assert(form.MinimumSize.Width <= 760 && form.MinimumSize.Height <= 540, "SettingsForm min size <= 760x540");
+
+                // Switch through ALL 12 pages to force lazy build of every page
+                string[] expectedKeys = new string[]
+                {
+                    "general", "bh", "inset", "cut", "align", "layout",
+                    "dimension", "overlap", "clean_impurity",
+                    "jdp.hotkey", "jdp.library", "jdp.method",
+                };
+                for (int i = 0; i < 12; i++)
+                {
+                    form.SelectPage(i);
+                    Assert(form.CurrentPageIndex == i, "Selected page index " + i);
+                    Assert(form.PageKeys[i] == expectedKeys[i], "Page key match at " + i);
+                }
+
+                // Populate JDPaint lists
+                form.SetJdpaintToolLibraryInfo(
+                    @"C:\JDPaint\ToolLib.tst",
+                    "已加载 2 把刀具",
+                    new string[] { "平底刀 3.175", "V型刀 60度" });
+                form.SetJdpaintMethodLibraryInfo(
+                    @"C:\JDPaint\Method.mth",
+                    "已加载 2 个模板",
+                    new string[] { "亚克力外切", "亚克力内切" },
+                    "亚克力内切");
+
+                // Dual theme switching across all 12 built pages
+                form.ApplyTheme(ThemePalette.Dark);
+                form.ApplyTheme(ThemePalette.Light);
+                form.RefreshFonts();
+
+                // Round-trip collect & validate
+                string saveErr;
+                bool saved = form.ApplyAndSave(out saveErr);
+                Assert(saved, "SettingsForm ApplyAndSave failed: " + saveErr);
+
+                // Verify real-time auto-save event fires immediately on control change (checkbox/combo)
+                int autoSaveEvents = 0;
+                Dictionary<string, object> lastAutoSaved = null;
+                EventHandler<SettingsSavedEventArgs> autoHandler = delegate(object s, SettingsSavedEventArgs ev)
+                {
+                    autoSaveEvents++;
+                    lastAutoSaved = ev.Settings;
+                };
+                form.SettingsSaved += autoHandler;
+                form.SelectPage(0);
+                // Find the "超大护眼" button on page 0 and trigger its Click handler (PerformClick is a no-op on hidden Forms)
+                Button xlBtn = FindButtonByText(form, "超大护眼");
+                Assert(xlBtn != null, "SettingsForm page 0 has 超大护眼 font scale button");
+                InvokeButtonClick(xlBtn);
+                Assert(autoSaveEvents >= 1, "Clicking font scale button triggers immediate auto-save");
+                Assert(lastAutoSaved != null && Convert.ToString(lastAutoSaved["ui_font_scale"]) == ThemePalette.FONT_SCALE_XLARGE,
+                    "Auto-saved ui_font_scale is xlarge");
+                Assert(ThemePalette.ActiveFontScale == ThemePalette.FONT_SCALE_XLARGE, "ActiveFontScale switched to xlarge");
+
+                // Restore large & verify no duplicate 1.1 通用参数 nav item + sequential 1.1/1.2/1.3 headers
+                Button lgBtn = FindButtonByText(form, "舒适大字");
+                Assert(lgBtn != null, "SettingsForm page 0 has 舒适大字 font scale button");
+                InvokeButtonClick(lgBtn);
+                Assert(FindLabelByTextContains(form, "通用参数") == null, "Duplicate 1.1 通用参数 nav item removed");
+                Assert(FindLabelByTextContains(form, "1.1 选图反馈与临时变色") != null, "Section 1.1 header present");
+                Assert(FindLabelByTextContains(form, "1.2 界面字号") != null, "Section 1.2 header present");
+                Assert(FindLabelByTextContains(form, "1.3 界面主题") != null, "Section 1.3 header present");
+
+                // Toggle checkbox on overlap page to verify immediate auto-save
+                int prevCount = autoSaveEvents;
+                form.SelectPageByKey("overlap");
+                CheckBox ovCheck = FindCheckBoxByTextContains(form, "安全确认弹窗");
+                Assert(ovCheck != null, "Overlap page has confirmation checkbox");
+                bool oldChecked = ovCheck.Checked;
+                ovCheck.Checked = !oldChecked;
+                Assert(autoSaveEvents > prevCount, "Toggling overlap checkbox triggers immediate auto-save");
+                Assert(lastAutoSaved != null && Convert.ToBoolean(lastAutoSaved["overlap_confirm"]) == !oldChecked,
+                    "Auto-saved overlap_confirm reflects toggled checkbox");
+                ovCheck.Checked = oldChecked;
+                form.SettingsSaved -= autoHandler;
+                form.SelectPage(0);
+
+                Dictionary<string, object> collected = form.CollectSettings();
+                foreach (KeyValuePair<string, object> kv in SettingsSchema.DefaultGuiSettings())
+                {
+                    Assert(collected.ContainsKey(kv.Key), "Round-trip missing default key: " + kv.Key);
+                }
+                Assert(Convert.ToString(collected["custom_preserve_key"]) == "keep_me_lossless", "Custom extra key preserved");
+                Assert(Convert.ToString(collected["inset_dist"]) == "2.5", "inset_dist preserved");
+                Assert(Convert.ToString(collected["cut_over_mm"]) == "-1.5", "cut_over_mm preserved");
+                Assert(Convert.ToString(collected["layout_pack_mode"]) == SettingsSchema.LAYOUT_PACK_MODE_COMPACT, "layout_pack_mode preserved");
+                Assert(Convert.ToString(collected["jdpaint_selected_method"]) == "亚克力内切", "jdpaint_selected_method preserved");
+
+                // Invalid value validation
+                Dictionary<string, object> bad = SettingsForm.CloneSettingsDict(collected);
+                bad["inset_dist"] = "-5";
+                string errTab;
+                string errMsg;
+                bool valid = form.ValidateSettings(bad, out errTab, out errMsg);
+                Assert(!valid && errTab == "inset", "Invalid inset_dist must fail validation on inset tab");
+
+                // Reload test
+                form.LoadFromSettings(SettingsSchema.DefaultGuiSettings());
+                Dictionary<string, object> reloaded = form.CollectSettings();
+                Assert(Convert.ToString(reloaded["inset_dist"]) == SettingsSchema.INSET_DEFAULT_MM, "Reload restores inset_dist default");
+
+                form.AllowRealClose();
+            }
+
+            Console.WriteLine("  [OK] SettingsForm (12 pages, round-trip lossless, validation, JDPaint lists, dual theme)");
+        }
+
+        private static void TestMainFormIntegration(string settingsPath)
+        {
+            SettingsService svc = new SettingsService(settingsPath);
+            Dictionary<string, object> init = SettingsSchema.DefaultGuiSettings();
+            init["ui_theme"] = ThemePalette.MODE_LIGHT;
+            init["ui_font_scale"] = ThemePalette.FONT_SCALE_LARGE;
+
+            using (MainForm main = new MainForm(svc, init))
+            {
+                Rectangle wa = Win32WindowHelper.GetWorkArea(main);
+                float dpi = Win32WindowHelper.GetSystemDpiScale();
+                int expectedMinW = Math.Min((int)Math.Round(940 * dpi), Math.Max(480, wa.Width - (int)Math.Round(16 * dpi)));
+                int expectedMinH = Math.Min((int)Math.Round(600 * dpi), Math.Max(360, wa.Height - (int)Math.Round(16 * dpi)));
+                Assert(main.MinimumSize.Width == expectedMinW && main.MinimumSize.Height == expectedMinH,
+                    "MainForm adaptive min size for large scale: got " + main.MinimumSize.Width + "x" + main.MinimumSize.Height +
+                    " expected " + expectedMinW + "x" + expectedMinH);
+                Assert(main.CadGrid != null && main.CadGrid.CardCount == 8, "MainForm CadGrid has 8 cards");
+                Assert(!main.Rail.ShowThemeToggle, "MainForm SideRail hides standalone theme toggle per spec");
+
+                // Verify adaptive min size shrinks for standard scale
+                Dictionary<string, object> stdSet = main.GetCurrentSettingsSnapshot();
+                stdSet["ui_font_scale"] = ThemePalette.FONT_SCALE_STANDARD;
+                main.ApplySettings(stdSet, false);
+                int expectedStdW = Math.Min((int)Math.Round(900 * dpi), Math.Max(480, wa.Width - (int)Math.Round(16 * dpi)));
+                int expectedStdH = Math.Min((int)Math.Round(580 * dpi), Math.Max(360, wa.Height - (int)Math.Round(16 * dpi)));
+                Assert(main.MinimumSize.Width == expectedStdW && main.MinimumSize.Height == expectedStdH,
+                    "MainForm adaptive min size for standard scale");
+                stdSet["ui_font_scale"] = ThemePalette.FONT_SCALE_XLARGE;
+                main.ApplySettings(stdSet, false);
+                Assert(ThemePalette.ActiveFontScale == ThemePalette.FONT_SCALE_XLARGE, "MainForm applied xlarge scale");
+                Assert(main.MinimumSize.Width == expectedMinW && main.MinimumSize.Height == expectedMinH,
+                    "MainForm adaptive min size for xlarge scale");
+
+                // Verify all 8 card chips refresh dynamically (1:1 V2)
+                Dictionary<string, object> chipSet = main.GetCurrentSettingsSnapshot();
+                chipSet["bh_closed_color"] = "红色（ACI 1）";
+                chipSet["inset_dist"] = "2.5";
+                chipSet["inset_color"] = "黄色（ACI 2）";
+                chipSet["cut_over_mm"] = "5";
+                chipSet["align_unlabeled_mode"] = SettingsSchema.ALIGN_UNLABELED_MODE_KEEP;
+                chipSet["layout_material"] = "亚克力3mm";
+                chipSet["layout_quantity"] = "8";
+                chipSet["layout_customer"] = "李老板";
+                chipSet["dimension_mode"] = SettingsSchema.DIMENSION_MODE_CUTLINE;
+                chipSet["dimension_decimals"] = "0";
+                chipSet["overlap_confirm"] = false;
+                chipSet["clean_prompt_delete"] = false;
+                chipSet["clean_impurity_hotkey"] = "";
+                main.ApplySettings(chipSet, false);
+
+                Assert(main.CadGrid.GetChipText("bh") == "同色匹配 · 8mm", "Card 1 chip must stay 同色匹配 · 8mm");
+                Assert(main.CadGrid.GetChipText("inset") == "2.5mm · 黄色", "Card 2 chip dynamic refresh");
+                Assert(main.CadGrid.GetChipText("cut") == "切割留量 5mm", "Card 3 chip dynamic refresh");
+                Assert(main.CadGrid.GetChipText("align") == "无号不补 · 排末尾", "Card 4 chip dynamic refresh (skip)");
+                Assert(main.CadGrid.GetChipText("layout") == "亚克力3mm · ×8 · 李老板", "Card 5 chip dynamic refresh (3 meta)");
+                Assert(main.CadGrid.GetChipText("dimension") == "切线分段 · 整数", "Card 6 chip dynamic refresh (整数)");
+                Assert(main.CadGrid.GetChipText("overlap") == "同层同色 · 免确认", "Card 7 chip dynamic refresh (免确认)");
+                Assert(main.CadGrid.GetChipText("clean_impurity") == "仅变灰锁定 · 无热键", "Card 8 chip dynamic refresh (仅变灰锁定 · 无热键)");
+
+                // Second chip variation
+                chipSet["align_unlabeled_mode"] = SettingsSchema.ALIGN_UNLABELED_MODE_AUTO;
+                chipSet["align_auto_label_prefix"] = "A";
+                chipSet["layout_material"] = "";
+                chipSet["layout_quantity"] = "";
+                chipSet["layout_customer"] = "";
+                chipSet["dimension_mode"] = SettingsSchema.DIMENSION_MODE_PLAIN;
+                chipSet["dimension_decimals"] = "2";
+                chipSet["overlap_confirm"] = true;
+                chipSet["clean_prompt_delete"] = true;
+                chipSet["clean_impurity_hotkey"] = "Alt+Q";
+                main.ApplySettings(chipSet, false);
+                Assert(main.CadGrid.GetChipText("align") == "无号补 A · 保原图", "Card 4 chip dynamic refresh (auto prefix)");
+                Assert(main.CadGrid.GetChipText("layout") == "未设置", "Card 5 chip empty fallback 未设置");
+                Assert(main.CadGrid.GetChipText("dimension") == "长宽直径 · 2位小数", "Card 6 chip dynamic refresh (2位小数)");
+                Assert(main.CadGrid.GetChipText("overlap") == "同层同色 · 删前确认", "Card 7 chip dynamic refresh (删前确认)");
+                Assert(main.CadGrid.GetChipText("clean_impurity") == "隔离后询问 · Alt+Q", "Card 8 chip dynamic refresh (隔离后询问 · Alt+Q)");
+
+                // Qty-only layout fallback
+                chipSet["layout_quantity"] = "3";
+                main.ApplySettings(chipSet, false);
+                Assert(main.CadGrid.GetChipText("layout") == "未选材质 · ×3", "Card 5 chip qty-only fallback");
+
+                // Mount dummy JDPaint home control & switch pages
+                Panel dummyJd = new Panel();
+                dummyJd.Name = "DummyJdpaintHome";
+                main.SetJdpaintHomeControl(dummyJd);
+                Assert(main.JdpaintHostPanel.Controls.Contains(dummyJd), "JDPaint host control mounted");
+
+                main.SwitchPage(MainForm.PAGE_SAMECOLOR);
+                Assert(main.ActivePage == MainForm.PAGE_SAMECOLOR, "Switched to JDPaint page");
+                main.SwitchPage(MainForm.PAGE_CUT);
+                Assert(main.ActivePage == MainForm.PAGE_CUT, "Switched back to CAD page");
+
+                // Running state, status strip, log append
+                main.SetCadConnected(true, "测试图纸.dwg");
+                main.SetTaskRunning("inset", 42, "测试内缩中...");
+                Assert(main.IsBusy, "MainForm busy when task running");
+                main.ClearTaskRunning();
+                Assert(!main.IsBusy, "MainForm idle after clear");
+                main.SetStatus("测试完成", MainForm.STATUS_SUCCESS);
+                main.AppendLog("测试日志行");
+                Assert(main.LogWindow != null, "LogViewerForm created on AppendLog");
+
+                // Dual theme switch & 800x600 size fit
+                main.Size = new Size(800, 600);
+                main.ApplyTheme(ThemePalette.Dark);
+                main.ApplyTheme(ThemePalette.Light);
+
+                // Settings persistence round-trip
+                Dictionary<string, object> updated = main.GetCurrentSettingsSnapshot();
+                updated["inset_dist"] = "4.0";
+                main.ApplySettings(updated, true);
+                Assert(File.Exists(settingsPath), "SettingsService persisted settings JSON");
+                Dictionary<string, object> fromDisk = svc.Load();
+                Assert(Convert.ToString(fromDisk["inset_dist"]) == "4.0", "Disk settings match saved inset_dist");
+            }
+
+            Console.WriteLine("  [OK] MainForm (SideRail + CadHomeGrid + JDPaint slot + StatusStrip + LogViewer + Persistence + 800x600 + DualTheme)");
+        }
+
+        private static Button FindButtonByText(Control root, string text)
+        {
+            if (root == null) return null;
+            for (int i = 0; i < root.Controls.Count; i++)
+            {
+                Control c = root.Controls[i];
+                Button b = c as Button;
+                if (b != null && b.Text == text) return b;
+                Button found = FindButtonByText(c, text);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        private static Label FindLabelByTextContains(Control root, string needle)
+        {
+            if (root == null) return null;
+            for (int i = 0; i < root.Controls.Count; i++)
+            {
+                Control c = root.Controls[i];
+                Label l = c as Label;
+                if (l != null && l.Text != null && l.Text.IndexOf(needle, StringComparison.Ordinal) >= 0) return l;
+                Label found = FindLabelByTextContains(c, needle);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        private static void InvokeButtonClick(Button btn)
+        {
+            System.Reflection.MethodInfo onClick = typeof(Button).GetMethod(
+                "OnClick",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (onClick == null)
+            {
+                throw new InvalidOperationException("Could not locate Button.OnClick");
+            }
+            onClick.Invoke(btn, new object[] { EventArgs.Empty });
+        }
+
+        private static CheckBox FindCheckBoxByTextContains(Control root, string needle)
+        {
+            if (root == null) return null;
+            for (int i = 0; i < root.Controls.Count; i++)
+            {
+                Control c = root.Controls[i];
+                CheckBox cb = c as CheckBox;
+                if (cb != null && cb.Text != null && cb.Text.IndexOf(needle, StringComparison.Ordinal) >= 0) return cb;
+                CheckBox found = FindCheckBoxByTextContains(c, needle);
+                if (found != null) return found;
+            }
+            return null;
+        }
+    }
+}

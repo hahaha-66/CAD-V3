@@ -1,0 +1,415 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+using PureCS.App.Host;
+using PureCS.Contracts;
+using PureCS.Jdpaint;
+using PureCS.Ui;
+using PureCS.Ui.Jdpaint;
+
+namespace PureCS.Host
+{
+    internal static class Program
+    {
+        private const string SingleInstanceMutexName = "Local\\AutoCutCADPlugin_PureCS_Host_SingleInstance";
+        private const int SW_RESTORE = 9;
+        private const int SW_SHOW = 5;
+
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("shcore.dll")]
+        private static extern int SetProcessDpiAwareness(int awareness);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDPIAware();
+
+        private static bool _dpiInitialized = false;
+
+        private static void InitializeDpiAwareness()
+        {
+            if (_dpiInitialized) return;
+            _dpiInitialized = true;
+            if (Environment.OSVersion.Platform != PlatformID.Win32NT) return;
+            if (Environment.OSVersion.Version.Major < 6) return;
+
+            try
+            {
+                // PROCESS_SYSTEM_DPI_AWARE = 1 (best suited for .NET 2.0 WinForms)
+                int hr = SetProcessDpiAwareness(1);
+                if (hr != 0)
+                {
+                    Trace.TraceInformation("SetProcessDpiAwareness returned HRESULT 0x" + hr.ToString("X8"));
+                }
+                return;
+            }
+            catch (DllNotFoundException ex)
+            {
+                Trace.TraceInformation("shcore.dll unavailable, falling back to SetProcessDPIAware: " + ex.Message);
+            }
+            catch (EntryPointNotFoundException ex)
+            {
+                Trace.TraceInformation("SetProcessDpiAwareness unavailable, falling back to SetProcessDPIAware: " + ex.Message);
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("SetProcessDpiAwareness failed, falling back to SetProcessDPIAware: " + ex.Message);
+            }
+
+            try
+            {
+                if (!SetProcessDPIAware())
+                {
+                    Trace.TraceWarning("SetProcessDPIAware returned false.");
+                }
+            }
+            catch (DllNotFoundException ex)
+            {
+                Trace.TraceWarning("user32.dll SetProcessDPIAware missing: " + ex.Message);
+            }
+            catch (EntryPointNotFoundException ex)
+            {
+                Trace.TraceWarning("SetProcessDPIAware entry point missing: " + ex.Message);
+            }
+        }
+
+        [STAThread]
+        private static int Main(string[] args)
+        {
+            try
+            {
+                if (args != null && args.Length > 0)
+                {
+                    string mode = args[0];
+                    if (mode == "--help" || mode == "-h" || mode == "/?")
+                    {
+                        PrintUsage();
+                        return 0;
+                    }
+                    if (mode == "--extract")
+                    {
+                        Console.WriteLine(EmbeddedPluginCache.EnsureExtracted());
+                        return 0;
+                    }
+                    if (mode == "--selfcheck")
+                    {
+                        return RunSelfCheck();
+                    }
+                    if (mode == "--ui-smoke")
+                    {
+                        string shotDir = ParseShotDir(args);
+                        return RunUiSmoke(shotDir);
+                    }
+
+                    Console.Error.WriteLine("Unknown argument: " + mode);
+                    PrintUsage();
+                    return 2;
+                }
+
+                return RunDesktopApp();
+            }
+            catch (Exception ex)
+            {
+                HostCoordinator.WriteHostLog("PURECS_HOST_FATAL: " + ex.ToString());
+                Console.Error.WriteLine("PURECS_HOST_ERROR=" + ex.ToString());
+                return 1;
+            }
+        }
+
+        private static int RunSelfCheck()
+        {
+            string dllPath = EmbeddedPluginCache.EnsureExtracted();
+            string sha256 = EmbeddedPluginCache.ComputeFileSha256(dllPath);
+            bool readOnly = EmbeddedPluginCache.IsReadOnly(dllPath);
+            ToolpathWizardBridge.Register();
+            bool bridgeOk = (PathTemplateWizardOps.WizardBridge != null);
+            bool hotkeyCtrlOk = false;
+            using (CadHotkeyController hotkeyCtrl = new CadHotkeyController())
+            {
+                hotkeyCtrlOk = (hotkeyCtrl != null && !hotkeyCtrl.IsRegistered);
+            }
+
+            Console.WriteLine("PURECS_HOST_SELFCHECK=OK");
+            Console.WriteLine("VERSION=" + VersionInfo.VERSION);
+            Console.WriteLine("ENGINE_DLL=" + dllPath);
+            Console.WriteLine("ENGINE_SHA256=" + sha256);
+            Console.WriteLine("ENGINE_READONLY=" + (readOnly ? "True" : "False"));
+            Console.WriteLine("WIZARD_BRIDGE=" + (bridgeOk ? "OK" : "MISSING"));
+            Console.WriteLine("CAD_HOTKEY_CTRL=" + (hotkeyCtrlOk ? "OK" : "FAILED"));
+            return (readOnly && bridgeOk && hotkeyCtrlOk) ? 0 : 3;
+        }
+
+        private static int RunDesktopApp()
+        {
+            bool createdNew;
+            Mutex mutex = null;
+            try
+            {
+                mutex = new Mutex(true, SingleInstanceMutexName, out createdNew);
+                if (!createdNew)
+                {
+                    ActivateExistingHostWindow();
+                    return 0;
+                }
+
+                InitializeDpiAwareness();
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+                Application.ThreadException += OnUiThreadException;
+                AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
+
+                using (HostCoordinator coordinator = new HostCoordinator())
+                {
+                    coordinator.Initialize(true);
+                    Application.Run(coordinator.MainForm);
+                }
+                return 0;
+            }
+            finally
+            {
+                if (mutex != null)
+                {
+                    try { mutex.Close(); }
+                    catch (Exception ex) { Trace.TraceWarning("Mutex close failed: " + ex.Message); }
+                }
+            }
+        }
+
+        private static int RunUiSmoke(string shotDir)
+        {
+            string targetDir = string.IsNullOrEmpty(shotDir)
+                ? Path.Combine(Environment.CurrentDirectory, "shots")
+                : Path.GetFullPath(shotDir);
+            Directory.CreateDirectory(targetDir);
+
+            string tempRoot = Path.Combine(Path.GetTempPath(), "purecs_host_uismoke_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempRoot);
+            ToolLibraryReader.SettingsFolderOverride = delegate { return tempRoot; };
+
+            InitializeDpiAwareness();
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
+            try
+            {
+                string settingsPath = Path.Combine(tempRoot, "settings.json");
+                string schemePath = Path.Combine(tempRoot, "schemes.json");
+                string templateCfgPath = Path.Combine(tempRoot, "path_template_cfg.json");
+                string logPath = Path.Combine(tempRoot, "purecs.log");
+
+                using (HostCoordinator coordinator = new HostCoordinator(settingsPath, schemePath, templateCfgPath, logPath))
+                {
+                    // Offline smoke mode: never connect to AutoCAD or install global Win32 hooks.
+                    coordinator.Initialize(false);
+
+                    // Seed a realistic JDPaint scheme + template list so preview & floating bar render populated data.
+                    Scheme sample = new Scheme(
+                        "亚克力切割_3mm",
+                        new ContourParameters("向外偏移", 0.0, 3.0, 0.0, 0.0),
+                        new ToolParameters("直刀", "D3.0", "圆弧", 0.01, "逆铣优先", "区域优先"),
+                        new CuttingParameters(18000, 12.0, 1.5, 0.0, 0.5, 0.5, "关闭"),
+                        new PathParameters("向外偏移", false, 0.0, false, false, "直线相切", 2.0, 3.0, 90.0, "缩短进刀长度", "轮廓起点"),
+                        JdpaintParameters.EXECUTION_NATIVE,
+                        "亚克力切割_3mm");
+                    coordinator.JdpaintController.SaveScheme(sample);
+                    coordinator.JdpaintController.SetNativeChoiceValues(
+                        new string[] { "亚克力切割_3mm", "铝塑板开槽_4mm", "PVC异形切割_5mm" },
+                        "亚克力切割_3mm");
+                    coordinator.JdpaintController.SetActiveScheme("亚克力切割_3mm", false);
+                    coordinator.JdpaintHome.SyncFromController();
+
+                    MainForm main = coordinator.MainForm;
+                    main.StartPosition = FormStartPosition.Manual;
+                    main.Location = new Point(40, 40);
+                    Win32WindowHelper.FitToWorkArea(main, null, 1020, 640, 760, 540);
+                    main.SwitchPage(MainForm.PAGE_CUT);
+                    main.Show();
+                    PumpFrames();
+
+                    // 1. CAD Home screenshot
+                    string shotCad = Path.Combine(targetDir, "home_cad.png");
+                    CaptureControlToPng(main, shotCad);
+
+                    // 2. JDPaint Home screenshot
+                    main.SwitchPage(MainForm.PAGE_SAMECOLOR);
+                    coordinator.JdpaintHome.SyncFromController();
+                    PumpFrames();
+                    string shotJdp = Path.Combine(targetDir, "home_jdpaint.png");
+                    CaptureControlToPng(main, shotJdp);
+
+                    // 3. SettingsForm Page 5 (2.5 排版对齐) screenshot
+                    main.OpenSettings(5);
+                    SettingsForm settingsForm = main.SettingsWindow;
+                    settingsForm.StartPosition = FormStartPosition.Manual;
+                    settingsForm.Location = new Point(80, 60);
+                    settingsForm.SelectPage(5);
+                    PumpFrames();
+                    string shotSettings = Path.Combine(targetDir, "settings_p5_layout.png");
+                    CaptureControlToPng(settingsForm, shotSettings);
+                    settingsForm.AllowRealClose();
+                    settingsForm.Close();
+
+                    // 4. Floating bar mini card screenshot
+                    JdpaintFloatingBarForm bar = coordinator.JdpaintHome.EnsureFloatingBar();
+                    bar.SetCollapsed(false);
+                    bar.ShowNoActivate();
+                    bar.Location = new Point(120, 120);
+                    PumpFrames();
+                    string shotBar = Path.Combine(targetDir, "floating_bar.png");
+                    CaptureControlToPng(bar, shotBar);
+                    bar.Hide();
+
+                    main.Close();
+
+                    Console.WriteLine("PURECS_UI_SMOKE=OK");
+                    Console.WriteLine("SHOT_HOME_CAD=" + shotCad);
+                    Console.WriteLine("SHOT_HOME_JDPAINT=" + shotJdp);
+                    Console.WriteLine("SHOT_SETTINGS_P5=" + shotSettings);
+                    Console.WriteLine("SHOT_FLOATING_BAR=" + shotBar);
+                    return 0;
+                }
+            }
+            finally
+            {
+                ToolLibraryReader.SettingsFolderOverride = null;
+                if (Directory.Exists(tempRoot))
+                {
+                    try
+                    {
+                        Directory.Delete(tempRoot, true);
+                    }
+                    catch (IOException ex)
+                    {
+                        Trace.TraceWarning("UI smoke temp cleanup warning: " + ex.Message);
+                    }
+                }
+            }
+        }
+
+        private static void PumpFrames()
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                Application.DoEvents();
+                Thread.Sleep(25);
+            }
+        }
+
+        private static void CaptureControlToPng(Control control, string outputPath)
+        {
+            control.Refresh();
+            Application.DoEvents();
+            int w = Math.Max(1, control.Width);
+            int h = Math.Max(1, control.Height);
+            using (Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb))
+            {
+                control.DrawToBitmap(bmp, new Rectangle(0, 0, w, h));
+                bmp.Save(outputPath, ImageFormat.Png);
+            }
+        }
+
+        private static string ParseShotDir(string[] args)
+        {
+            for (int i = 1; i < args.Length; i++)
+            {
+                string a = args[i];
+                if (a == "--shot-dir" && i + 1 < args.Length)
+                {
+                    return args[i + 1];
+                }
+                if (a.StartsWith("--shot-dir=", StringComparison.OrdinalIgnoreCase))
+                {
+                    return a.Substring("--shot-dir=".Length);
+                }
+            }
+            return "";
+        }
+
+        private static void ActivateExistingHostWindow()
+        {
+            IntPtr found = IntPtr.Zero;
+            StringBuilder title = new StringBuilder(256);
+            EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
+            {
+                title.Length = 0;
+                int len = GetWindowText(hWnd, title, title.Capacity);
+                if (len > 0)
+                {
+                    string text = title.ToString();
+                    if (text.StartsWith("CAD插件 ", StringComparison.Ordinal))
+                    {
+                        found = hWnd;
+                        return false;
+                    }
+                }
+                return true;
+            }, IntPtr.Zero);
+
+            if (found != IntPtr.Zero)
+            {
+                if (IsIconic(found))
+                {
+                    ShowWindow(found, SW_RESTORE);
+                }
+                else
+                {
+                    ShowWindow(found, SW_SHOW);
+                }
+                SetForegroundWindow(found);
+            }
+        }
+
+        private static void OnUiThreadException(object sender, ThreadExceptionEventArgs e)
+        {
+            string msg = e.Exception != null ? e.Exception.ToString() : "未知 UI 异常";
+            HostCoordinator.WriteHostLog("UI_THREAD_EXCEPTION: " + msg);
+            string userMsg = e.Exception != null ? ChineseErrorFormatter.Format("", e.Exception) : "未知错误";
+            MessageBox.Show(
+                "程序遇到意外错误，已记录到运行日志：\n" +
+                AcadComLauncher.GetHostLogPath() + "\n\n" +
+                userMsg,
+                "CAD插件 异常提示",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+        }
+
+        private static void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+        {
+            string msg = e.ExceptionObject != null ? e.ExceptionObject.ToString() : "未知域异常";
+            HostCoordinator.WriteHostLog("DOMAIN_UNHANDLED_EXCEPTION: " + msg);
+        }
+
+        private static void PrintUsage()
+        {
+            Console.WriteLine("PureCS portable host");
+            Console.WriteLine("Usage:");
+            Console.WriteLine("  PureCS.exe                           Start desktop GUI host");
+            Console.WriteLine("  PureCS.exe --extract                 Release and print the engine DLL path");
+            Console.WriteLine("  PureCS.exe --selfcheck               Verify SHA256, read-only release, and wizard bridge");
+            Console.WriteLine("  PureCS.exe --ui-smoke [--shot-dir D] Run offline UI smoke test and save 4 screenshots");
+            Console.WriteLine("  PureCS.exe --help                    Show this help");
+        }
+    }
+}

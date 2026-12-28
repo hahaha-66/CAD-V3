@@ -1,0 +1,702 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using PureCS.Core.Align;
+
+namespace PureCS.Core.Layout
+{
+    public static partial class OptionsAndPieces
+    {
+        // V2 Source: src/core/layout/options_and_pieces.py:461-466 (_rotated_size)
+        public static BBox? _rotated_size(
+            IList<ScanContour> members,
+            Dictionary<string, List<Point2D>> vertices,
+            Point2D center,
+            double angle)
+        {
+            return DeviationAndRotation.RotatedBBox(
+                members, vertices, center, angle);
+        }
+
+        // V2 Source: src/core/layout/options_and_pieces.py:469-476 (_bend_score_at)
+        public static double _bend_score_at(
+            IList<ScanContour> members,
+            Dictionary<string, List<Point2D>> vertices,
+            Point2D center,
+            double angle)
+        {
+            List<List<Point2D>> pointSets =
+                SpatialAndGeometry.MemberPointSets(members, vertices);
+            List<List<Point2D>> rotatedSets =
+                new List<List<Point2D>>();
+            for (int index = 0; index < pointSets.Count; index++)
+            {
+                List<Point2D> rotated = new List<Point2D>();
+                for (int pointIndex = 0;
+                    pointIndex < pointSets[index].Count;
+                    pointIndex++)
+                {
+                    rotated.Add(DeviationAndRotation.RotatePoint(
+                        pointSets[index][pointIndex], center, angle));
+                }
+                rotatedSets.Add(rotated);
+            }
+            return DeviationAndRotation.CurveBendScore(rotatedSets);
+        }
+
+        // V2 Source: src/core/layout/options_and_pieces.py:479-556 (_tilted_fit)
+        public static FitRotationResult _tilted_fit(
+            IList<ScanContour> members,
+            Dictionary<string, List<Point2D>> vertices,
+            Point2D center,
+            double baseAngle,
+            double innerW,
+            double innerH)
+        {
+            List<RotationCheck> checkedValues =
+                new List<RotationCheck>();
+            FitRotationResult bestAnyFit = null;
+            double maxDeg = innerW > innerH + EPS
+                ? 89.0
+                : TILT_LIMIT * 180.0 / Math.PI;
+            int trials = (int)Math.Ceiling(
+                (maxDeg * Math.PI / 180.0) / TILT_STEP);
+            for (int stepIndex = 1; stepIndex <= trials; stepIndex++)
+            {
+                double offset = stepIndex * TILT_STEP;
+                double[] directions = new double[] { -1.0, 1.0 };
+                for (int directionIndex = 0;
+                    directionIndex < directions.Length;
+                    directionIndex++)
+                {
+                    double angle = baseAngle +
+                        directions[directionIndex] * offset;
+                    BBox? box = _rotated_size(
+                        members, vertices, center, angle);
+                    if (!box.HasValue)
+                    {
+                        continue;
+                    }
+                    Size2D size = _box_size(box.Value);
+                    double width = size.Width;
+                    double height = size.Height;
+                    bool fits = width <= innerW + EPS &&
+                        height <= innerH + EPS &&
+                        width > EPS &&
+                        height > EPS;
+                    string reason = "倾斜 " +
+                        Math.Round(
+                            offset * 180.0 / Math.PI,
+                            0,
+                            MidpointRounding.ToEven)
+                        .ToString("0", CultureInfo.InvariantCulture) +
+                        "° 适配板高";
+                    RotationCheck entry = new RotationCheck();
+                    entry.Angle = angle;
+                    entry.Reason = reason;
+                    entry.Box = box.Value;
+                    entry.Width = width;
+                    entry.Height = height;
+                    entry.Fits = fits;
+                    checkedValues.Add(entry);
+                    if (!fits)
+                    {
+                        continue;
+                    }
+                    double score = _bend_score_at(
+                        members, vertices, center, angle);
+                    entry.BendScore = score;
+                    if (score > DeviationAndRotation.ARC_BEND_EPS)
+                    {
+                        double flippedAngle = angle + Math.PI;
+                        BBox? flippedBox = _rotated_size(
+                            members, vertices, center, flippedAngle);
+                        if (flippedBox.HasValue)
+                        {
+                            Size2D flippedSize =
+                                _box_size(flippedBox.Value);
+                            double fw = flippedSize.Width;
+                            double fh = flippedSize.Height;
+                            if (fw <= innerW + EPS &&
+                                fh <= innerH + EPS &&
+                                fw > EPS &&
+                                fh > EPS)
+                            {
+                                double fScore = _bend_score_at(
+                                    members,
+                                    vertices,
+                                    center,
+                                    flippedAngle);
+                                if (fScore <=
+                                    DeviationAndRotation.ARC_BEND_EPS)
+                                {
+                                    FitRotationResult flippedResult =
+                                        new FitRotationResult();
+                                    flippedResult.Angle = flippedAngle;
+                                    flippedResult.Reason =
+                                        "翻转180°后倾斜 " +
+                                        Math.Round(
+                                            offset * 180.0 / Math.PI,
+                                            0,
+                                            MidpointRounding.ToEven)
+                                        .ToString(
+                                            "0",
+                                            CultureInfo.InvariantCulture) +
+                                        "° 适配板高";
+                                    flippedResult.Box = flippedBox;
+                                    flippedResult.Width = fw;
+                                    flippedResult.Height = fh;
+                                    flippedResult.BendScore = fScore;
+                                    flippedResult.Checked =
+                                        checkedValues;
+                                    return flippedResult;
+                                }
+                            }
+                        }
+                    }
+                    FitRotationResult fitEntry =
+                        new FitRotationResult();
+                    fitEntry.Angle = angle;
+                    fitEntry.Reason = reason;
+                    fitEntry.Box = box;
+                    fitEntry.Width = width;
+                    fitEntry.Height = height;
+                    fitEntry.BendScore = score;
+                    fitEntry.Checked = checkedValues;
+                    if (bestAnyFit == null)
+                    {
+                        bestAnyFit = fitEntry;
+                    }
+                    if (score >
+                        DeviationAndRotation.ARC_BEND_EPS)
+                    {
+                        continue;
+                    }
+                    return fitEntry;
+                }
+            }
+            if (bestAnyFit != null)
+            {
+                return bestAnyFit;
+            }
+            FitRotationResult none = new FitRotationResult();
+            none.Angle = null;
+            none.Reason = "最小倾角也无法在保持左凸时放入板材内区";
+            none.Box = null;
+            none.Width = 0.0;
+            none.Height = 0.0;
+            none.BendScore = 0.0;
+            none.Checked = checkedValues;
+            return none;
+        }
+
+        // V2 Source: src/core/layout/options_and_pieces.py:559-633 (_fit_rotation)
+        public static FitRotationResult _fit_rotation(
+            IList<ScanContour> members,
+            Dictionary<string, List<Point2D>> vertices,
+            BBox componentBox,
+            double innerW,
+            double innerH)
+        {
+            Point2D center = _box_center(componentBox);
+            double baseAngle = 0.0;
+            double? longAngle = null;
+            double bendScore = 0.0;
+            try
+            {
+                LeftFacingRotationResult result =
+                    DeviationAndRotation.LeftFacingRotation(
+                        members, vertices);
+                baseAngle = result.Angle;
+                longAngle = result.LongAngle;
+                bendScore = result.Score;
+            }
+            catch (ArgumentException)
+            {
+                baseAngle = 0.0;
+                longAngle = null;
+                bendScore = 0.0;
+            }
+            catch (InvalidOperationException)
+            {
+                baseAngle = 0.0;
+                longAngle = null;
+                bendScore = 0.0;
+            }
+            catch (ArithmeticException)
+            {
+                baseAngle = 0.0;
+                longAngle = null;
+                bendScore = 0.0;
+            }
+            catch (KeyNotFoundException)
+            {
+                baseAngle = 0.0;
+                longAngle = null;
+                bendScore = 0.0;
+            }
+            catch (IndexOutOfRangeException)
+            {
+                baseAngle = 0.0;
+                longAngle = null;
+                bendScore = 0.0;
+            }
+            double[] candidateAngles = new double[]
+            {
+                baseAngle,
+                baseAngle - Math.PI / 2.0,
+                baseAngle + Math.PI / 2.0
+            };
+            string[] candidateReasons = new string[]
+            {
+                "竖直，长边垂直于 X 轴",
+                "顺时针旋转 90° 适配板宽",
+                "逆时针旋转 90° 适配板宽"
+            };
+            Dictionary<string, bool> seen =
+                new Dictionary<string, bool>();
+            List<RotationCheck> checkedValues =
+                new List<RotationCheck>();
+            for (int index = 0; index < candidateAngles.Length; index++)
+            {
+                double angle = candidateAngles[index];
+                double normalized = AlignMath.PyMod(
+                    angle + Math.PI,
+                    2.0 * Math.PI) - Math.PI;
+                double keyValue = Math.Round(
+                    normalized, 9, MidpointRounding.ToEven);
+                string key = keyValue.ToString(
+                    "R", CultureInfo.InvariantCulture);
+                if (seen.ContainsKey(key))
+                {
+                    continue;
+                }
+                seen[key] = true;
+                BBox? box = _rotated_size(
+                    members, vertices, center, angle);
+                if (!box.HasValue)
+                {
+                    continue;
+                }
+                Size2D size = _box_size(box.Value);
+                double width = size.Width;
+                double height = size.Height;
+                bool fits = width <= innerW + EPS &&
+                    height <= innerH + EPS &&
+                    width > EPS &&
+                    height > EPS;
+                RotationCheck entry = new RotationCheck();
+                entry.Angle = angle;
+                entry.Reason = candidateReasons[index];
+                entry.Box = box.Value;
+                entry.Width = width;
+                entry.Height = height;
+                entry.Fits = fits;
+                checkedValues.Add(entry);
+                if (fits)
+                {
+                    FitRotationResult result =
+                        new FitRotationResult();
+                    result.Angle = angle;
+                    result.Reason = candidateReasons[index];
+                    result.Box = box;
+                    result.Width = width;
+                    result.Height = height;
+                    result.LongAngle = longAngle;
+                    result.BendScore = bendScore;
+                    result.Checked = checkedValues;
+                    return result;
+                }
+            }
+            FitRotationResult tilted = _tilted_fit(
+                members,
+                vertices,
+                center,
+                baseAngle,
+                innerW,
+                innerH);
+            if (tilted.Angle.HasValue)
+            {
+                FitRotationResult result = new FitRotationResult();
+                result.Angle = tilted.Angle;
+                result.Reason = tilted.Reason;
+                result.Box = tilted.Box;
+                result.Width = tilted.Width;
+                result.Height = tilted.Height;
+                result.LongAngle = longAngle;
+                result.BendScore = tilted.BendScore;
+                result.Checked = new List<RotationCheck>();
+                for (int index = 0;
+                    index < checkedValues.Count;
+                    index++)
+                {
+                    result.Checked.Add(checkedValues[index]);
+                }
+                for (int index = 0;
+                    index < tilted.Checked.Count;
+                    index++)
+                {
+                    result.Checked.Add(tilted.Checked[index]);
+                }
+                return result;
+            }
+            FitRotationResult none = new FitRotationResult();
+            none.Angle = null;
+            none.Reason = "竖直、旋转 90° 及最小倾角都放不进板材内区";
+            none.Box = null;
+            none.Width = 0.0;
+            none.Height = 0.0;
+            none.LongAngle = longAngle;
+            none.BendScore = bendScore;
+            none.Checked = new List<RotationCheck>();
+            for (int index = 0; index < checkedValues.Count; index++)
+            {
+                none.Checked.Add(checkedValues[index]);
+            }
+            if (tilted.Checked != null)
+            {
+                for (int index = 0;
+                    index < tilted.Checked.Count;
+                    index++)
+                {
+                    none.Checked.Add(tilted.Checked[index]);
+                }
+            }
+            return none;
+        }
+
+        private static Dictionary<string, bool> NormalizeHandleSet(
+            IList<string> handles)
+        {
+            Dictionary<string, bool> result =
+                new Dictionary<string, bool>();
+            if (handles != null)
+            {
+                for (int index = 0; index < handles.Count; index++)
+                {
+                    string handle = (handles[index] ?? "")
+                        .Trim().ToUpperInvariant();
+                    if (handle.Length > 0)
+                    {
+                        result[handle] = true;
+                    }
+                }
+            }
+            return result;
+        }
+
+        private static List<string> SortedKeys(
+            Dictionary<string, bool> values)
+        {
+            List<string> result = new List<string>();
+            foreach (string key in values.Keys)
+            {
+                result.Add(key);
+            }
+            result.Sort(StringComparer.Ordinal);
+            return result;
+        }
+
+        // V2 Source: src/core/layout/options_and_pieces.py:602-744 (collect_selected_pieces)
+        public static LayoutCollected collect_selected_pieces(
+            IList<AlignGroup> groups,
+            IList<string> selectedHandles,
+            Dictionary<string, List<Point2D>> vertices,
+            double? innerW,
+            double? innerH,
+            double defaultLabelHeight,
+            object features)
+        {
+            double effectiveInnerW = innerW.HasValue
+                ? innerW.Value
+                : BOARD_W - LEFT_MARGIN - RIGHT_MARGIN;
+            double effectiveInnerH = innerH.HasValue
+                ? innerH.Value
+                : BOARD_H - BOTTOM_MARGIN - TOP_MARGIN;
+            Dictionary<string, bool> selected =
+                NormalizeHandleSet(selectedHandles);
+            Dictionary<string, bool> covered =
+                new Dictionary<string, bool>();
+            LayoutCollected collected = new LayoutCollected();
+            if (groups != null)
+            {
+                for (int groupIndex = 0;
+                    groupIndex < groups.Count;
+                    groupIndex++)
+                {
+                    AlignGroup group = groups[groupIndex];
+                    List<GroupComponent> components =
+                        DeviationAndRotation.SplitGroupComponents(
+                            group, vertices);
+                    for (int componentIndex = 0;
+                        componentIndex < components.Count;
+                        componentIndex++)
+                    {
+                        GroupComponent component =
+                            components[componentIndex];
+                        Dictionary<string, bool> handles =
+                            new Dictionary<string, bool>();
+                        for (int memberIndex = 0;
+                            memberIndex < component.Members.Count;
+                            memberIndex++)
+                        {
+                            string handle = (component.Members[memberIndex].Handle ?? "")
+                                .Trim().ToUpperInvariant();
+                            handles[handle] = true;
+                        }
+                        Dictionary<string, bool> hits =
+                            new Dictionary<string, bool>();
+                        foreach (string handle in selected.Keys)
+                        {
+                            if (handles.ContainsKey(handle))
+                            {
+                                hits[handle] = true;
+                            }
+                        }
+                        if (hits.Count == 0)
+                        {
+                            continue;
+                        }
+                        foreach (string handle in hits.Keys)
+                        {
+                            covered[handle] = true;
+                        }
+                        List<ScanContour> members =
+                            new List<ScanContour>();
+                        for (int memberIndex = 0;
+                            memberIndex < component.Members.Count;
+                            memberIndex++)
+                        {
+                            members.Add(component.Members[memberIndex]);
+                        }
+                        BBox? componentBox = component.BBox;
+                        if (!componentBox.HasValue)
+                        {
+                            List<BBox?> memberBoxes =
+                                new List<BBox?>();
+                            for (int memberIndex = 0;
+                                memberIndex < members.Count;
+                                memberIndex++)
+                            {
+                                memberBoxes.Add(
+                                    LabelsAndProbe.BBoxOf(
+                                        members[memberIndex]));
+                            }
+                            componentBox =
+                                LabelsAndProbe.BBoxUnion(memberBoxes);
+                        }
+                        if (!componentBox.HasValue)
+                        {
+                            LayoutRejection rejection =
+                                new LayoutRejection();
+                            rejection.Label = group.Label;
+                            rejection.Reason = "切件没有有效包围盒";
+                            rejection.Handles = SortedKeys(hits);
+                            collected.Rejected.Add(rejection);
+                            continue;
+                        }
+                        ScanText labelText = group.Text;
+                        ScanTextPart2 syntheticText =
+                            labelText as ScanTextPart2;
+                        if ((labelText == null ||
+                                (labelText.Handle ?? "").Trim().Length == 0) &&
+                            (labelText == null ||
+                             syntheticText == null ||
+                             !syntheticText.Synthetic))
+                        {
+                            LayoutRejection rejection =
+                                new LayoutRejection();
+                            rejection.Label = group.Label;
+                            rejection.Reason =
+                                "选中切件没有可复制的编号";
+                            rejection.Handles = SortedKeys(hits);
+                            collected.Rejected.Add(rejection);
+                            continue;
+                        }
+                        FitRotationResult fit = _fit_rotation(
+                            members,
+                            vertices,
+                            componentBox.Value,
+                            effectiveInnerW,
+                            effectiveInnerH);
+                        LabelMetrics labelMetrics = _label_metrics(
+                            group,
+                            defaultLabelHeight,
+                            null);
+                        if (!fit.Angle.HasValue)
+                        {
+                            double width0;
+                            double height0;
+                            if (fit.Checked != null &&
+                                fit.Checked.Count > 0)
+                            {
+                                width0 = fit.Checked[0].Width;
+                                height0 = fit.Checked[0].Height;
+                            }
+                            else
+                            {
+                                width0 = Math.Max(
+                                    0.0,
+                                    componentBox.Value.X1 -
+                                    componentBox.Value.X0);
+                                height0 = Math.Max(
+                                    0.0,
+                                    componentBox.Value.Y1 -
+                                    componentBox.Value.Y0);
+                            }
+                            LayoutRejection rejection =
+                                new LayoutRejection();
+                            rejection.Label = group.Label;
+                            rejection.Reason =
+                                "尺寸超出板材内区，无法排入";
+                            rejection.Handles = SortedKeys(hits);
+                            rejection.Members = members;
+                            rejection.ComponentBox =
+                                componentBox.Value;
+                            rejection.Size =
+                                new Size2D(width0, height0);
+                            rejection.InnerSize = new Size2D(
+                                effectiveInnerW,
+                                effectiveInnerH);
+                            rejection.Oversized = true;
+                            rejection.Details.Add(
+                                "图形 " +
+                                width0.ToString(
+                                    "0.0",
+                                    CultureInfo.InvariantCulture) +
+                                "×" +
+                                height0.ToString(
+                                    "0.0",
+                                    CultureInfo.InvariantCulture) +
+                                " mm，超过当前板材内区 " +
+                                effectiveInnerW.ToString(
+                                    "0",
+                                    CultureInfo.InvariantCulture) +
+                                "×" +
+                                effectiveInnerH.ToString(
+                                    "0",
+                                    CultureInfo.InvariantCulture) +
+                                " mm");
+                            collected.Rejected.Add(rejection);
+                            continue;
+                        }
+                        double width = fit.Width;
+                        double height = fit.Height;
+                        double labelHeight = labelMetrics.Height;
+                        double labelWidth = labelMetrics.Width;
+                        double slotW = width;
+                        double slotH = height;
+                        if (labelWidth > effectiveInnerW + EPS)
+                        {
+                            double scale = Math.Max(
+                                0.05,
+                                (effectiveInnerW * 0.90) /
+                                Math.Max(labelWidth, 1.0));
+                            labelWidth *= scale;
+                            labelHeight = Math.Max(
+                                8.0,
+                                labelHeight * scale);
+                        }
+                        if (slotW > effectiveInnerW + EPS ||
+                            slotH > effectiveInnerH + EPS)
+                        {
+                            LayoutRejection rejection =
+                                new LayoutRejection();
+                            rejection.Label = group.Label;
+                            rejection.Reason =
+                                "尺寸超出板材内区，无法排入";
+                            rejection.Handles = SortedKeys(hits);
+                            rejection.Members = members;
+                            rejection.ComponentBox =
+                                componentBox.Value;
+                            rejection.Size =
+                                new Size2D(width, height);
+                            rejection.InnerSize = new Size2D(
+                                effectiveInnerW,
+                                effectiveInnerH);
+                            rejection.Oversized = true;
+                            rejection.Details.Add(
+                                "图形 " +
+                                width.ToString(
+                                    "0.0",
+                                    CultureInfo.InvariantCulture) +
+                                "×" +
+                                height.ToString(
+                                    "0.0",
+                                    CultureInfo.InvariantCulture) +
+                                " mm，超过当前板材内区 " +
+                                effectiveInnerW.ToString(
+                                    "0",
+                                    CultureInfo.InvariantCulture) +
+                                "×" +
+                                effectiveInnerH.ToString(
+                                    "0",
+                                    CultureInfo.InvariantCulture) +
+                                " mm");
+                            collected.Rejected.Add(rejection);
+                            continue;
+                        }
+                        Point2D rotatedCenter =
+                            _box_center(fit.Box.Value);
+                        LayoutPiece piece = new LayoutPiecePart2();
+                        piece.Group = group;
+                        piece.Label = _recover_pian_label(
+                            group, features);
+                        piece.Members = members;
+                        piece.ComponentIndex = componentIndex;
+                        piece.ComponentCount = components.Count;
+                        piece.ComponentBox = componentBox.Value;
+                        piece.SourceLeft = componentBox.Value.X0;
+                        piece.SourceTop = componentBox.Value.Y1;
+                        piece.RotationPoint =
+                            _box_center(componentBox.Value);
+                        piece.RotationAngle = fit.Angle.Value;
+                        piece.RotationAngleDeg =
+                            fit.Angle.Value * 180.0 / Math.PI;
+                        piece.RotationReason = fit.Reason;
+                        piece.RotatedBBox = fit.Box.Value;
+                        piece.RotatedCenter = rotatedCenter;
+                        piece.Width = width;
+                        piece.Height = height;
+                        piece.LabelWidth = labelWidth;
+                        piece.LabelHeight = labelHeight;
+                        piece.SlotWidth = slotW;
+                        piece.SlotHeight = slotH;
+                        piece.ArcBendBefore = fit.BendScore;
+                        piece.SelectedHandles = SortedKeys(hits);
+                        collected.Pieces.Add(piece);
+                    }
+                }
+            }
+            Dictionary<string, bool> missing =
+                new Dictionary<string, bool>();
+            foreach (string handle in selected.Keys)
+            {
+                if (!covered.ContainsKey(handle))
+                {
+                    missing[handle] = true;
+                }
+            }
+            collected.SelectedTotal = selected.Count;
+            collected.CoveredHandles = SortedKeys(covered);
+            collected.MissingHandles = SortedKeys(missing);
+            return collected;
+        }
+
+        // V2 Source: src/core/layout/options_and_pieces.py:602-744 (collect_selected_pieces defaults)
+        public static LayoutCollected collect_selected_pieces(
+            IList<AlignGroup> groups,
+            IList<string> selectedHandles,
+            Dictionary<string, List<Point2D>> vertices)
+        {
+            return collect_selected_pieces(
+                groups,
+                selectedHandles,
+                vertices,
+                null,
+                null,
+                DEFAULT_LABEL_HEIGHT,
+                null);
+        }
+    }
+}

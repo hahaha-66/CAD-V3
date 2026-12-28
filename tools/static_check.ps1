@@ -1,0 +1,363 @@
+﻿[CmdletBinding()]
+param(
+    [switch]$Staged,
+    [switch]$DiffGuard,
+    [switch]$SkipCopyFreshness
+)
+
+$ErrorActionPreference = "Stop"
+
+$toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$root = Split-Path -Parent $toolsDir
+$srcDir = Join-Path $root "src"
+
+$errors = New-Object System.Collections.Generic.List[string]
+
+function Add-CheckError {
+    param([string]$Message)
+    [void]$errors.Add($Message)
+}
+
+function Strip-CSharpCommentsAndStrings {
+    param([string]$Text)
+    $pattern = '(/\*[\s\S]*?\*/)|(//[^\r\n]*)|(@"(?:""|[^"])*")|("(?:\\.|[^"\\])*")|(''(?:\\.|[^''\\])*'')'
+    $evaluator = [System.Text.RegularExpressions.MatchEvaluator]{
+        param($m)
+        if ($m.Groups[1].Success) {
+            return ([regex]::Replace($m.Groups[1].Value, '[^\r\n]', ' '))
+        }
+        if ($m.Groups[2].Success) {
+            return ""
+        }
+        if ($m.Groups[3].Success -or $m.Groups[4].Success) {
+            return '""'
+        }
+        if ($m.Groups[5].Success) {
+            return "''"
+        }
+        return $m.Value
+    }
+    return [regex]::Replace($Text, $pattern, $evaluator)
+}
+
+function Get-TargetCsFiles {
+    param([bool]$UseStaged)
+    $items = New-Object System.Collections.Generic.List[PSObject]
+    $gitDir = Join-Path $root ".git"
+    if ($UseStaged -and (-not (Test-Path -LiteralPath $gitDir))) {
+        Write-Host "[STATIC WARN] -Staged requested but .git not found; falling back to disk scan."
+        $UseStaged = $false
+    }
+
+    if ($UseStaged) {
+        $rawList = & git -C $root -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            throw ("git diff --cached failed (exit " + $LASTEXITCODE + "): " + ($rawList -join " "))
+        }
+        foreach ($line in $rawList) {
+            $rel = ([string]$line).Trim().Replace("\", "/")
+            if (-not $rel) { continue }
+            if (-not $rel.StartsWith("src/", [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+            if (-not $rel.EndsWith(".cs", [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+            $rawBytes = & git -C $root show (":" + $rel) 2>&1
+            if ($LASTEXITCODE -ne 0) {
+                throw ("git show :" + $rel + " failed (exit " + $LASTEXITCODE + "): " + ($rawBytes -join " "))
+            }
+            [void]$items.Add([PSCustomObject]@{
+                RelPath = $rel
+                Content = ($rawBytes -join "`n")
+            })
+        }
+        return $items
+    }
+
+    if (-not (Test-Path -LiteralPath $srcDir)) {
+        throw "Missing src directory: $srcDir"
+    }
+    foreach ($f in (Get-ChildItem -LiteralPath $srcDir -Recurse -Filter "*.cs" | Sort-Object FullName)) {
+        $rel = $f.FullName.Substring($root.Length + 1).Replace("\", "/")
+        $content = [System.IO.File]::ReadAllText($f.FullName, [System.Text.Encoding]::UTF8)
+        [void]$items.Add([PSCustomObject]@{
+            RelPath = $rel
+            Content = $content
+        })
+    }
+    return $items
+}
+
+# Check 1: C# 2.0 / .NET 2.0 red lines
+# Check 2a: Zero empty catch blocks across scanned files
+$csFiles = Get-TargetCsFiles -UseStaged ([bool]$Staged)
+$emptyCatchRx = [regex]'catch\s*(\([^)]*\))?\s*\{\s*(//[^\r\n]*\s*)*\}'
+$asyncRx = [regex]'(?m)\basync\s+(?:Task|void|[A-Za-z_][A-Za-z0-9_<>,\s]*\s+[A-Za-z_])'
+$varDeclRx = [regex]'(?m)(?:^|[;\{\(\)])\s*var\s+[A-Za-z_][A-Za-z0-9_]*\s*='
+
+foreach ($item in $csFiles) {
+    $rel = $item.RelPath
+    $raw = $item.Content
+    $codeOnly = Strip-CSharpCommentsAndStrings -Text $raw
+
+    # Check 1: C# 2.0 red lines
+    if ($codeOnly -match '(?m)^\s*using\s+System\.Linq\s*;') {
+        Add-CheckError ("[Check 1 C#2.0] " + $rel + ": forbidden 'using System.Linq;'")
+    }
+    if ($codeOnly -match '(?m)^\s*using\s+System\.Threading\.Tasks\s*;') {
+        Add-CheckError ("[Check 1 C#2.0] " + $rel + ": forbidden 'using System.Threading.Tasks;'")
+    }
+    if ($codeOnly.Contains("=>")) {
+        Add-CheckError ("[Check 1 C#2.0] " + $rel + ": forbidden lambda operator '=>'")
+    }
+    if ($asyncRx.IsMatch($codeOnly)) {
+        Add-CheckError ("[Check 1 C#2.0] " + $rel + ": forbidden 'async' method")
+    }
+    # Check interpolated strings using token scan so regular strings ending with '$' never false-positive
+    $interpTokenRx = [regex]'(/\*[\s\S]*?\*/)|(//[^\r\n]*)|(@"(?:""|[^"])*")|("(?:\\.|[^"\\])*")|(''(?:\\.|[^''\\])*'')|(\$")'
+    foreach ($tm in $interpTokenRx.Matches($raw)) {
+        if ($tm.Groups[6].Success) {
+            Add-CheckError ("[Check 1 C#2.0] " + $rel + ": forbidden string interpolation `$`"")
+            break
+        }
+    }
+    if ($varDeclRx.IsMatch($codeOnly)) {
+        Add-CheckError ("[Check 1 C#2.0] " + $rel + ": forbidden 'var' local declaration")
+    }
+
+    # Check 2a: Empty catch blocks (allow only if not empty)
+    $noBlockComments = [regex]::Replace($raw, '/\*[\s\S]*?\*/', '')
+    if ($emptyCatchRx.IsMatch($noBlockComments)) {
+        Add-CheckError ("[Check 2 SilentCatch] " + $rel + ": empty catch block detected")
+    }
+}
+
+# Check 2b: DiffGuard for broad silent catches in added lines
+if ($DiffGuard) {
+    $gitDir = Join-Path $root ".git"
+    if (Test-Path -LiteralPath $gitDir) {
+        $diffArgsList = New-Object System.Collections.Generic.List[object]
+        if ($Staged) {
+            [void]$diffArgsList.Add(@("diff", "--cached", "-U3", "--", "src"))
+        } else {
+            [void]$diffArgsList.Add(@("diff", "--cached", "-U3", "--", "src"))
+            [void]$diffArgsList.Add(@("diff", "-U3", "--", "src"))
+        }
+        foreach ($dargs in $diffArgsList) {
+            $diffLines = & git -C $root -c core.quotepath=false @dargs 2>&1
+            if ($LASTEXITCODE -ne 0) {
+                throw ("git diff failed (exit " + $LASTEXITCODE + "): " + ($diffLines -join " "))
+            }
+            $curFile = ""
+            $addedBuf = New-Object System.Collections.Generic.List[string]
+            foreach ($dl in $diffLines) {
+                $s = [string]$dl
+                if ($s.StartsWith("+++ b/")) {
+                    # Flush previous file buffer
+                    if ($curFile -and $addedBuf.Count -gt 0) {
+                        $joined = ($addedBuf -join "`n")
+                        if ($joined -match 'catch\s*(\(\s*(?:System\.)?Exception[^)]*\))?\s*\{\s*(return\s+null|continue|break)\s*;\s*\}') {
+                            if ($joined -notmatch '//\s*noqa:\s*silent-catch') {
+                                Add-CheckError ("[Check 2b DiffGuard] " + $curFile + ": newly added broad silent catch block (missing // noqa: silent-catch)")
+                            }
+                        }
+                    }
+                    $curFile = $s.Substring(6).Trim()
+                    $addedBuf = New-Object System.Collections.Generic.List[string]
+                }
+                elseif ($s.StartsWith("+") -and (-not $s.StartsWith("+++"))) {
+                    [void]$addedBuf.Add($s.Substring(1))
+                }
+            }
+            if ($curFile -and $addedBuf.Count -gt 0) {
+                $joined = ($addedBuf -join "`n")
+                if ($joined -match 'catch\s*(\(\s*(?:System\.)?Exception[^)]*\))?\s*\{\s*(return\s+null|continue|break)\s*;\s*\}') {
+                    if ($joined -notmatch '//\s*noqa:\s*silent-catch') {
+                        Add-CheckError ("[Check 2b DiffGuard] " + $curFile + ": newly added broad silent catch block (missing // noqa: silent-catch)")
+                    }
+                }
+            }
+        }
+    }
+}
+
+# Check 3: Orphan source check (every src\**\*.cs must appear in build.ps1 Engine or Host compile list)
+$buildPs1Path = Join-Path $root "build.ps1"
+if (-not (Test-Path -LiteralPath $buildPs1Path)) {
+    Add-CheckError "[Check 3 Orphan] Missing build.ps1"
+} else {
+    $buildText = [System.IO.File]::ReadAllText($buildPs1Path, [System.Text.Encoding]::UTF8)
+    $coveredDirs = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+    $coveredFiles = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+
+    $arrNames = @("engineSourceDirs", "hostSourceDirs", "hostMoreDirs")
+    foreach ($an in $arrNames) {
+        $rxArr = [regex]('\$' + $an + '\s*=\s*@\(([\s\S]*?)\)')
+        $m = $rxArr.Match($buildText)
+        if (-not $m.Success) {
+            Add-CheckError ("[Check 3 Orphan] Cannot parse `$" + $an + " in build.ps1")
+            continue
+        }
+        foreach ($sm in ([regex]'"([^"]+)"').Matches($m.Groups[1].Value)) {
+            $dirRel = $sm.Groups[1].Value.Replace("\", "/").TrimEnd("/")
+            [void]$coveredDirs.Add($dirRel)
+        }
+    }
+    $rxExp = [regex]'\$hostExplicitFiles\s*=\s*@\(([\s\S]*?)\)'
+    $mExp = $rxExp.Match($buildText)
+    if ($mExp.Success) {
+        foreach ($sm in ([regex]'"([^"]+)"').Matches($mExp.Groups[1].Value)) {
+            $fileRel = $sm.Groups[1].Value.Replace("\", "/")
+            [void]$coveredFiles.Add($fileRel)
+        }
+    }
+
+    foreach ($f in (Get-ChildItem -LiteralPath $srcDir -Recurse -Filter "*.cs" | Sort-Object FullName)) {
+        $rel = $f.FullName.Substring($root.Length + 1).Replace("\", "/")
+        $parentRel = (Split-Path -Parent $rel).Replace("\", "/")
+        if ((-not $coveredFiles.Contains($rel)) -and (-not $coveredDirs.Contains($parentRel))) {
+            Add-CheckError ("[Check 3 Orphan] " + $rel + " is NOT covered by build.ps1 Engine/Host lists")
+        }
+    }
+}
+
+# Check 4: Copy & Version freshness
+if (-not $SkipCopyFreshness) {
+    $verFile = Join-Path $root "src\Contracts\Version.cs"
+    $curVer = ""
+    $curProd = ""
+    $curExe = ""
+    if (-not (Test-Path -LiteralPath $verFile)) {
+        Add-CheckError "[Check 4 Version] Missing src\Contracts\Version.cs"
+    } else {
+        $vText = [System.IO.File]::ReadAllText($verFile, [System.Text.Encoding]::UTF8)
+        $mV = [regex]::Match($vText, 'const\s+string\s+VERSION\s*=\s*"([^"]+)"')
+        $mP = [regex]::Match($vText, 'const\s+string\s+PRODUCT_VERSION\s*=\s*"([^"]+)"')
+        $mE = [regex]::Match($vText, 'const\s+string\s+EXECUTABLE_VERSION\s*=\s*"([^"]+)"')
+        if ($mV.Success) { $curVer = $mV.Groups[1].Value } else { Add-CheckError "[Check 4 Version] VERSION not found in Version.cs" }
+        if ($mP.Success) { $curProd = $mP.Groups[1].Value } else { Add-CheckError "[Check 4 Version] PRODUCT_VERSION not found in Version.cs" }
+        if ($mE.Success) { $curExe = $mE.Groups[1].Value } else { Add-CheckError "[Check 4 Version] EXECUTABLE_VERSION not found in Version.cs" }
+
+        if ($vText.Contains("mirrored 1:1 from V2 src/version.py")) {
+            Add-CheckError "[Check 4 StaleCopy] src\Contracts\Version.cs contains stale text: 'mirrored 1:1 from V2 src/version.py'"
+        }
+    }
+
+    # Stale copy checks
+    $archDoc = Join-Path $root "README_ARCHITECTURE.md"
+    if (Test-Path -LiteralPath $archDoc) {
+        $aText = [System.IO.File]::ReadAllText($archDoc, [System.Text.Encoding]::UTF8)
+        if ($aText.Contains("dist\PureCS.exe")) {
+            Add-CheckError "[Check 4 StaleCopy] README_ARCHITECTURE.md contains stale text: 'dist\PureCS.exe'"
+        }
+        $stalePhase0 = [regex]::Unescape('\u9636\u6BB5 0 \u6784\u5EFA\u6D41\u7A0B')
+        if ($aText.Contains($stalePhase0)) {
+            Add-CheckError ("[Check 4 StaleCopy] README_ARCHITECTURE.md contains stale text: '" + $stalePhase0 + "'")
+        }
+    }
+
+    $settingsCs = Join-Path $root "src\Ui\SettingsForm.cs"
+    if (Test-Path -LiteralPath $settingsCs) {
+        $sText = [System.IO.File]::ReadAllText($settingsCs, [System.Text.Encoding]::UTF8)
+        $oldNav = [regex]::Unescape('1\.1 \u901A\u7528\u53C2\u6570')
+        if ($sText -match $oldNav) {
+            Add-CheckError "[Check 4 StaleCopy] src\Ui\SettingsForm.cs contains removed nav text: '1.1 通用参数'"
+        }
+    }
+
+    if ($curVer) {
+        # Docs version sync
+        foreach ($docName in @("README.md", "START_HERE_FOR_AI.md", "AI_HANDOFF.md", "VERSION_SUMMARY.md")) {
+            $docPath = Join-Path $root $docName
+            if (-not (Test-Path -LiteralPath $docPath)) {
+                Add-CheckError ("[Check 4 VersionSync] Missing required doc: " + $docName)
+                continue
+            }
+            $dText = [System.IO.File]::ReadAllText($docPath, [System.Text.Encoding]::UTF8)
+            if (-not $dText.Contains($curVer)) {
+                Add-CheckError ("[Check 4 VersionSync] " + $docName + " does not reference current VERSION " + $curVer)
+            }
+        }
+
+        $pkgPath = Join-Path $root "package_info.json"
+        if (-not (Test-Path -LiteralPath $pkgPath)) {
+            Add-CheckError "[Check 4 VersionSync] Missing package_info.json"
+        } else {
+            try {
+                $pkgRaw = [System.IO.File]::ReadAllText($pkgPath, [System.Text.Encoding]::UTF8)
+                $pkgObj = $pkgRaw | ConvertFrom-Json
+                $pkgVer = ""
+                if ($null -ne $pkgObj.PSObject.Properties["product_version_label"]) {
+                    $pkgVer = [string]$pkgObj.product_version_label
+                } elseif ($null -ne $pkgObj.PSObject.Properties["version"]) {
+                    $pkgVer = [string]$pkgObj.version
+                }
+                if ($pkgVer -ne $curVer) {
+                    Add-CheckError ("[Check 4 VersionSync] package_info.json version=" + $pkgVer + " != " + $curVer)
+                }
+                if ($curProd -and $null -ne $pkgObj.PSObject.Properties["product_version"] -and [string]$pkgObj.product_version -ne $curProd) {
+                    Add-CheckError ("[Check 4 VersionSync] package_info.json product_version=" + $pkgObj.product_version + " != " + $curProd)
+                }
+                if ($curExe -and $null -ne $pkgObj.PSObject.Properties["executable_version"] -and [string]$pkgObj.executable_version -ne $curExe) {
+                    Add-CheckError ("[Check 4 VersionSync] package_info.json executable_version=" + $pkgObj.executable_version + " != " + $curExe)
+                }
+            } catch {
+                Add-CheckError ("[Check 4 VersionSync] package_info.json parse failed: " + $_.Exception.Message)
+            }
+        }
+
+        # Unsealed version guard against release_history.json
+        $histPath = Join-Path $root "release_history.json"
+        $isSealed = $false
+        if (Test-Path -LiteralPath $histPath) {
+            try {
+                $histRaw = [System.IO.File]::ReadAllText($histPath, [System.Text.Encoding]::UTF8)
+                $histObj = $histRaw | ConvertFrom-Json
+                if ($null -ne $histObj -and $null -ne $histObj.PSObject.Properties[$curVer]) {
+                    $isSealed = $true
+                }
+            } catch {
+                Add-CheckError ("[Check 4 ReleaseHistory] release_history.json parse failed: " + $_.Exception.Message)
+            }
+        }
+        if (-not $isSealed) {
+            $sealedLabel = [regex]::Unescape('\u5DF2\u5C01\u7248\u6B63\u5F0F\u7248')
+            $devLabel1 = [regex]::Unescape('\u5F00\u53D1\u8054\u8C03\u4E2D')
+            $devLabel2 = [regex]::Unescape('\u672A\u5C01\u7248')
+            foreach ($docName in @("README.md", "AI_HANDOFF.md", "VERSION_SUMMARY.md")) {
+                $docPath = Join-Path $root $docName
+                if (-not (Test-Path -LiteralPath $docPath)) { continue }
+                $lines = @(Get-Content -LiteralPath $docPath -Encoding UTF8 -TotalCount 25)
+                $head = ($lines -join "`n")
+                if ($head.Contains($sealedLabel)) {
+                    Add-CheckError ("[Check 4 Unsealed] " + $docName + " header incorrectly marks unsealed " + $curVer + " as '" + $sealedLabel + "'")
+                }
+                if ((-not $head.Contains($devLabel1)) -and (-not $head.Contains($devLabel2))) {
+                    Add-CheckError ("[Check 4 Unsealed] " + $docName + " header must contain '" + $devLabel1 + "' or '" + $devLabel2 + "' while " + $curVer + " is unsealed")
+                }
+            }
+        }
+    }
+}
+
+# Check 5: Readonly V2 reference repo protection
+$v2RepoName = [regex]::Unescape('CAD\u63D2\u4EF6_V1.7.16_T3\u4EA4\u63A5\u72EC\u7ACB\u7248')
+$v2RepoPath = Join-Path (Split-Path -Parent $root) $v2RepoName
+if (Test-Path -LiteralPath (Join-Path $v2RepoPath ".git")) {
+    $v2Status = & git -C $v2RepoPath status --short 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Add-CheckError ("[Check 5 V2Readonly] git status failed on V2 repo (exit " + $LASTEXITCODE + "): " + ($v2Status -join " "))
+    } else {
+        $dirty = @($v2Status | Where-Object { $_ -and ([string]$_).Trim().Length -gt 0 })
+        if ($dirty.Count -gt 0) {
+            Add-CheckError ("[Check 5 V2Readonly] V2 reference repo is dirty: " + ($dirty -join "; "))
+        }
+    }
+}
+
+if ($errors.Count -gt 0) {
+    foreach ($err in $errors) {
+        Write-Host ("STATIC_CHECK_FAIL: " + $err)
+    }
+    exit 1
+}
+
+Write-Host ("STATIC_CHECK_OK (files=" + $csFiles.Count + ")")
+exit 0
