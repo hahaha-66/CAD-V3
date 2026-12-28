@@ -67,6 +67,7 @@ function Should-ExcludeRelPath {
     }
     if ($norm -match '^(build|dist)/') { return $true }
     if ($norm -match '^tests/golden/') { return $true }
+    if ($norm -match '^tests/live/fixtures/real_dwg/') { return $true }
     if ($norm -match '^tools/test_[^/]+/out/') { return $true }
     if ($norm -match '^tools/(test|probe)_[^/]+/.*\.(exe|dll|pdb)$') { return $true }
     if ($norm -match '\.(pyc|pyo|tmp|log)$') { return $true }

@@ -241,6 +241,16 @@ if (-not $SkipCopyFreshness) {
     }
 
     # Stale copy checks
+    $readmeTpl = Join-Path $root "README_TEMPLATE.txt"
+    if (-not (Test-Path -LiteralPath $readmeTpl)) {
+        Add-CheckError "[Check 4 StaleCopy] Missing README_TEMPLATE.txt"
+    } else {
+        $tplText = [System.IO.File]::ReadAllText($readmeTpl, [System.Text.Encoding]::UTF8)
+        if ($tplText -match 'PyInstaller') {
+            Add-CheckError "[Check 4 StaleCopy] README_TEMPLATE.txt contains stale wording: 'PyInstaller'"
+        }
+    }
+
     $archDoc = Join-Path $root "README_ARCHITECTURE.md"
     if (Test-Path -LiteralPath $archDoc) {
         $aText = [System.IO.File]::ReadAllText($archDoc, [System.Text.Encoding]::UTF8)

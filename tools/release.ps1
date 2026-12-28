@@ -202,6 +202,10 @@ if ($Release) {
 }
 
 if ($DryRun) {
+    $tmplPreview = Join-Path $root "README_TEMPLATE.txt"
+    if (Test-Path -LiteralPath $tmplPreview) {
+        Write-Host ("[DRY-RUN] Would render README_TEMPLATE.txt -> " + (Join-Path $releaseDir "README_启动说明.txt"))
+    }
     Write-Host ("[DRY-RUN] Would package: " + $releaseDir + " -> " + $programZip)
     Write-Host ("[DRY-RUN] Would seal " + $verLabel + " in release_history.json")
     if ($Archive) { Write-Host ("[DRY-RUN] Would run make_ai_archive.ps1 -> " + $aiZip) }
@@ -219,9 +223,22 @@ if (Test-Path -LiteralPath $releaseDir) {
 }
 New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
 Copy-Item -LiteralPath $distExe -Destination (Join-Path $releaseDir $exeName) -Force
-$readmeTxt = Join-Path $root "dist\README_启动说明.txt"
-if (Test-Path -LiteralPath $readmeTxt) {
-    Copy-Item -LiteralPath $readmeTxt -Destination (Join-Path $releaseDir "README_启动说明.txt") -Force
+$readmeTemplate = Join-Path $root "README_TEMPLATE.txt"
+$readmeDest = Join-Path $releaseDir "README_启动说明.txt"
+if (Test-Path -LiteralPath $readmeTemplate) {
+    $tmplText = [System.IO.File]::ReadAllText($readmeTemplate, [System.Text.Encoding]::UTF8)
+    $rendered = $tmplText.Replace("%(name)s", $releaseDirName)
+    $rendered = $rendered.Replace("%(status)s", $formalLabel)
+    $rendered = $rendered.Replace("%(clean_hotkey)s", "Alt+Q")
+    $rendered = $rendered.Replace("%%LOCALAPPDATA%%", "%LOCALAPPDATA%")
+    # Write UTF-8 with BOM so Windows XP Notepad renders Chinese cleanly.
+    [System.IO.File]::WriteAllText($readmeDest, $rendered, (New-Object System.Text.UTF8Encoding($true)))
+    Write-Host ("README_RENDERED: " + $readmeDest)
+} else {
+    $readmeTxt = Join-Path $root "dist\README_启动说明.txt"
+    if (Test-Path -LiteralPath $readmeTxt) {
+        Copy-Item -LiteralPath $readmeTxt -Destination $readmeDest -Force
+    }
 }
 
 Zip-DirectoryWithVerify -FolderPath $releaseDir -ZipPath $programZip

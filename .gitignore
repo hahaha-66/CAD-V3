@@ -9,6 +9,7 @@ dist/
 
 # Test & probe harness outputs, golden fixtures & compiled binaries
 tests/golden/
+tests/live/fixtures/real_dwg/
 tools/test_*/out/
 tools/test_*/*.exe
 tools/test_*/*.dll

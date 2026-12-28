@@ -64,16 +64,29 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\parity_gate.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\static_check.ps1
 
+# 夹具同步、精雕回归与 XP 实测
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\ensure_fixtures.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\jdpaint_regression_live.ps1 -Offline
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\xp_full_suite.ps1 -DryRun
+
+# 实测与排查辅助工具
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\shot_cad.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\cleanup_cad_temp.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\send_esc.ps1
+
 # 版本递增与同号转正
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\bump_version.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\release.ps1 -Promote
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\release.ps1 -Promote -DryRun
 ```
+
+> **Git 远端提醒**：`github`（`https://github.com/hahaha-66/CAD.git`）与 `gitee`（`https://gitee.com/hahaha1998/cad.git`）已绑定原 V2 仓库。首次推送前须先决定归档旧 V2 `main` 分支或推送至新 `v3` 分支，**严禁盲目 `force-push`**。
 
 ## 4. “存档上传”标准流程（同号转正封版）
 
 1. 确认 `src\Contracts\Version.cs` 为当前新周期版本且全量离线门禁 `tools\gate.ps1 verify` 全绿；
-2. 同步核查并更新 `README.md`、`START_HERE_FOR_AI.md`、`AI_HANDOFF.md`、`VERSION_SUMMARY.md`、`CHANGELOG.md`、`BUGFIX_LOG.md`、`package_info.json`；
-3. 在 Windows XP SP3 虚拟机完成端到端实测与人工验图，产出 `build\state\xp_pass_receipt.json`；
+2. 同步核查并更新 `README.md`、`START_HERE_FOR_AI.md`、`AI_HANDOFF.md`、`VERSION_SUMMARY.md`、`CHANGELOG.md`、`BUGFIX_LOG.md`、`package_info.json`、`README_TEMPLATE.txt`；
+3. 在 Windows XP SP3 虚拟机运行 `tools\xp_full_suite.ps1`（执行 `tools\xp_tests\run_xp_exe_e2e.py`，参见 [`XP虚拟机实测避坑指南.md`](XP虚拟机实测避坑指南.md)）完成端到端实测与人工验图，产出 `build\state\xp_pass_receipt.json`；
 4. 运行 `tools\release.ps1 -Promote`（校验指纹一致后零重编同号转正、写入 `release_history.json` 封版），生成双 zip（正式版程序包 + AI 交接存档包）并校验完整性；
 5. 本地 `git commit` 并打 Tag 后上传 GitHub + Gitee，API 回查双端双包齐全。
 

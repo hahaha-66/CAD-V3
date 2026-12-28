@@ -1,0 +1,64 @@
+{
+  "filename": "real_dwg_fixtures.zip",
+  "files": {
+    "2026-12-4-华俊鹏-完成.dwg": {
+      "sha256": "8C1DA265E89510F4D7CEFA42E47A54DAAC82CB7E18760D2C521E8FEC960C5CD9",
+      "size": 1084960
+    },
+    "2026-12-4-华俊鹏.dwg": {
+      "sha256": "519B18605CC3992EFF993B3A652B23A694411EE68597B2472AE7F6105B989C6B",
+      "size": 1206592
+    },
+    "666-完成.dwg": {
+      "sha256": "2D8C8E7A54BDDC39D74E35298F60C0B49622FFC85CC37AD616F2A8AAB73D7518",
+      "size": 670592
+    },
+    "666.dwg": {
+      "sha256": "CCB4C5080DDC4068D551FE518206E6DED946ED4F86803175C2AF8CEB2D01BABA",
+      "size": 53184
+    },
+    "众屹26-08-31订单非标亚克力-完成.dwg": {
+      "sha256": "CA5204C4FC233476FEAFBEF39ECD2171CEBD0417F384CE5D76526BA97747AC07",
+      "size": 3671040
+    },
+    "众屹26-08-31订单非标亚克力.dwg": {
+      "sha256": "96010E0D001A113F9B38ACDCD2863C97FAE06721E50F2FC2AB05154BC8DA7868",
+      "size": 3248057
+    },
+    "众屹26-10-05订单非标亚克力-完成.dwg": {
+      "sha256": "F2C7BAC172FDBBCA76B3935BEC252BEE9C47E142E98D6C202639DCD9E5A7D6C8",
+      "size": 3978496
+    },
+    "众屹26-10-05订单非标亚克力.dwg": {
+      "sha256": "5991261080708440B9CFC2223F5C8D7621B8A2ADB1A6C038B3535B1603403479",
+      "size": 3633757
+    },
+    "光一美26-11-15订单-定制线型灯-完成.dwg": {
+      "sha256": "6E122D70F531FDDB22CCE806F1CF0A36B57B43E30902A3006713FA8508FB94C9",
+      "size": 595968
+    },
+    "光一美26-11-15订单-定制线型灯.dwg": {
+      "sha256": "27E7D684BD7B630B69221C4BF5535EE7418676B2E86E88FD180CEB05126A6C82",
+      "size": 425664
+    },
+    "河源黄总-01(1)-完成.dwg": {
+      "sha256": "B93A8300281046E063B9662BE38AF8B71D7808BF6AA9C6C07F7D8FEB019814E6",
+      "size": 588384
+    },
+    "河源黄总-01(1).dwg": {
+      "sha256": "FBE44398A53B4F08560678F7FC3EE72D1FF40EEFB3231B125EA4737E34AFB585",
+      "size": 538880
+    }
+  },
+  "gitee_repo": "hahaha1998/cad",
+  "github_asset_id": 944227852,
+  "github_repo": "hahaha-66/CAD",
+  "name": "CAD插件真实图纸实测固定夹具 (12 个 DWG 文件)",
+  "sha256": "0F5ED81B2C596FA20FD3E66F27797D4EB65BD71D1E8404F7A07640F71508164D",
+  "size": 16966417,
+  "tag": "test-fixtures-real-dwg",
+  "urls": [
+    "https://gitee.com/hahaha1998/cad/releases/download/test-fixtures-real-dwg/real_dwg_fixtures.zip",
+    "https://github.com/hahaha-66/CAD/releases/download/test-fixtures-real-dwg/real_dwg_fixtures.zip"
+  ]
+}
