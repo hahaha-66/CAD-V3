@@ -30,6 +30,7 @@ namespace PureCS.Ui
         public const string STATUS_RUNNING = "running";
 
         private readonly SettingsService _settingsService;
+        private readonly string _displayTitle = VersionInfo.FormatDisplayTitle(Application.ExecutablePath);
         private Dictionary<string, object> _settings;
         private ThemePalette _pal;
         private string _activePage = PAGE_CUT;
@@ -119,7 +120,7 @@ namespace PureCS.Ui
             _toolTip.InitialDelay = 380;
             _toolTip.ReshowDelay = 160;
 
-            Text = "CAD插件 " + VersionInfo.VERSION;
+            Text = _displayTitle;
             AutoScaleMode = AutoScaleMode.None;
             KeyPreview = true;
             ShowInTaskbar = true;
@@ -279,7 +280,7 @@ namespace PureCS.Ui
             _toolTip.SetToolTip(_dockRightBtn, "贴靠屏幕/CAD 右侧");
             _toolTip.SetToolTip(_themeToggleBtn, "切换浅色/深色主题");
             _toolTip.SetToolTip(_connDotPanel, _cadStatusText);
-            _toolTip.SetToolTip(_titleLabel, "CAD插件 " + VersionInfo.VERSION + " · " + _cadStatusText);
+            _toolTip.SetToolTip(_titleLabel, _displayTitle + " · " + _cadStatusText);
 
             _headerBar.Controls.AddRange(new Control[] {
                 _connDotPanel, _titleLabel, _dockLeftBtn, _dockCenterBtn, _dockRightBtn, _themeToggleBtn
@@ -609,7 +610,7 @@ namespace PureCS.Ui
                 _cadStatusText = "AutoCAD 未连接";
             }
             _toolTip.SetToolTip(_connDotPanel, _cadStatusText);
-            _toolTip.SetToolTip(_titleLabel, "CAD插件 " + VersionInfo.VERSION + " · " + _cadStatusText);
+            _toolTip.SetToolTip(_titleLabel, _displayTitle + " · " + _cadStatusText);
             _connDotPanel.Invalidate();
         }
 
@@ -869,7 +870,7 @@ namespace PureCS.Ui
         {
             if (_logViewer == null || _logViewer.IsDisposed)
             {
-                _logViewer = new LogViewerForm("CAD插件 " + VersionInfo.VERSION);
+                _logViewer = new LogViewerForm(_displayTitle);
             }
         }
 

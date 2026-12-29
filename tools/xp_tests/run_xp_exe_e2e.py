@@ -287,6 +287,50 @@ def _window_has_child_text(parent_hwnd, keyword):
     return matched[0]
 
 
+def _find_child_button_rect(parent_hwnd, text_substr):
+    user32 = ctypes.windll.user32
+    hits = []
+    cb_type = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+    def _child(chwnd, _lp):
+        if not user32.IsWindowVisible(chwnd):
+            return True
+        length = user32.GetWindowTextLengthW(chwnd)
+        if length <= 0:
+            return True
+        buf = ctypes.create_unicode_buffer(length + 2)
+        user32.GetWindowTextW(chwnd, buf, length + 2)
+        txt = buf.value or u""
+        if text_substr in txt:
+            rect = _RECT()
+            if user32.GetWindowRect(chwnd, ctypes.byref(rect)):
+                w = int(rect.right - rect.left)
+                h = int(rect.bottom - rect.top)
+                if w > 0 and h > 0:
+                    hits.append((
+                        int(rect.left), int(rect.top),
+                        int(rect.right), int(rect.bottom),
+                    ))
+                    return False
+        return True
+
+    user32.EnumChildWindows(parent_hwnd, cb_type(_child), 0)
+    return hits[0] if hits else None
+
+
+def _restore_and_find_btn(main_hwnd, label, timeout=4.0):
+    user32 = ctypes.windll.user32
+    deadline = time.time() + float(timeout)
+    while time.time() < deadline:
+        user32.ShowWindow(main_hwnd, SW_RESTORE)
+        _focus_window(main_hwnd)
+        time.sleep(0.25)
+        rect = _find_child_button_rect(main_hwnd, label)
+        if rect is not None and rect[0] >= 0 and rect[1] >= 0:
+            return rect
+    return None
+
+
 def _find_floating_bar_window(target_pid=None, exclude_hwnd=0):
     """Find JdpaintFloatingBarForm (no Title text, WS_EX_NOACTIVATE|TOOLWINDOW|TOPMOST)."""
     user32 = ctypes.windll.user32
@@ -619,6 +663,86 @@ def _acad_send_command(work_dir, cmd_str):
     return True, out.strip()
 
 
+def _acad_get_com_vars(work_dir, names):
+    lines = _vbs_get_acad_header() + [
+        "Dim app, doc, v",
+        "Set app = GetAcad()",
+        "If app Is Nothing Then",
+        '  WScript.Echo "GV_ERR=NO_ACAD"',
+        "  WScript.Quit 1",
+        "End If",
+        "Set doc = app.ActiveDocument",
+        "If doc Is Nothing Then",
+        '  WScript.Echo "GV_ERR=NO_DOC"',
+        "  WScript.Quit 2",
+        "End If",
+    ]
+    for nm in names:
+        lines.extend([
+            "Err.Clear",
+            "v = doc.GetVariable(%s)" % _vbs_quote(nm),
+            "If Err.Number = 0 Then",
+            '  WScript.Echo "%s=" & CStr(v)' % nm,
+            "Else",
+            '  WScript.Echo "%s=ERR"' % nm,
+            "  Err.Clear",
+            "End If",
+        ])
+    lines.append("WScript.Quit 0")
+    rc, out, err = _run_vbs(lines, work_dir, "get_com_vars.vbs", timeout=25.0)
+    if rc != 0:
+        return {}, "get_com_vars failed rc=%s out=%s err=%s" % (rc, out.strip(), err.strip())
+    kv = _parse_kv_lines(out)
+    saved = {}
+    for nm in names:
+        raw = kv.get(nm)
+        if raw is not None and raw != "ERR":
+            try:
+                saved[nm] = int(raw)
+            except ValueError:
+                saved[nm] = raw
+    return saved, "ok"
+
+
+def _acad_set_com_vars(work_dir, values):
+    if not values:
+        return True, "empty"
+    lines = _vbs_get_acad_header() + [
+        "Dim app, doc",
+        "Set app = GetAcad()",
+        "If app Is Nothing Then",
+        '  WScript.Echo "SV_ERR=NO_ACAD"',
+        "  WScript.Quit 1",
+        "End If",
+        "Set doc = app.ActiveDocument",
+        "If doc Is Nothing Then",
+        '  WScript.Echo "SV_ERR=NO_DOC"',
+        "  WScript.Quit 2",
+        "End If",
+    ]
+    for nm, val in sorted(values.items()):
+        if isinstance(val, int):
+            val_expr = str(val)
+        else:
+            val_expr = _vbs_quote(str(val))
+        lines.extend([
+            "Err.Clear",
+            "doc.SetVariable %s, %s" % (_vbs_quote(nm), val_expr),
+            "If Err.Number <> 0 Then",
+            '  WScript.Echo "SV_WARN_%s=" & Err.Description' % nm,
+            "  Err.Clear",
+            "End If",
+        ])
+    lines.extend([
+        'WScript.Echo "SV_OK=TRUE"',
+        "WScript.Quit 0",
+    ])
+    rc, out, err = _run_vbs(lines, work_dir, "set_com_vars.vbs", timeout=25.0)
+    if rc != 0 or "SV_OK=TRUE" not in out:
+        return False, "set_com_vars failed rc=%s out=%s err=%s" % (rc, out.strip(), err.strip())
+    return True, out.strip()
+
+
 def _acad_send_lisp(work_dir, lisp_code, wait_file=None, wait_timeout=20.0):
     if wait_file and os.path.isfile(wait_file):
         os.remove(wait_file)
@@ -866,7 +990,7 @@ def main(argv=None):
         if main_info is not None:
             main_hwnd = main_info[0]
             mw, mh = main_info[3], main_info[4]
-            ok_b2 = (mw >= 700 and mh >= 480)
+            ok_b2 = (280 <= mw <= 600 and mh >= 500)
             state.record("B2 gui_main_window_probe", ok_b2,
                          u"hwnd=%d title=%r size=%dx%d" % (main_hwnd, main_info[2], mw, mh))
         else:
@@ -889,52 +1013,147 @@ def main(argv=None):
         except Exception as exc:
             state.record("B4 shot_jd_home", False, repr(exc))
 
+        started_jd_proc = None
         try:
             gui_pid = gui_proc.pid if gui_proc is not None else None
-            bar_before = _find_floating_bar_window(gui_pid, main_hwnd) if main_hwnd else None
-            bar_after = None
-            bar_restored = None
-            if main_info is not None:
-                # Click card 2 ("2 模板悬浮窗") approximate center in right half of JDPaint home panel
-                left, top, right, bottom = main_info[5], main_info[6], main_info[7], main_info[8]
-                w = right - left
-                h = bottom - top
-                _focus_window(main_hwnd)
-                _click_screen_pt(left + int(w * 0.72), top + int(h * 0.24))
-                deadline = time.time() + 4.0
-                while time.time() < deadline:
-                    bar_after = _find_floating_bar_window(gui_pid, main_hwnd)
-                    if bool(bar_after) != bool(bar_before):
-                        break
-                    time.sleep(0.2)
-            toggled_ok = (bool(bar_after) != bool(bar_before))
-            _screenshot_handshake(shots_dir, "jd_toggled")
-            if main_info is not None:
-                # Click again to restore floating bar state before opening settings
-                left, top, right, bottom = main_info[5], main_info[6], main_info[7], main_info[8]
-                _focus_window(main_hwnd)
-                _click_screen_pt(left + int((right - left) * 0.72), top + int((bottom - top) * 0.24))
-                deadline = time.time() + 4.0
-                while time.time() < deadline:
-                    bar_restored = _find_floating_bar_window(gui_pid, main_hwnd)
-                    if bool(bar_restored) == bool(bar_before):
-                        break
-                    time.sleep(0.2)
-            restored_ok = (bool(bar_restored) == bool(bar_before))
-            ok_b5 = bool(main_hwnd) and toggled_ok and restored_ok
-            state.record(
-                "B5 shot_jd_toggled",
-                ok_b5,
-                u"before=%s after=%s restored=%s toggled_ok=%s restored_ok=%s" % (
-                    bar_before[0] if bar_before else None,
-                    bar_after[0] if bar_after else None,
-                    bar_restored[0] if bar_restored else None,
-                    toggled_ok,
-                    restored_ok,
-                ),
-            )
+            jd_win_b5 = _find_jdpaint_window()
+            if jd_win_b5 is None:
+                jd_exe_b5 = _find_first_existing(JDPAINT_PATHS)
+                if jd_exe_b5:
+                    state.log(u"B5 starting temporary JDPaint 5.21: %s" % jd_exe_b5)
+                    started_jd_proc = subprocess.Popen(
+                        [jd_exe_b5],
+                        cwd=os.path.dirname(jd_exe_b5),
+                    )
+                    deadline_jd = time.time() + 12.0
+                    while time.time() < deadline_jd:
+                        jd_win_b5 = _find_jdpaint_window()
+                        if jd_win_b5 is not None:
+                            time.sleep(0.8)
+                            break
+                        if started_jd_proc.poll() is not None:
+                            break
+                        time.sleep(0.4)
+
+            if jd_win_b5 is not None and main_hwnd:
+                bar_before = _find_floating_bar_window(gui_pid, main_hwnd)
+                bar_after = None
+                bar_restored = None
+                btn_rect = None
+                btn_rect2 = None
+                toggled_ok = False
+                restored_ok = False
+                if bar_before is not None:
+                    # JDPaint launch already auto-popped floating bar: wait 0.4s and capture first
+                    time.sleep(0.4)
+                    _screenshot_handshake(shots_dir, "jd_toggled")
+                    btn_rect = _restore_and_find_btn(main_hwnd, u"模板悬浮窗", timeout=4.0)
+                    if btn_rect is not None:
+                        _click_screen_pt((btn_rect[0] + btn_rect[2]) // 2, (btn_rect[1] + btn_rect[3]) // 2)
+                        deadline = time.time() + 4.0
+                        while time.time() < deadline:
+                            bar_after = _find_floating_bar_window(gui_pid, main_hwnd)
+                            if bar_after is None:
+                                toggled_ok = True
+                                break
+                            time.sleep(0.2)
+                    btn_rect2 = _restore_and_find_btn(main_hwnd, u"模板悬浮窗", timeout=4.0)
+                    if btn_rect2 is not None:
+                        _click_screen_pt((btn_rect2[0] + btn_rect2[2]) // 2, (btn_rect2[1] + btn_rect2[3]) // 2)
+                        deadline = time.time() + 4.0
+                        while time.time() < deadline:
+                            bar_restored = _find_floating_bar_window(gui_pid, main_hwnd)
+                            if bar_restored is not None:
+                                restored_ok = True
+                                break
+                            time.sleep(0.2)
+                else:
+                    # Floating bar starts hidden: restore & toggle on, capture, then restore & toggle off
+                    btn_rect = _restore_and_find_btn(main_hwnd, u"模板悬浮窗", timeout=4.0)
+                    if btn_rect is not None:
+                        _click_screen_pt((btn_rect[0] + btn_rect[2]) // 2, (btn_rect[1] + btn_rect[3]) // 2)
+                        deadline = time.time() + 4.0
+                        while time.time() < deadline:
+                            bar_after = _find_floating_bar_window(gui_pid, main_hwnd)
+                            if bar_after is not None:
+                                toggled_ok = True
+                                break
+                            time.sleep(0.2)
+                    _screenshot_handshake(shots_dir, "jd_toggled")
+                    btn_rect2 = _restore_and_find_btn(main_hwnd, u"模板悬浮窗", timeout=4.0)
+                    if btn_rect2 is not None:
+                        _click_screen_pt((btn_rect2[0] + btn_rect2[2]) // 2, (btn_rect2[1] + btn_rect2[3]) // 2)
+                        deadline = time.time() + 4.0
+                        while time.time() < deadline:
+                            bar_restored = _find_floating_bar_window(gui_pid, main_hwnd)
+                            if bar_restored is None:
+                                restored_ok = True
+                                break
+                            time.sleep(0.2)
+                ok_b5 = bool(btn_rect is not None) and toggled_ok and restored_ok
+                state.record(
+                    "B5 shot_jd_toggled",
+                    ok_b5,
+                    u"mode=floating btn=%r btn2=%r before=%s after=%s restored=%s toggled_ok=%s restored_ok=%s" % (
+                        btn_rect,
+                        btn_rect2,
+                        bar_before[0] if bar_before else None,
+                        bar_after[0] if bar_after else None,
+                        bar_restored[0] if bar_restored else None,
+                        toggled_ok,
+                        restored_ok,
+                    ),
+                )
+            elif main_hwnd:
+                pause_rect = _find_child_button_rect(main_hwnd, u"暂停触发")
+                toggled_ok = False
+                restored_ok = False
+                if pause_rect is not None:
+                    _focus_window(main_hwnd)
+                    _click_screen_pt(
+                        (pause_rect[0] + pause_rect[2]) // 2,
+                        (pause_rect[1] + pause_rect[3]) // 2,
+                    )
+                    deadline = time.time() + 3.0
+                    resume_rect = None
+                    while time.time() < deadline:
+                        resume_rect = _find_child_button_rect(main_hwnd, u"恢复触发")
+                        if resume_rect is not None:
+                            toggled_ok = True
+                            break
+                        time.sleep(0.2)
+                    _screenshot_handshake(shots_dir, "jd_toggled")
+                    if resume_rect is not None:
+                        _focus_window(main_hwnd)
+                        _click_screen_pt(
+                            (resume_rect[0] + resume_rect[2]) // 2,
+                            (resume_rect[1] + resume_rect[3]) // 2,
+                        )
+                        deadline = time.time() + 3.0
+                        while time.time() < deadline:
+                            if _find_child_button_rect(main_hwnd, u"暂停触发") is not None:
+                                restored_ok = True
+                                break
+                            time.sleep(0.2)
+                else:
+                    _screenshot_handshake(shots_dir, "jd_toggled")
+                ok_b5 = toggled_ok and restored_ok
+                state.record(
+                    "B5 shot_jd_toggled",
+                    ok_b5,
+                    u"mode=hotkey_fallback pause_btn=%r toggled_ok=%s restored_ok=%s" % (
+                        pause_rect, toggled_ok, restored_ok,
+                    ),
+                )
+            else:
+                _screenshot_handshake(shots_dir, "jd_toggled")
+                state.record("B5 shot_jd_toggled", False, u"main window not found")
         except Exception as exc:
             state.record("B5 shot_jd_toggled", False, repr(exc))
+        finally:
+            if started_jd_proc is not None:
+                _terminate_proc(started_jd_proc)
+                started_jd_proc = None
 
         try:
             if main_hwnd:
@@ -1044,15 +1263,61 @@ def main(argv=None):
                 fh.write(json.dumps(req_payload, ensure_ascii=True))
 
             netload_posix = netload_out.replace("\\", "/")
+            saved_nl_vars, gv_msg = _acad_get_com_vars(out_dir, ("FILEDIA", "CMDECHO"))
+            if not saved_nl_vars:
+                state.log(u"D4 get FILEDIA/CMDECHO warn: %s" % gv_msg)
             nl_lisp = "\n".join([
-                "(progn",
-                '  (setq __f (open "%s" "w"))' % netload_posix,
-                '  (setq __nl (vl-catch-all-apply (quote command) (list "_.NETLOAD" "%s")))' % dll_posix,
-                '  (write-line (strcat "NETLOAD_ERR=" (if (vl-catch-all-error-p __nl) (vl-catch-all-error-message __nl) "NONE")) __f)',
-                "  (close __f)",
+                "(defun __xp_nl_run ( / __old_err __old_fd __old_ce __f)",
+                "  (setq __old_err *error*",
+                '        __old_fd (vl-catch-all-apply (quote getvar) (list "FILEDIA"))',
+                '        __old_ce (vl-catch-all-apply (quote getvar) (list "CMDECHO"))',
+                '        __f (open "%s" "w"))' % netload_posix,
+                "  (defun *error* (msg)",
+                "    (if __f",
+                "      (progn",
+                '        (write-line (strcat "NETLOAD_ERR=" (if (= (type msg) \'STR) msg "ERROR")) __f)',
+                "        (close __f)",
+                "        (setq __f nil)))",
+                "    (if (not (vl-catch-all-error-p __old_ce))",
+                '      (vl-catch-all-apply (quote setvar) (list "CMDECHO" __old_ce)))',
+                "    (if (not (vl-catch-all-error-p __old_fd))",
+                '      (vl-catch-all-apply (quote setvar) (list "FILEDIA" __old_fd)))',
+                "    (setq *error* __old_err)",
+                "    (princ))",
+                '  (vl-catch-all-apply (quote setvar) (list "FILEDIA" 0))',
+                '  (vl-catch-all-apply (quote setvar) (list "CMDECHO" 0))',
+                '  (command "_.NETLOAD" "%s")' % dll_posix,
+                "  (if __f",
+                "    (progn",
+                '      (write-line "NETLOAD_ERR=NONE" __f)',
+                "      (close __f)",
+                "      (setq __f nil)))",
+                "  (if (not (vl-catch-all-error-p __old_ce))",
+                '    (vl-catch-all-apply (quote setvar) (list "CMDECHO" __old_ce)))',
+                "  (if (not (vl-catch-all-error-p __old_fd))",
+                '    (vl-catch-all-apply (quote setvar) (list "FILEDIA" __old_fd)))',
+                "  (setq *error* __old_err)",
                 "  (princ))",
+                "(__xp_nl_run)",
             ])
-            ok_nl, nl_txt = _acad_send_lisp(out_dir, nl_lisp, wait_file=netload_out, wait_timeout=30.0)
+            ok_nl = False
+            nl_txt = ""
+            try:
+                mute_map = {}
+                if "FILEDIA" in saved_nl_vars:
+                    mute_map["FILEDIA"] = 0
+                if "CMDECHO" in saved_nl_vars:
+                    mute_map["CMDECHO"] = 0
+                if mute_map:
+                    sv_ok_m, sv_msg_m = _acad_set_com_vars(out_dir, mute_map)
+                    if not sv_ok_m:
+                        state.log(u"D4 mute FILEDIA/CMDECHO warn: %s" % sv_msg_m)
+                ok_nl, nl_txt = _acad_send_lisp(out_dir, nl_lisp, wait_file=netload_out, wait_timeout=30.0)
+            finally:
+                if saved_nl_vars:
+                    rst_ok, rst_msg = _acad_set_com_vars(out_dir, saved_nl_vars)
+                    if not rst_ok:
+                        state.log(u"D4 restore FILEDIA/CMDECHO warn: %s" % rst_msg)
             nl_kv = _parse_kv_lines(nl_txt) if ok_nl else {}
             nl_ok = ok_nl and (nl_kv.get("NETLOAD_ERR") == "NONE")
 
@@ -1085,18 +1350,46 @@ def main(argv=None):
 
             probe_posix = probe_out.replace("\\", "/")
             lisp = "\n".join([
-                "(progn",
-                '  (setq __f (open "%s" "w"))' % probe_posix,
+                "(defun __xp_undo_run ( / __old_err __old_ce __f __c0 __c1 __c2)",
+                "  (setq __old_err *error*",
+                '        __old_ce (vl-catch-all-apply (quote getvar) (list "CMDECHO"))',
+                '        __f (open "%s" "w")' % probe_posix,
+                "        __c0 -1",
+                "        __c1 -1",
+                "        __c2 -1)",
+                "  (defun *error* (msg)",
+                "    (if __f",
+                "      (progn",
+                '        (write-line (strcat "UNDO_ERR=" (if (= (type msg) \'STR) msg "ERROR")) __f)',
+                '        (write-line (strcat "C0=" (itoa __c0)) __f)',
+                '        (write-line (strcat "C1=" (itoa __c1)) __f)',
+                '        (write-line (strcat "C2=" (itoa __c2)) __f)',
+                "        (close __f)",
+                "        (setq __f nil)))",
+                "    (if (not (vl-catch-all-error-p __old_ce))",
+                '      (vl-catch-all-apply (quote setvar) (list "CMDECHO" __old_ce)))',
+                "    (setq *error* __old_err)",
+                "    (princ))",
+                '  (vl-catch-all-apply (quote setvar) (list "CMDECHO" 0))',
                 '  (setq __c0 (sslength (ssget "_X")))',
+                '  (command "_.UNDO" "_BE")',
                 '  (entmakex (list (cons 0 "LINE") (cons 10 (list 99000.0 99000.0 0.0)) (cons 11 (list 99010.0 99000.0 0.0))))',
+                '  (command "_.UNDO" "_E")',
                 '  (setq __c1 (sslength (ssget "_X")))',
-                '  (vl-catch-all-apply (quote command) (list "_.UNDO" "_1"))',
+                '  (command "_.U")',
                 '  (setq __c2 (sslength (ssget "_X")))',
-                '  (write-line (strcat "C0=" (itoa __c0)) __f)',
-                '  (write-line (strcat "C1=" (itoa __c1)) __f)',
-                '  (write-line (strcat "C2=" (itoa __c2)) __f)',
-                "  (close __f)",
+                "  (if __f",
+                "    (progn",
+                '      (write-line (strcat "C0=" (itoa __c0)) __f)',
+                '      (write-line (strcat "C1=" (itoa __c1)) __f)',
+                '      (write-line (strcat "C2=" (itoa __c2)) __f)',
+                "      (close __f)",
+                "      (setq __f nil)))",
+                "  (if (not (vl-catch-all-error-p __old_ce))",
+                '    (vl-catch-all-apply (quote setvar) (list "CMDECHO" __old_ce)))',
+                "  (setq *error* __old_err)",
                 "  (princ))",
+                "(__xp_undo_run)",
             ])
             ok_l, l_txt = _acad_send_lisp(out_dir, lisp, wait_file=probe_out, wait_timeout=30.0)
             l_kv = _parse_kv_lines(l_txt) if ok_l else {}
@@ -1121,14 +1414,17 @@ def main(argv=None):
                 c0 > 0 and c1 == c0 + 1 and c2 == c0 and
                 sv_ok2 and len(sv_diff) == 0
             )
-            state.record(
-                "D4 engine_netload_undo_sysvars",
-                ok_d4,
-                u"nl_err=%r cmd_sent=%s bh_bad=%r log_hit=%s c=%d->%d->%d sv_diff=%r" % (
-                    nl_kv.get("NETLOAD_ERR"), cmd_sent, bh_res_bad, log_hit,
-                    c0, c1, c2, sv_diff,
-                ),
+            d4_detail = u"nl_err=%r cmd_sent=%s bh_bad=%r log_hit=%s c=%d->%d->%d sv_diff=%r" % (
+                nl_kv.get("NETLOAD_ERR"), cmd_sent, bh_res_bad, log_hit,
+                c0, c1, c2, sv_diff,
             )
+            if not ok_d4:
+                nl_exists = os.path.isfile(netload_out)
+                nl_head = u""
+                if nl_exists:
+                    nl_head = _read_tail_utf8(netload_out, 0)[:200]
+                d4_detail += u" nl_exists=%s nl_head=%r" % (nl_exists, nl_head)
+            state.record("D4 engine_netload_undo_sysvars", ok_d4, d4_detail)
         else:
             state.record("D4 engine_netload_undo_sysvars", False,
                          u"skipped: dwg_opened=%s engine_dll=%r" % (dwg_opened, engine_dll))
@@ -1174,7 +1470,8 @@ def main(argv=None):
                 except OSError as exc:
                     cleanup_errs.append("%s:%s" % (os.path.basename(tf), exc))
         for fn in ("probe_acad.vbs", "open_dwg.vbs", "close_dwg.vbs",
-                   "send_cmd.vbs", "send_lisp.vbs", "xp_probe.lsp",
+                   "send_cmd.vbs", "send_lisp.vbs", "get_com_vars.vbs",
+                   "set_com_vars.vbs", "xp_probe.lsp",
                    "sysvars_before.txt", "sysvars_after.txt"):
             fp = os.path.join(out_dir, fn)
             if os.path.isfile(fp):

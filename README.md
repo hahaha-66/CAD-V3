@@ -2,7 +2,7 @@
 
 > 当前版本：**V3.0.0（开发联调中 / 未封版）**
 > 运行目标：Windows XP SP3 · AutoCAD 2007 · JDPaint 5.21 · `.NET Framework 2.0`（x86）
-> 交付形态：纯 C# 2.0 单文件便携版 `dist\CAD插件.exe`（内嵌 `PureCS.Engine.dll`，SHA256 校验按需释放）
+> 交付形态：纯 C# 2.0 单文件便携版（`dist\CAD插件.exe`，按版本/渠道/日期输出为 `CAD插件_V3.0.0_测试版_YYYYMMDD.exe` / `CAD插件_V3.0.0_正式版_YYYYMMDD.exe`，内嵌 `PureCS.Engine.dll`，SHA256 校验按需释放）
 
 ## 项目简介
 
@@ -53,7 +53,7 @@ CAD插件_PureCS/
     send_esc.ps1               # 向 AutoCAD 命令行动态发送 ESC
     README_AI.md               # AI 工具脚本索引与使用说明
   build/            # 编译中间产物（PureCS.Engine.dll、生成哈希）
-  dist/             # 最终单文件产物（CAD插件.exe）
+  dist/             # 最终单文件产物（按版本/渠道/日期命名：CAD插件_V3.0.0_测试版_YYYYMMDD.exe / CAD插件_V3.0.0_正式版_YYYYMMDD.exe）
 ```
 
 ## 文档导航

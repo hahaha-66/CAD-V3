@@ -710,13 +710,18 @@ namespace PureCS.Host
 
         private static void PrintUsage()
         {
+            string exeName = Path.GetFileName(System.Reflection.Assembly.GetExecutingAssembly().Location);
+            if (string.IsNullOrEmpty(exeName))
+            {
+                exeName = "CAD插件.exe";
+            }
             Console.WriteLine("PureCS portable host");
             Console.WriteLine("Usage:");
-            Console.WriteLine("  CAD插件.exe                           Start desktop GUI host");
-            Console.WriteLine("  CAD插件.exe --extract                 Release and print the engine DLL path");
-            Console.WriteLine("  CAD插件.exe --selfcheck               Verify SHA256, read-only release, and wizard bridge");
-            Console.WriteLine("  CAD插件.exe --ui-smoke [--shot-dir D] Run offline UI smoke test and save 4 screenshots");
-            Console.WriteLine("  CAD插件.exe --help                    Show this help");
+            Console.WriteLine("  " + exeName + "                           Start desktop GUI host");
+            Console.WriteLine("  " + exeName + " --extract                 Release and print the engine DLL path");
+            Console.WriteLine("  " + exeName + " --selfcheck               Verify SHA256, read-only release, and wizard bridge");
+            Console.WriteLine("  " + exeName + " --ui-smoke [--shot-dir D] Run offline UI smoke test and save 4 screenshots");
+            Console.WriteLine("  " + exeName + " --help                    Show this help");
         }
     }
 }

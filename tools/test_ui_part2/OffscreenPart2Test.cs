@@ -33,6 +33,7 @@ namespace PureCS.UiPart2Test
                 "purecs_ui_part2_test_" + Guid.NewGuid().ToString("N") + ".json");
             try
             {
+                TestVersionInfoChannelTitle();
                 TestQuickParamDialog();
                 TestSettingsForm12PagesAndRoundTrip();
                 TestMainFormIntegration(tempSettings);
@@ -57,6 +58,29 @@ namespace PureCS.UiPart2Test
             {
                 Console.WriteLine("Temp cleanup warning: " + ex.Message);
             }
+        }
+
+        private static void TestVersionInfoChannelTitle()
+        {
+            string ver = VersionInfo.VERSION;
+            string betaPath = @"C:\app\dist\CAD插件_" + ver + "_测试版_20261229.exe";
+            Assert(VersionInfo.ResolveChannelLabelFromPath(betaPath) == "测试版", "Beta path channel label");
+            Assert(VersionInfo.FormatDisplayTitle(betaPath) == "CAD插件 " + ver + " 测试版", "Beta path display title");
+
+            string formalPath = @"C:\release\CAD插件_" + ver + "_正式版_20261229.exe";
+            Assert(VersionInfo.ResolveChannelLabelFromPath(formalPath) == "正式版", "Formal path channel label");
+            Assert(VersionInfo.FormatDisplayTitle(formalPath) == "CAD插件 " + ver + " 正式版", "Formal path display title");
+
+            string plainPath = @"C:\app\CAD插件.exe";
+            Assert(VersionInfo.ResolveChannelLabelFromPath(plainPath) == string.Empty, "Plain path channel label");
+            Assert(VersionInfo.FormatDisplayTitle(plainPath) == "CAD插件 " + ver, "Plain path display title");
+
+            Assert(VersionInfo.ResolveChannelLabelFromPath(string.Empty) == string.Empty, "Empty path channel label");
+            Assert(VersionInfo.FormatDisplayTitle(string.Empty) == "CAD插件 " + ver, "Empty path display title");
+            Assert(VersionInfo.ResolveChannelLabelFromPath(null) == string.Empty, "Null path channel label");
+            Assert(VersionInfo.FormatDisplayTitle(null) == "CAD插件 " + ver, "Null path display title");
+
+            Console.WriteLine("  [OK] VersionInfo channel label & display title (beta / formal / plain / empty / null)");
         }
 
         private static void TestQuickParamDialog()

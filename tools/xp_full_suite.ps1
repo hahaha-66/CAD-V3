@@ -38,11 +38,44 @@ $effPass = $GuestPass
 if (-not $effPass) { $effPass = $env:XP_VM_PASS }
 
 $pluginLabel = [regex]::Unescape('CAD\u63D2\u4EF6')
-$exeName = $pluginLabel + ".exe"
+$betaLabel = [regex]::Unescape('\u6D4B\u8BD5\u7248')
+$lastBuildStatePath = Join-Path $root "build\state\last_test_build.json"
+
+function Resolve-DefaultHostExePath {
+    if (Test-Path -LiteralPath $lastBuildStatePath) {
+        try {
+            $lbRaw = [System.IO.File]::ReadAllText($lastBuildStatePath, [System.Text.Encoding]::UTF8)
+            $lbObj = $lbRaw | ConvertFrom-Json
+            if ($null -ne $lbObj -and $null -ne $lbObj.PSObject.Properties["host_exe_rel"]) {
+                $recRel = ([string]$lbObj.host_exe_rel).Trim()
+                if ($recRel.Length -gt 0) {
+                    $recFull = Join-Path $root ($recRel.Replace("/", "\"))
+                    if (Test-Path -LiteralPath $recFull) {
+                        return $recFull
+                    }
+                }
+            }
+        }
+        catch {
+            Write-Host ("[XP WARN] Failed to parse last_test_build.json: " + $_.Exception.Message)
+        }
+    }
+    $distDir = Join-Path $root "dist"
+    if (Test-Path -LiteralPath $distDir) {
+        $betaFilter = $pluginLabel + "_*_" + $betaLabel + "_*.exe"
+        $latestBeta = @(Get-ChildItem -LiteralPath $distDir -Filter $betaFilter | Where-Object { -not $_.PSIsContainer } | Sort-Object LastWriteTimeUtc -Descending)
+        if ($latestBeta.Count -gt 0) {
+            return $latestBeta[0].FullName
+        }
+    }
+    return (Join-Path $root ("dist\" + $pluginLabel + ".exe"))
+}
+
 $effExePath = $PackagePath
 if (-not $effExePath) {
-    $effExePath = Join-Path $root ("dist\" + $exeName)
+    $effExePath = Resolve-DefaultHostExePath
 }
+$exeName = [System.IO.Path]::GetFileName($effExePath)
 $effRealDwgDir = $RealDwgDir
 if (-not $effRealDwgDir) {
     $effRealDwgDir = $env:CAD_PLUGIN_REAL_DWG_DIR
@@ -312,6 +345,8 @@ if ((-not $SkipBuild) -and (-not $PackagePath)) {
     if ($LASTEXITCODE -ne 0) {
         throw ("XP_SUITE_FAIL: build.ps1 failed (exit " + $LASTEXITCODE + ")")
     }
+    $effExePath = Resolve-DefaultHostExePath
+    $exeName = [System.IO.Path]::GetFileName($effExePath)
 }
 
 if (-not (Test-Path -LiteralPath $effExePath)) {
@@ -342,6 +377,26 @@ if (-not $NoSnapshot) {
     $revertAfter = $true
 }
 
+$listRes = Invoke-VmRun -VmArgs @("list") -IgnoreExit
+$vmRunning = $false
+if ($listRes.ExitCode -eq 0 -and $listRes.Output) {
+    $vmxNorm = $vmxPath.Replace("/", "\").Trim().ToLowerInvariant()
+    foreach ($vmLine in ($listRes.Output -split "`r?`n")) {
+        if ($vmLine.Replace("/", "\").Trim().ToLowerInvariant() -eq $vmxNorm) {
+            $vmRunning = $true
+            break
+        }
+    }
+}
+if (-not $vmRunning) {
+    Write-XpLog ("VM is not running; starting VM GUI: " + $vmxPath)
+    Start-Process -FilePath $vmrunPath -ArgumentList @("-T", "ws", "start", ('"' + $vmxPath + '"'), "gui") -WindowStyle Hidden
+    Start-Sleep -Seconds 3
+} else {
+    Start-Process -FilePath $vmrunPath -ArgumentList @("-T", "ws", "unpause", ('"' + $vmxPath + '"')) -WindowStyle Hidden
+    Start-Sleep -Seconds 1
+}
+
 if (-not (Wait-GuestReady -TimeoutSec 90)) {
     throw "XP_SUITE_FAIL: XP Guest did not become ready within 90 seconds."
 }
@@ -357,6 +412,7 @@ try {
     Ensure-GuestDir -GuestDir $guestOut
     Ensure-GuestDir -GuestDir $guestFixtures
 
+    $exeName = [System.IO.Path]::GetFileName($effExePath)
     $guestStageExe = $guestApp + "\CAD_plugin_stage.exe"
     $guestExe = $guestApp + "\" + $exeName
     $guestDriver = $guestSrc + "\run_xp_exe_e2e.py"
@@ -521,7 +577,7 @@ if ($null -ne $originalErr) {
 }
 
 $notes = "xp_full_suite.ps1 " + $passedCount + "/" + $totalCount + " (snapshot=" + $snapshotName + ")"
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $receiptScript -Write -ExeE2ECases $totalCount -ScreenshotPaths $capturedShots -Notes $notes
+& $receiptScript -Write -ExeE2ECases $totalCount -ScreenshotPaths $capturedShots -Notes $notes
 if ($LASTEXITCODE -ne 0) {
     throw ("XP_SUITE_FAIL: xp_receipt.ps1 -Write failed (exit " + $LASTEXITCODE + ")")
 }

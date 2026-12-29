@@ -102,7 +102,11 @@ function Sync-AiHandoffBuildInfo {
     $col3 = [regex]::Unescape('\u4F53\u79EF')
     $col4 = [regex]::Unescape('\u6821\u9A8C\u503C')
     $lblHost = [regex]::Unescape('\u5355\u6587\u4EF6\u4FBF\u643A\u7248\u4E3B\u7A0B\u5E8F')
-    $lblHostExe = [regex]::Unescape('dist\\CAD\u63D2\u4EF6.exe')
+    $lblHostExe = if ($null -ne $BuildInfo.PSObject.Properties["host_exe_rel"] -and ([string]$BuildInfo.host_exe_rel).Trim().Length -gt 0) {
+        ([string]$BuildInfo.host_exe_rel).Trim()
+    } else {
+        [regex]::Unescape('dist\\CAD\u63D2\u4EF6.exe')
+    }
     $lblEngine = [regex]::Unescape('\u5185\u5D4C CAD \u5F15\u64CE DLL')
     $lblBytes = [regex]::Unescape('\u5B57\u8282')
     $colon = [regex]::Unescape('\uFF1A')
@@ -257,7 +261,11 @@ foreach ($dir in @($buildDir, $genDir, $stateDir, $distDir)) {
 }
 
 $engineDll = Join-Path $buildDir "PureCS.Engine.dll"
-$hostExeName = "CAD" + [char]0x63D2 + [char]0x4EF6 + ".exe"
+$pluginLabel = [regex]::Unescape('CAD\u63D2\u4EF6')
+$betaLabel = [regex]::Unescape('\u6D4B\u8BD5\u7248')
+$buildDate = (Get-Date).ToString("yyyyMMdd")
+$hostExeName = $pluginLabel + "_" + $verLabel + "_" + $betaLabel + "_" + $buildDate + ".exe"
+$hostExeRel = "dist\" + $hostExeName
 $hostExe = Join-Path $distDir $hostExeName
 $legacyHostExe = Join-Path $distDir "PureCS.exe"
 $lastBuildPath = Join-Path $stateDir "last_test_build.json"
@@ -291,7 +299,9 @@ if ($Incremental) {
                     $hasHostMd5 = ($null -ne $lb.PSObject.Properties["host_md5"] -and ([string]$lb.host_md5).Trim().Length -gt 0)
                     $hasCsCount = ($null -ne $lb.PSObject.Properties["cs_file_count"] -and [int]$lb.cs_file_count -gt 0)
                     $hasCsLines = ($null -ne $lb.PSObject.Properties["cs_total_lines"] -and [int]$lb.cs_total_lines -gt 0)
-                    if ((-not $hasEngineMd5) -or (-not $hasHostMd5) -or (-not $hasCsCount) -or (-not $hasCsLines)) {
+                    $hasHostExeName = ($null -ne $lb.PSObject.Properties["host_exe_name"] -and ([string]$lb.host_exe_name).Trim() -eq $hostExeName)
+                    $hasHostExeRel = ($null -ne $lb.PSObject.Properties["host_exe_rel"] -and ([string]$lb.host_exe_rel).Trim() -eq $hostExeRel)
+                    if ((-not $hasEngineMd5) -or (-not $hasHostMd5) -or (-not $hasCsCount) -or (-not $hasCsLines) -or (-not $hasHostExeName) -or (-not $hasHostExeRel)) {
                         $incEngineInfo = Get-Item -LiteralPath $engineDll
                         $incHostInfo = Get-Item -LiteralPath $hostExe
                         $incStats = Get-SourceStats
@@ -304,6 +314,8 @@ if ($Incremental) {
                             version = $verLabel
                             product_version = $prodVer
                             executable_version = $exeVer
+                            host_exe_name = $hostExeName
+                            host_exe_rel = $hostExeRel
                             source_sha256 = $curSrcSha
                             build_inputs_sha256 = $curBuildInputsSha
                             engine_sha256 = $curEngineSha
@@ -566,6 +578,11 @@ if (Test-Path -LiteralPath $legacyHostExe) {
     Remove-Item -LiteralPath $legacyHostExe -Force
     Write-Host ("CLEANUP_OK removed=" + $legacyHostExe)
 }
+$pluginExeFilter = $pluginLabel + "*.exe"
+foreach ($staleExe in (Get-ChildItem -LiteralPath $distDir -Filter $pluginExeFilter | Where-Object { (-not $_.PSIsContainer) -and ($_.Name -ne $hostExeName) })) {
+    Remove-Item -LiteralPath $staleExe.FullName -Force
+    Write-Host ("CLEANUP_OK removed=" + $staleExe.FullName)
+}
 
 $engineInfo = Get-Item -LiteralPath $engineDll
 $hostInfo = Get-Item -LiteralPath $hostExe
@@ -580,6 +597,8 @@ $lastBuildObj = [PSCustomObject]@{
     version = $verLabel
     product_version = $prodVer
     executable_version = $exeVer
+    host_exe_name = $hostExeName
+    host_exe_rel = $hostExeRel
     source_sha256 = $srcSha
     build_inputs_sha256 = $buildInputsSha
     engine_sha256 = $engineHash

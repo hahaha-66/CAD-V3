@@ -420,12 +420,16 @@ if (-not $SkipCopyFreshness) {
                     $lblGe = [regex]::Unescape('\u4E2A')
 
                     $recHostSha = if ($null -ne $lbObj.PSObject.Properties["host_sha256"]) { ([string]$lbObj.host_sha256).ToUpperInvariant() } else { "" }
+                    $recHostExeRel = if ($null -ne $lbObj.PSObject.Properties["host_exe_rel"]) { ([string]$lbObj.host_exe_rel).Trim() } else { "" }
                     $recEngineSha = if ($null -ne $lbObj.PSObject.Properties["engine_sha256"]) { ([string]$lbObj.engine_sha256).ToUpperInvariant() } else { "" }
                     $recHostBytesFmt = if ($null -ne $lbObj.PSObject.Properties["host_bytes"]) { [string]::Format($inv, "{0:N0}", [long]$lbObj.host_bytes) } else { "" }
                     $recEngineBytesFmt = if ($null -ne $lbObj.PSObject.Properties["engine_bytes"]) { [string]::Format($inv, "{0:N0}", [long]$lbObj.engine_bytes) } else { "" }
                     $recCsCountStr = if ($null -ne $lbObj.PSObject.Properties["cs_file_count"] -and [int]$lbObj.cs_file_count -gt 0) { [string]$lbObj.cs_file_count } else { "" }
                     $recSrcSha = if ($null -ne $lbObj.PSObject.Properties["source_sha256"]) { ([string]$lbObj.source_sha256).Trim() } else { "" }
 
+                    if ($recHostExeRel.Length -gt 0 -and (-not $autoBlock.Contains($recHostExeRel))) {
+                        Add-CheckError ("[Check 4 BuildInfoSync] AI_HANDOFF.md missing/mismatched host_exe_rel (" + $recHostExeRel + "); " + $hintMsg)
+                    }
                     if ((-not $recHostSha) -or (-not $autoBlock.Contains($recHostSha))) {
                         Add-CheckError ("[Check 4 BuildInfoSync] AI_HANDOFF.md missing/mismatched host_sha256 (" + $recHostSha + "); " + $hintMsg)
                     }

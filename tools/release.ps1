@@ -28,6 +28,7 @@ $releaseMetaWhitelist = @(
     "START_HERE_FOR_AI.md",
     "AI_HANDOFF.md",
     "VERSION_SUMMARY.md",
+    "CHANGELOG.md",
     "AGENTS.md"
 )
 
@@ -154,6 +155,10 @@ function Update-DocSealedStatus {
         $rx = '(?m)^(##\s+' + $escVer + '\s*\uFF08[^\r\n]*?)' + $DevPattern
         return [regex]::Replace($Content, $rx, $eval)
     }
+    if ($DocName -eq "CHANGELOG.md") {
+        $rxChangelog = '(?m)^(##\s+\[' + $escVer + '\][^\r\n]*?\uFF08[^\r\n]*?)' + $DevPattern
+        return [regex]::Replace($Content, $rxChangelog, $eval)
+    }
     $rxHeader = '(?m)^(>[^\r\n]*\u5F53\u524D\u7248\u672C[^\r\n]*?)' + $DevPattern
     return [regex]::Replace($Content, $rxHeader, $eval)
 }
@@ -270,16 +275,51 @@ if ($DryRun) {
 }
 
 $pluginLabel = [regex]::Unescape('CAD\u63D2\u4EF6')
+$betaLabel = [regex]::Unescape('\u6D4B\u8BD5\u7248')
 $formalLabel = [regex]::Unescape('\u6B63\u5F0F\u7248')
 $archiveLabel = [regex]::Unescape('AI\u4EA4\u63A5\u4E0E\u7A0B\u5E8F\u5B58\u6863')
 $sealedStatusLabel = [regex]::Unescape('\u5DF2\u5C01\u7248\u6B63\u5F0F\u7248')
 $devStatusPattern = '\u5F00\u53D1\u8054\u8C03\u4E2D\s*/\s*\u672A\u5C01\u7248'
-$exeName = $pluginLabel + ".exe"
-$distExe = Join-Path $root ("dist\" + $exeName)
 $engineDll = Join-Path $root "build\PureCS.Engine.dll"
 $genHashFile = Join-Path $root "build\gen\EmbeddedPluginHash.cs"
 $lastBuildJson = Join-Path $root "build\state\last_test_build.json"
+
+function Resolve-SourceBetaExe {
+    if (Test-Path -LiteralPath $lastBuildJson) {
+        try {
+            $lbRaw = [System.IO.File]::ReadAllText($lastBuildJson, [System.Text.Encoding]::UTF8)
+            $lbProbe = $lbRaw | ConvertFrom-Json
+            if ($null -ne $lbProbe -and $null -ne $lbProbe.PSObject.Properties["host_exe_rel"]) {
+                $recRel = ([string]$lbProbe.host_exe_rel).Trim().Replace("/", "\")
+                if ($recRel.Length -gt 0) {
+                    $recFull = Join-Path $root $recRel
+                    if (Test-Path -LiteralPath $recFull) {
+                        return [PSCustomObject]@{ FullPath = $recFull; RelPath = $recRel }
+                    }
+                }
+            }
+        }
+        catch {
+            Write-Host ("[RELEASE WARN] Failed to parse last_test_build.json: " + $_.Exception.Message)
+        }
+    }
+    $distDirPath = Join-Path $root "dist"
+    if (Test-Path -LiteralPath $distDirPath) {
+        $betaFilter = $pluginLabel + "_*_" + $betaLabel + "_*.exe"
+        $latestBeta = @(Get-ChildItem -LiteralPath $distDirPath -Filter $betaFilter | Where-Object { -not $_.PSIsContainer } | Sort-Object LastWriteTimeUtc -Descending)
+        if ($latestBeta.Count -gt 0) {
+            return [PSCustomObject]@{ FullPath = $latestBeta[0].FullName; RelPath = ("dist\" + $latestBeta[0].Name) }
+        }
+    }
+    $fallbackRel = "dist\" + $pluginLabel + ".exe"
+    return [PSCustomObject]@{ FullPath = (Join-Path $root $fallbackRel); RelPath = $fallbackRel }
+}
+
+$resolvedSrcExe = Resolve-SourceBetaExe
+$distExe = $resolvedSrcExe.FullPath
+$distExeRel = $resolvedSrcExe.RelPath
 $releaseDirName = $pluginLabel + "_" + $verLabel + "_" + $formalLabel + "_" + $dateStr
+$releaseExeName = $releaseDirName + ".exe"
 $releaseDir = Join-Path $root ("dist\" + $releaseDirName)
 $programZip = Join-Path $parent ($releaseDirName + ".zip")
 $aiZip = Join-Path $parent ($pluginLabel + "_" + $verLabel + "_" + $archiveLabel + "_" + $dateStr + ".zip")
@@ -300,6 +340,9 @@ if ($Release) {
         }
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root "build.ps1") @buildArgs
         if ($LASTEXITCODE -ne 0) { throw "RELEASE_FAIL: build.ps1 failed" }
+        $resolvedSrcExe = Resolve-SourceBetaExe
+        $distExe = $resolvedSrcExe.FullPath
+        $distExeRel = $resolvedSrcExe.RelPath
         Write-Host ">>> Running tools\run_tests.ps1 -Strict"
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $toolsDir "run_tests.ps1") -Strict
         if ($LASTEXITCODE -ne 0) { throw "RELEASE_FAIL: run_tests.ps1 failed" }
@@ -340,12 +383,12 @@ if ($Release) {
             throw "RELEASE_FAIL: last_test_build.json engine_sha256 does not match build\PureCS.Engine.dll. Run build.ps1 first."
         }
         if ([string]::IsNullOrEmpty([string]$lb.host_sha256) -or ([string]$lb.host_sha256).ToUpperInvariant() -ne $actualHostSha) {
-            throw "RELEASE_FAIL: last_test_build.json host_sha256 does not match dist\CAD插件.exe. Run build.ps1 first."
+            throw ("RELEASE_FAIL: last_test_build.json host_sha256 does not match " + $distExeRel + ". Run build.ps1 first.")
         }
     }
 }
 
-$sealDocs = @("README.md", "START_HERE_FOR_AI.md", "AI_HANDOFF.md", "VERSION_SUMMARY.md", "AGENTS.md")
+$sealDocs = @("README.md", "START_HERE_FOR_AI.md", "AI_HANDOFF.md", "VERSION_SUMMARY.md", "CHANGELOG.md", "AGENTS.md")
 
 if ($DryRun) {
     $tmplPreview = Join-Path $root "README_TEMPLATE.txt"
@@ -372,12 +415,13 @@ if (Test-Path -LiteralPath $releaseDir) {
     Remove-Item -LiteralPath $releaseDir -Recurse -Force
 }
 New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
-Copy-Item -LiteralPath $distExe -Destination (Join-Path $releaseDir $exeName) -Force
+Copy-Item -LiteralPath $distExe -Destination (Join-Path $releaseDir $releaseExeName) -Force
 $readmeTemplate = Join-Path $root "README_TEMPLATE.txt"
 $readmeDest = Join-Path $releaseDir "README_启动说明.txt"
 if (Test-Path -LiteralPath $readmeTemplate) {
     $tmplText = [System.IO.File]::ReadAllText($readmeTemplate, [System.Text.Encoding]::UTF8)
     $rendered = $tmplText.Replace("%(name)s", $releaseDirName)
+    $rendered = $rendered.Replace("%(exe_name)s", $releaseExeName)
     $rendered = $rendered.Replace("%(status)s", $formalLabel)
     $rendered = $rendered.Replace("%(clean_hotkey)s", $cleanHotkey)
     $rendered = $rendered.Replace("%%LOCALAPPDATA%%", "%LOCALAPPDATA%")
@@ -431,7 +475,7 @@ if (Test-Path -LiteralPath $pkgPath) {
     Set-JsonProp -Obj $pkgObj -Name "generated_date" -Value $dateIso
     $formalRef = [PSCustomObject]@{
         directory = ("dist/" + $releaseDirName)
-        exe = ("dist/" + $releaseDirName + "/" + $exeName)
+        exe = ("dist/" + $releaseDirName + "/" + $releaseExeName)
         exe_md5 = $exeMd5
         exe_sha256 = $exeSha
         exe_size = $exeInfo.Length
