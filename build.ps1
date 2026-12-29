@@ -27,6 +27,124 @@ function Get-FileSha256Upper {
     return ([System.BitConverter]::ToString($hashBytes).Replace("-", "").ToUpperInvariant())
 }
 
+function Get-FileMd5Lower {
+    param([string]$Path)
+    $md5 = [System.Security.Cryptography.MD5]::Create()
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        $hashBytes = $md5.ComputeHash($stream)
+    }
+    finally {
+        $stream.Close()
+        $md5.Clear()
+    }
+    return ([System.BitConverter]::ToString($hashBytes).Replace("-", "").ToLowerInvariant())
+}
+
+function Get-SourceStats {
+    $srcDir = Join-Path $root "src"
+    if (-not (Test-Path -LiteralPath $srcDir)) {
+        throw "Missing src directory: $srcDir"
+    }
+    $files = @(Get-ChildItem -LiteralPath $srcDir -Recurse -Filter "*.cs" | Sort-Object FullName)
+    $totalLines = 0
+    foreach ($f in $files) {
+        $lines = [System.IO.File]::ReadAllLines($f.FullName, [System.Text.Encoding]::UTF8)
+        $totalLines += $lines.Length
+    }
+    return [PSCustomObject]@{
+        FileCount = $files.Count
+        TotalLines = $totalLines
+    }
+}
+
+function Sync-AiHandoffBuildInfo {
+    param(
+        [PSObject]$BuildInfo
+    )
+    $handoffPath = Join-Path $root "AI_HANDOFF.md"
+    if (-not (Test-Path -LiteralPath $handoffPath)) {
+        throw ("Missing AI_HANDOFF.md: " + $handoffPath)
+    }
+    $beginMarker = "<!-- AUTO_BUILD_INFO:BEGIN -->"
+    $endMarker = "<!-- AUTO_BUILD_INFO:END -->"
+    $text = [System.IO.File]::ReadAllText($handoffPath, [System.Text.Encoding]::UTF8)
+
+    $beginIdx = $text.IndexOf($beginMarker, [System.StringComparison]::Ordinal)
+    if ($beginIdx -lt 0) {
+        throw ("Missing begin marker in AI_HANDOFF.md: " + $beginMarker)
+    }
+    $beginSecondIdx = $text.IndexOf($beginMarker, $beginIdx + $beginMarker.Length, [System.StringComparison]::Ordinal)
+    if ($beginSecondIdx -ge 0) {
+        throw ("Duplicate begin marker in AI_HANDOFF.md: " + $beginMarker)
+    }
+
+    $endIdx = $text.IndexOf($endMarker, [System.StringComparison]::Ordinal)
+    if ($endIdx -lt 0) {
+        throw ("Missing end marker in AI_HANDOFF.md: " + $endMarker)
+    }
+    $endSecondIdx = $text.IndexOf($endMarker, $endIdx + $endMarker.Length, [System.StringComparison]::Ordinal)
+    if ($endSecondIdx -ge 0) {
+        throw ("Duplicate end marker in AI_HANDOFF.md: " + $endMarker)
+    }
+    if ($endIdx -le $beginIdx) {
+        throw "Invalid marker order in AI_HANDOFF.md: END appears before BEGIN"
+    }
+
+    $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $hostBytesFmt = [string]::Format($inv, "{0:N0}", [long]$BuildInfo.host_bytes)
+    $engineBytesFmt = [string]::Format($inv, "{0:N0}", [long]$BuildInfo.engine_bytes)
+    $totalLinesFmt = [string]::Format($inv, "{0:N0}", [long]$BuildInfo.cs_total_lines)
+
+    $col1 = [regex]::Unescape('\u4EA7\u7269')
+    $col2 = [regex]::Unescape('\u8DEF\u5F84')
+    $col3 = [regex]::Unescape('\u4F53\u79EF')
+    $col4 = [regex]::Unescape('\u6821\u9A8C\u503C')
+    $lblHost = [regex]::Unescape('\u5355\u6587\u4EF6\u4FBF\u643A\u7248\u4E3B\u7A0B\u5E8F')
+    $lblHostExe = [regex]::Unescape('dist\\CAD\u63D2\u4EF6.exe')
+    $lblEngine = [regex]::Unescape('\u5185\u5D4C CAD \u5F15\u64CE DLL')
+    $lblBytes = [regex]::Unescape('\u5B57\u8282')
+    $colon = [regex]::Unescape('\uFF1A')
+    $lblScale = [regex]::Unescape('\u6E90\u7801\u89C4\u6A21')
+    $lblGe = [regex]::Unescape('\u4E2A')
+    $lblSrcFile = [regex]::Unescape('\u6E90\u6587\u4EF6')
+    $lblTotal = [regex]::Unescape('\u5171')
+    $lblLine = [regex]::Unescape('\u884C')
+    $lblAll = [regex]::Unescape('\u5168')
+    $lblSingleStrict = [regex]::Unescape('\u5355\u6587\u4EF6\u4E25\u683C')
+    $lblLe = [regex]::Unescape('\u2264')
+    $lblZeroWarn = [regex]::Unescape('\u96F6\u8D85\u9650\u3001\u96F6\u7F16\u8BD1\u8B66\u544A')
+    $lblBuildInfo = [regex]::Unescape('\u6784\u5EFA\u4FE1\u606F')
+    $lblBuildTime = [regex]::Unescape('\u6784\u5EFA\u65F6\u95F4')
+    $lblSrcFp = [regex]::Unescape('\u6E90\u7801\u6307\u7EB9')
+    $dot = [regex]::Unescape('\u00B7')
+    $comma = [regex]::Unescape('\uFF0C')
+    $period = [regex]::Unescape('\u3002')
+    $lparen = [regex]::Unescape('\uFF08')
+    $rparen = [regex]::Unescape('\uFF09')
+
+    $blockLines = @(
+        $beginMarker,
+        ("| " + $col1 + " | " + $col2 + " | " + $col3 + " | " + $col4 + " |"),
+        "| :--- | :--- | ---: | :--- |",
+        ("| " + $lblHost + " | ``" + $lblHostExe + "`` | ``" + $hostBytesFmt + "`` " + $lblBytes + " | MD5" + $colon + "``" + [string]$BuildInfo.host_md5 + "``<br>SHA256" + $colon + "``" + [string]$BuildInfo.host_sha256 + "`` |"),
+        ("| " + $lblEngine + " | ``build\PureCS.Engine.dll`` | ``" + $engineBytesFmt + "`` " + $lblBytes + " | MD5" + $colon + "``" + [string]$BuildInfo.engine_md5 + "``<br>SHA256" + $colon + "``" + [string]$BuildInfo.engine_sha256 + "`` |"),
+        "",
+        ("- " + $lblScale + $colon + [string]$BuildInfo.cs_file_count + " " + $lblGe + " ``.cs`` " + $lblSrcFile + $lparen + $lblTotal + " " + $totalLinesFmt + " " + $lblLine + $rparen + $comma + $lblAll + " ``src\`` " + $lblSingleStrict + " ``" + $lblLe + " 1,200`` " + $lblLine + $comma + $lblZeroWarn + $lparen + "``/warn:4 /warnaserror+``" + $rparen + $period),
+        ("- " + $lblBuildInfo + $colon + $lblBuildTime + $lparen + "UTC" + $rparen + "``" + [string]$BuildInfo.built_at_utc + "`` " + $dot + " " + $lblSrcFp + " ``" + [string]$BuildInfo.source_sha256 + "``"),
+        $endMarker
+    )
+    $newBlock = ($blockLines -join $nl)
+    $updated = $text.Substring(0, $beginIdx) + $newBlock + $text.Substring($endIdx + $endMarker.Length)
+    if ($updated -ne $text) {
+        Write-Utf8Atomic -Path $handoffPath -Content $updated
+        Write-Host ("AI_HANDOFF_SYNC_OK path=" + $handoffPath + " updated=true")
+    } else {
+        Write-Host ("AI_HANDOFF_SYNC_OK path=" + $handoffPath + " updated=false")
+    }
+}
+
 function Get-CombinedSha256Lower {
     param([string[]]$RelPaths)
     $sha = [System.Security.Cryptography.SHA256]::Create()
@@ -169,6 +287,39 @@ if ($Incremental) {
                 $curHostSha = Get-FileSha256Upper -Path $hostExe
                 if ($recEngineSha.Length -gt 0 -and $recEngineSha -eq $curEngineSha -and
                     $recHostSha.Length -gt 0 -and $recHostSha -eq $curHostSha) {
+                    $hasEngineMd5 = ($null -ne $lb.PSObject.Properties["engine_md5"] -and ([string]$lb.engine_md5).Trim().Length -gt 0)
+                    $hasHostMd5 = ($null -ne $lb.PSObject.Properties["host_md5"] -and ([string]$lb.host_md5).Trim().Length -gt 0)
+                    $hasCsCount = ($null -ne $lb.PSObject.Properties["cs_file_count"] -and [int]$lb.cs_file_count -gt 0)
+                    $hasCsLines = ($null -ne $lb.PSObject.Properties["cs_total_lines"] -and [int]$lb.cs_total_lines -gt 0)
+                    if ((-not $hasEngineMd5) -or (-not $hasHostMd5) -or (-not $hasCsCount) -or (-not $hasCsLines)) {
+                        $incEngineInfo = Get-Item -LiteralPath $engineDll
+                        $incHostInfo = Get-Item -LiteralPath $hostExe
+                        $incStats = Get-SourceStats
+                        $incBuiltAt = if ($null -ne $lb.PSObject.Properties["built_at_utc"] -and ([string]$lb.built_at_utc).Trim().Length -gt 0) {
+                            [string]$lb.built_at_utc
+                        } else {
+                            [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+                        }
+                        $lb = [PSCustomObject]@{
+                            version = $verLabel
+                            product_version = $prodVer
+                            executable_version = $exeVer
+                            source_sha256 = $curSrcSha
+                            build_inputs_sha256 = $curBuildInputsSha
+                            engine_sha256 = $curEngineSha
+                            host_sha256 = $curHostSha
+                            engine_md5 = (Get-FileMd5Lower -Path $engineDll)
+                            host_md5 = (Get-FileMd5Lower -Path $hostExe)
+                            engine_bytes = $incEngineInfo.Length
+                            host_bytes = $incHostInfo.Length
+                            cs_file_count = $incStats.FileCount
+                            cs_total_lines = $incStats.TotalLines
+                            built_at_utc = $incBuiltAt
+                        }
+                        Write-Utf8Atomic -Path $lastBuildPath -Content (($lb | ConvertTo-Json -Depth 5) + "`n")
+                        Write-Host ("BUILD_STATE_BACKFILL_OK path=" + $lastBuildPath)
+                    }
+                    Sync-AiHandoffBuildInfo -BuildInfo $lb
                     Write-Host ("BUILD_INCREMENTAL_HIT version=" + $verLabel + " source_sha256=" + $curSrcSha + " engine_sha256=" + $curEngineSha + " host_sha256=" + $curHostSha)
                     exit 0
                 }
@@ -416,6 +567,35 @@ if (Test-Path -LiteralPath $legacyHostExe) {
     Write-Host ("CLEANUP_OK removed=" + $legacyHostExe)
 }
 
+$engineInfo = Get-Item -LiteralPath $engineDll
+$hostInfo = Get-Item -LiteralPath $hostExe
+$hostHash = Get-FileSha256Upper -Path $hostExe
+$engineMd5 = Get-FileMd5Lower -Path $engineDll
+$hostMd5 = Get-FileMd5Lower -Path $hostExe
+$srcSha = Get-SourceSha256Lower
+$srcStats = Get-SourceStats
+$buildInputsSha = Get-BuildInputsSha256Lower
+
+$lastBuildObj = [PSCustomObject]@{
+    version = $verLabel
+    product_version = $prodVer
+    executable_version = $exeVer
+    source_sha256 = $srcSha
+    build_inputs_sha256 = $buildInputsSha
+    engine_sha256 = $engineHash
+    host_sha256 = $hostHash
+    engine_md5 = $engineMd5
+    host_md5 = $hostMd5
+    engine_bytes = $engineInfo.Length
+    host_bytes = $hostInfo.Length
+    cs_file_count = $srcStats.FileCount
+    cs_total_lines = $srcStats.TotalLines
+    built_at_utc = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
+}
+Write-Utf8Atomic -Path $lastBuildPath -Content (($lastBuildObj | ConvertTo-Json -Depth 5) + "`n")
+Write-Host ("BUILD_STATE_OK path=" + $lastBuildPath)
+Sync-AiHandoffBuildInfo -BuildInfo $lastBuildObj
+
 if (-not $SkipGates) {
     & (Join-Path $root "tools\parity_gate.ps1")
     if ($LASTEXITCODE -ne 0) {
@@ -434,27 +614,6 @@ if (-not $SkipGates) {
 } else {
     Write-Host "BUILD_INFO gates=skipped (-SkipGates)"
 }
-
-$engineInfo = Get-Item -LiteralPath $engineDll
-$hostInfo = Get-Item -LiteralPath $hostExe
-$hostHash = Get-FileSha256Upper -Path $hostExe
-$srcSha = Get-SourceSha256Lower
-$buildInputsSha = Get-BuildInputsSha256Lower
-
-$lastBuildObj = [PSCustomObject]@{
-    version = $verLabel
-    product_version = $prodVer
-    executable_version = $exeVer
-    source_sha256 = $srcSha
-    build_inputs_sha256 = $buildInputsSha
-    engine_sha256 = $engineHash
-    host_sha256 = $hostHash
-    engine_bytes = $engineInfo.Length
-    host_bytes = $hostInfo.Length
-    built_at_utc = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
-}
-Write-Utf8Atomic -Path $lastBuildPath -Content (($lastBuildObj | ConvertTo-Json -Depth 5) + "`n")
-Write-Host ("BUILD_STATE_OK path=" + $lastBuildPath)
 
 Write-Host ("BUILD_OK engine=" + $engineDll + " bytes=" + $engineInfo.Length + " files=" + $engineSources.Count)
 Write-Host ("BUILD_OK engine_sha256=" + $engineHash)

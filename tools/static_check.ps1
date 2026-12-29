@@ -390,6 +390,69 @@ if (-not $SkipCopyFreshness) {
             }
         }
     }
+
+    # AI_HANDOFF.md auto-managed build info consistency check
+    $handoffDoc = Join-Path $root "AI_HANDOFF.md"
+    if (Test-Path -LiteralPath $handoffDoc) {
+        $handoffText = [System.IO.File]::ReadAllText($handoffDoc, [System.Text.Encoding]::UTF8)
+        $beginMarker = "<!-- AUTO_BUILD_INFO:BEGIN -->"
+        $endMarker = "<!-- AUTO_BUILD_INFO:END -->"
+        $beginIdx = $handoffText.IndexOf($beginMarker, [System.StringComparison]::Ordinal)
+        $endIdx = $handoffText.IndexOf($endMarker, [System.StringComparison]::Ordinal)
+        $dupBegin = ($beginIdx -ge 0 -and $handoffText.IndexOf($beginMarker, $beginIdx + $beginMarker.Length, [System.StringComparison]::Ordinal) -ge 0)
+        $dupEnd = ($endIdx -ge 0 -and $handoffText.IndexOf($endMarker, $endIdx + $endMarker.Length, [System.StringComparison]::Ordinal) -ge 0)
+        if ($beginIdx -lt 0 -or $endIdx -lt 0 -or $dupBegin -or $dupEnd -or $endIdx -le $beginIdx) {
+            Add-CheckError ("[Check 4 BuildInfoSync] AI_HANDOFF.md must contain a single paired " + $beginMarker + " ... " + $endMarker + " block")
+        } else {
+            $autoBlock = $handoffText.Substring($beginIdx + $beginMarker.Length, $endIdx - ($beginIdx + $beginMarker.Length))
+            $lastBuildStatePath = Join-Path $root "build\state\last_test_build.json"
+            if (Test-Path -LiteralPath $lastBuildStatePath) {
+                $lbObj = $null
+                try {
+                    $lbRaw = [System.IO.File]::ReadAllText($lastBuildStatePath, [System.Text.Encoding]::UTF8)
+                    $lbObj = $lbRaw | ConvertFrom-Json
+                } catch {
+                    Add-CheckError ("[Check 4 BuildInfoSync] Failed to parse build\state\last_test_build.json: " + $_.Exception.Message)
+                }
+                if ($null -ne $lbObj) {
+                    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+                    $hintMsg = [regex]::Unescape('\u8BF7\u5148\u8FD0\u884C .\\build.ps1 \u5237\u65B0\u6784\u5EFA\u4EA7\u7269\u4E0E AI_HANDOFF.md')
+                    $lblGe = [regex]::Unescape('\u4E2A')
+
+                    $recHostSha = if ($null -ne $lbObj.PSObject.Properties["host_sha256"]) { ([string]$lbObj.host_sha256).ToUpperInvariant() } else { "" }
+                    $recEngineSha = if ($null -ne $lbObj.PSObject.Properties["engine_sha256"]) { ([string]$lbObj.engine_sha256).ToUpperInvariant() } else { "" }
+                    $recHostBytesFmt = if ($null -ne $lbObj.PSObject.Properties["host_bytes"]) { [string]::Format($inv, "{0:N0}", [long]$lbObj.host_bytes) } else { "" }
+                    $recEngineBytesFmt = if ($null -ne $lbObj.PSObject.Properties["engine_bytes"]) { [string]::Format($inv, "{0:N0}", [long]$lbObj.engine_bytes) } else { "" }
+                    $recCsCountStr = if ($null -ne $lbObj.PSObject.Properties["cs_file_count"] -and [int]$lbObj.cs_file_count -gt 0) { [string]$lbObj.cs_file_count } else { "" }
+                    $recSrcSha = if ($null -ne $lbObj.PSObject.Properties["source_sha256"]) { ([string]$lbObj.source_sha256).Trim() } else { "" }
+
+                    if ((-not $recHostSha) -or (-not $autoBlock.Contains($recHostSha))) {
+                        Add-CheckError ("[Check 4 BuildInfoSync] AI_HANDOFF.md missing/mismatched host_sha256 (" + $recHostSha + "); " + $hintMsg)
+                    }
+                    if ((-not $recEngineSha) -or (-not $autoBlock.Contains($recEngineSha))) {
+                        Add-CheckError ("[Check 4 BuildInfoSync] AI_HANDOFF.md missing/mismatched engine_sha256 (" + $recEngineSha + "); " + $hintMsg)
+                    }
+                    if ((-not $recHostBytesFmt) -or (-not [regex]::IsMatch($autoBlock, ('(?<![0-9,])' + [regex]::Escape($recHostBytesFmt) + '(?![0-9,])')))) {
+                        Add-CheckError ("[Check 4 BuildInfoSync] AI_HANDOFF.md missing/mismatched host_bytes (" + $recHostBytesFmt + "); " + $hintMsg)
+                    }
+                    if ((-not $recEngineBytesFmt) -or (-not [regex]::IsMatch($autoBlock, ('(?<![0-9,])' + [regex]::Escape($recEngineBytesFmt) + '(?![0-9,])')))) {
+                        Add-CheckError ("[Check 4 BuildInfoSync] AI_HANDOFF.md missing/mismatched engine_bytes (" + $recEngineBytesFmt + "); " + $hintMsg)
+                    }
+                    if (-not $recCsCountStr) {
+                        Add-CheckError ("[Check 4 BuildInfoSync] build\state\last_test_build.json missing cs_file_count; " + $hintMsg)
+                    } elseif (-not [regex]::IsMatch($autoBlock, ('(?<!\d)' + [regex]::Escape($recCsCountStr) + '\s*' + $lblGe + '\s*`\.cs`'))) {
+                        Add-CheckError ("[Check 4 BuildInfoSync] AI_HANDOFF.md missing/mismatched cs_file_count (" + $recCsCountStr + "); " + $hintMsg)
+                    }
+                    if ((-not $Staged) -and $recSrcSha.Length -gt 0 -and (Test-Path -LiteralPath $srcDir)) {
+                        $diskCsCount = @(Get-ChildItem -LiteralPath $srcDir -Recurse -Filter "*.cs").Count
+                        if (-not [regex]::IsMatch($autoBlock, ('(?<!\d)' + [regex]::Escape([string]$diskCsCount) + '\s*' + $lblGe + '\s*`\.cs`'))) {
+                            Add-CheckError ("[Check 4 BuildInfoSync] AI_HANDOFF.md .cs file count does not match disk src\ (" + $diskCsCount + "); " + $hintMsg)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 # Check 5: Readonly V2 reference repo protection
