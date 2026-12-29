@@ -8,34 +8,9 @@ $ErrorActionPreference = "Stop"
 
 $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $toolsDir
+. (Join-Path $PSScriptRoot "_common.ps1")
 $verFile = Join-Path $root "src\Contracts\Version.cs"
 $histFile = Join-Path $root "release_history.json"
-
-function Write-Utf8Atomic {
-    param(
-        [string]$Path,
-        [string]$Content
-    )
-    $parent = Split-Path -Parent $Path
-    if ($parent -and (-not (Test-Path -LiteralPath $parent))) {
-        New-Item -ItemType Directory -Force -Path $parent | Out-Null
-    }
-    $tmp = Join-Path $parent (".tmp_bump_" + [Guid]::NewGuid().ToString("N") + ".tmp")
-    try {
-        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-        [System.IO.File]::WriteAllText($tmp, $Content, $utf8NoBom)
-        if (Test-Path -LiteralPath $Path) {
-            [System.IO.File]::Replace($tmp, $Path, [System.Management.Automation.Language.NullString]::Value)
-        } else {
-            Move-Item -LiteralPath $tmp -Destination $Path -Force
-        }
-    } catch {
-        if (Test-Path -LiteralPath $tmp) {
-            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
-        }
-        throw
-    }
-}
 
 function Parse-SemVer {
     param([string]$Ver)
@@ -117,12 +92,9 @@ if (-not (Test-Path -LiteralPath $verFile)) {
     throw ("Missing version file: " + $verFile)
 }
 
+$verInfo = Get-ProjectVersionInfo -RootDir $root
 $vText = [System.IO.File]::ReadAllText($verFile, [System.Text.Encoding]::UTF8)
-$mCur = [regex]::Match($vText, 'const\s+string\s+VERSION\s*=\s*"(V\d+\.\d+\.\d+)"')
-if (-not $mCur.Success) {
-    throw "Cannot find VERSION constant in src\Contracts\Version.cs"
-}
-$oldVer = $mCur.Groups[1].Value
+$oldVer = $verInfo.VERSION
 $oldParsed = Parse-SemVer -Ver $oldVer
 $oldProd = "" + $oldParsed.Major + "." + $oldParsed.Minor + "." + $oldParsed.Patch
 $oldExe = $oldProd + ".0"
@@ -194,15 +166,15 @@ $pkgFile = Join-Path $root "package_info.json"
 if (Test-Path -LiteralPath $pkgFile) {
     $pkgRaw = [System.IO.File]::ReadAllText($pkgFile, [System.Text.Encoding]::UTF8)
     $pkgObj = $pkgRaw | ConvertFrom-Json
-    if ($null -ne $pkgObj.PSObject.Properties["product_version_label"]) { $pkgObj.product_version_label = $targetVer } else { Add-Member -InputObject $pkgObj -MemberType NoteProperty -Name "product_version_label" -Value $targetVer }
-    if ($null -ne $pkgObj.PSObject.Properties["version"]) { $pkgObj.version = $targetVer }
-    if ($null -ne $pkgObj.PSObject.Properties["product_version"]) { $pkgObj.product_version = $newProd } else { Add-Member -InputObject $pkgObj -MemberType NoteProperty -Name "product_version" -Value $newProd }
-    if ($null -ne $pkgObj.PSObject.Properties["executable_version"]) { $pkgObj.executable_version = $newExe } else { Add-Member -InputObject $pkgObj -MemberType NoteProperty -Name "executable_version" -Value $newExe }
-    if ($null -ne $pkgObj.PSObject.Properties["jdpaint_module_version"]) { $pkgObj.jdpaint_module_version = $newProd }
-    if ($null -ne $pkgObj.PSObject.Properties["release_status"]) { $pkgObj.release_status = "unreleased_dev" } else { Add-Member -InputObject $pkgObj -MemberType NoteProperty -Name "release_status" -Value "unreleased_dev" }
-    if ($null -ne $pkgObj.PSObject.Properties["release_status_label"]) { $pkgObj.release_status_label = $devTag } else { Add-Member -InputObject $pkgObj -MemberType NoteProperty -Name "release_status_label" -Value $devTag }
-    if ($null -ne $pkgObj.PSObject.Properties["status"]) { $pkgObj.status = $devTag }
-    if ($null -ne $pkgObj.PSObject.Properties["generated_date"]) { $pkgObj.generated_date = $dateIso } else { Add-Member -InputObject $pkgObj -MemberType NoteProperty -Name "generated_date" -Value $dateIso }
+    Set-JsonProp -Object $pkgObj -Name "product_version_label" -Value $targetVer
+    if ($null -ne $pkgObj.PSObject.Properties["version"]) { Set-JsonProp -Object $pkgObj -Name "version" -Value $targetVer }
+    Set-JsonProp -Object $pkgObj -Name "product_version" -Value $newProd
+    Set-JsonProp -Object $pkgObj -Name "executable_version" -Value $newExe
+    if ($null -ne $pkgObj.PSObject.Properties["jdpaint_module_version"]) { Set-JsonProp -Object $pkgObj -Name "jdpaint_module_version" -Value $newProd }
+    Set-JsonProp -Object $pkgObj -Name "release_status" -Value "unreleased_dev"
+    Set-JsonProp -Object $pkgObj -Name "release_status_label" -Value $devTag
+    if ($null -ne $pkgObj.PSObject.Properties["status"]) { Set-JsonProp -Object $pkgObj -Name "status" -Value $devTag }
+    Set-JsonProp -Object $pkgObj -Name "generated_date" -Value $dateIso
     $pkgJson = $pkgObj | ConvertTo-Json -Depth 10
     [void]$plan.Add([PSCustomObject]@{ Path = $pkgFile; Content = ($pkgJson + "`n"); Label = "package_info.json" })
 } else {

@@ -6,13 +6,13 @@
 - **T3 纯中性 Zinc 双主题与全界面重构**：
   - 切换 `ThemePalette.cs` 为 T3 Code 纯中性 Zinc 双主题色板（浅色 Light Studio Zinc / 暗色 Dark Obsidian Zinc），移除 `TaskActionCard.cs` 并优化换肤速度与冷启动（`e90e627`）；
   - 重构主工作台为分组细线列表，原地手风琴编辑区去掉常用值预设按钮并拆分 `MainForm.DockAndFocus.cs`；迷你模板悬浮窗去除 `Region` 硬裁切锯齿（`fceb536`）；
-  - 按 T3 风格重构 11 页参数设置窗，抽取 `SettingsForm.Helpers.cs`、补齐交互校验并清理技术黑话（`6956aaa`）；
+  - 按 T3 风格重构 13 页参数设置窗（移除旧 `3.2 真实刀具库` 并拆分通用设置为 `1.1`/`1.2`/`1.3` 后共 13 页），抽取 `SettingsForm.Helpers.cs`、补齐交互校验并清理技术黑话（`6956aaa`）；
   - 统一运行日志窗（`LogViewerForm.cs`）与异常排查窗（`FaultAdvisorForm.cs`）为 T3 极简风并统一称谓（`b8f569b`）；
-  - 同步 `DESIGN.md` 为 V3.0.1 T3 Code 纯中性 Zinc 视觉与 11 页设置规范（`1f16098`）。
+  - 同步 `DESIGN.md` 为 V3.0.1 T3 Code 纯中性 Zinc 视觉与 13 页设置规范（`1f16098`）。
 - **精雕首页精简与 T3 任务卡列表对齐**：
   - 去除精雕首页模板参数显示及「核对精雕」「方案编辑」入口按钮（`c0f4235`）；
   - 精雕首页对齐 T3 分组细线任务卡列表风格，移除冗余按钮并同步精雕回归与离线 UI 测试（`1f5d1e3`）；
-  - 移除设置页 `3.2 真实刀具库`，将统一参数设置窗精简为 11 页（`928ab1f`）。
+  - 移除设置页 `3.2 真实刀具库`（随后拆分通用设置为 `1.1`/`1.2`/`1.3` 后共 13 页统一参数设置窗）（`928ab1f`）。
 - **通用设置子页拆分与侧栏层级统一**：将通用设置拆分为 `1.1` / `1.2` / `1.3` 三个子页，统一左侧导航层级并同步 `DESIGN.md`、`UiSmokeAuditor.cs` 与离屏测试（`64be1eb`）。
 - **`#26` 激光斜切应用图标接入**：新增多尺寸 `resources/app.ico`、`resources/app_icon.svg`、`tools/build_app_icon.py` 与 `src/Ui/AppIconHelper.cs`，接入单文件 EXE 与全部 WinForms 窗体（`e82fa0a`）。
 - **独立项目迁移与解耦 V2**：将 V3 独立迁至 `C:\Users\HaHa\Desktop\AI\CAD插件` 并与历史 V2 仓库切割，更新 `.gitignore`、文档与构建/归档/发版/上传脚本（`4d3684e`）。

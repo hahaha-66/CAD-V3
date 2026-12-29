@@ -3,6 +3,8 @@ param(
     [switch]$Fast,
     [switch]$SkipSelfCheck,
     [switch]$Strict,
+    [switch]$Quiet,
+    [string]$Filter,
     [ValidateRange(1, 8)]
     [int]$MaxParallel = 4
 )
@@ -18,6 +20,24 @@ $failed = 0
 $skipped = 0
 $unexpectedSkipped = 0
 $results = New-Object System.Collections.Generic.List[string]
+
+$filterPattern = ""
+if (-not [string]::IsNullOrEmpty($Filter)) {
+    $trimmedFilter = $Filter.Trim()
+    if ($trimmedFilter.Length -gt 0) {
+        if ($trimmedFilter.Contains("*")) {
+            $filterPattern = $trimmedFilter
+        } else {
+            $filterPattern = "*" + $trimmedFilter + "*"
+        }
+    }
+}
+
+function Test-LabelMatch {
+    param([string]$Label)
+    if (-not $filterPattern) { return $true }
+    return ($Label -like $filterPattern)
+}
 
 function Record-Result {
     param(
@@ -37,13 +57,17 @@ function Record-Result {
     }
     if ($Status -eq "PASS") {
         $script:passed++
-        Write-Host ("[PASS] " + $Label + $(if ($Detail) { " - " + $Detail } else { "" }))
+        if (-not $Quiet) {
+            Write-Host ("[PASS] " + $Label + $(if ($Detail) { " - " + $Detail } else { "" }))
+        }
     } elseif ($Status -eq "SKIP") {
         $script:skipped++
         if ($Unexpected) {
             $script:unexpectedSkipped++
         }
-        Write-Host ("[SKIP] " + $Label + $(if ($Detail) { " - " + $Detail } else { "" }))
+        if (-not $Quiet) {
+            Write-Host ("[SKIP] " + $Label + $(if ($Detail) { " - " + $Detail } else { "" }))
+        }
     } else {
         $script:failed++
         Write-Host ("[FAIL] " + $Label + $(if ($Detail) { " - " + $Detail } else { "" }))
@@ -154,7 +178,9 @@ function Complete-Job {
     }
 }
 
-Write-Host ("=== PureCS Unified Offline Test Runner (parallel=" + $MaxParallel + ", strict=" + ([bool]$Strict) + ") ===")
+if (-not $Quiet) {
+    Write-Host ("=== PureCS Unified Offline Test Runner (parallel=" + $MaxParallel + ", strict=" + ([bool]$Strict) + $(if ($filterPattern) { ", filter=" + $Filter } else { "" }) + ") ===")
+}
 $totalSw = [System.Diagnostics.Stopwatch]::StartNew()
 
 $tmpLogDir = Join-Path $env:TEMP ("PureCS_RunTests_" + $PID + "_" + [Guid]::NewGuid().ToString("N"))
@@ -171,6 +197,9 @@ function Enqueue-Task {
         [string]$WorkingDirectory,
         [bool]$IsHostAssembly = $false
     )
+    if (-not (Test-LabelMatch -Label $Label)) {
+        return
+    }
     $script:seq++
     [void]$queue.Add([PSCustomObject]@{
         Id               = $script:seq
@@ -189,10 +218,13 @@ foreach ($td in $testDirs) {
     $compileCheck = Join-Path $td.FullName "compile_check.ps1"
     if (Test-Path -LiteralPath $compileCheck) {
         if ($td.Name -eq "test_host_assembly") {
+            $hostLabel = "tools/test_host_assembly/compile_check.ps1"
             if ($SkipSelfCheck) {
-                Record-Result -Status "SKIP" -Label "tools/test_host_assembly/compile_check.ps1" -Detail "skipped via -SkipSelfCheck (avoids overwriting %LOCALAPPDATA% engine DLL)" -Unexpected $false
+                if (Test-LabelMatch -Label $hostLabel) {
+                    Record-Result -Status "SKIP" -Label $hostLabel -Detail "skipped via -SkipSelfCheck (avoids overwriting %LOCALAPPDATA% engine DLL)" -Unexpected $false
+                }
             } else {
-                Enqueue-Task -Label "tools/test_host_assembly/compile_check.ps1" `
+                Enqueue-Task -Label $hostLabel `
                     -FilePath "powershell.exe" `
                     -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $compileCheck) `
                     -WorkingDirectory $root `
@@ -216,10 +248,13 @@ foreach ($td in $testDirs) {
 
     $goldenScript = Join-Path $td.FullName "run_golden.ps1"
     if (Test-Path -LiteralPath $goldenScript) {
+        $goldenLabel = "tools/" + $td.Name + "/run_golden.ps1"
         if ($Fast) {
-            Record-Result -Status "SKIP" -Label ("tools/" + $td.Name + "/run_golden.ps1") -Detail "skipped via -Fast" -Unexpected $false
+            if (Test-LabelMatch -Label $goldenLabel) {
+                Record-Result -Status "SKIP" -Label $goldenLabel -Detail "skipped via -Fast" -Unexpected $false
+            }
         } else {
-            Enqueue-Task -Label ("tools/" + $td.Name + "/run_golden.ps1") `
+            Enqueue-Task -Label $goldenLabel `
                 -FilePath "powershell.exe" `
                 -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $goldenScript) `
                 -WorkingDirectory $root
@@ -243,13 +278,18 @@ $v2RepoRoot = if ($explicitV2Root) { $explicitV2Root } else { Join-Path $parent 
 $v2Python = Join-Path $v2RepoRoot "ACut\python\python.exe"
 $compareScripts = @(Get-ChildItem -LiteralPath $toolsDir -Recurse -Filter "compare_v2.py" | Sort-Object FullName)
 
+$compareLabel = "compare_v2.py (" + $compareScripts.Count + " suites)"
 if ($Fast) {
-    Record-Result -Status "SKIP" -Label ("compare_v2.py (" + $compareScripts.Count + " suites)") -Detail "skipped via -Fast" -Unexpected $false
+    if (Test-LabelMatch -Label $compareLabel) {
+        Record-Result -Status "SKIP" -Label $compareLabel -Detail "skipped via -Fast" -Unexpected $false
+    }
 } elseif (-not (Test-Path -LiteralPath $v2Python)) {
-    if ($explicitV2Root) {
-        Record-Result -Status "SKIP" -Label ("compare_v2.py (" + $compareScripts.Count + " suites)") -Detail ("V2 Python not found under V2_REPO_ROOT: " + $v2Python) -Unexpected $true
-    } else {
-        Record-Result -Status "SKIP" -Label ("compare_v2.py (" + $compareScripts.Count + " suites)") -Detail "V2 repo decoupled (set V2_REPO_ROOT to run optional V2 parity suites)" -Unexpected $false
+    if (Test-LabelMatch -Label $compareLabel) {
+        if ($explicitV2Root) {
+            Record-Result -Status "SKIP" -Label $compareLabel -Detail ("V2 Python not found under V2_REPO_ROOT: " + $v2Python) -Unexpected $true
+        } else {
+            Record-Result -Status "SKIP" -Label $compareLabel -Detail "V2 repo decoupled (set V2_REPO_ROOT to run optional V2 parity suites)" -Unexpected $false
+        }
     }
 } else {
     foreach ($cs in $compareScripts) {
@@ -259,6 +299,18 @@ if ($Fast) {
             -ArgumentList @($cs.FullName) `
             -WorkingDirectory $root
     }
+}
+
+if ($filterPattern -and $queue.Count -eq 0 -and $skipped -eq 0) {
+    if (Test-Path -LiteralPath $tmpLogDir) {
+        Remove-Item -LiteralPath $tmpLogDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    $totalSw.Stop()
+    Write-Host ("[FAIL] No test tasks matched filter '" + $Filter + "' (pattern='" + $filterPattern + "').")
+    Write-Host "=== Test Summary ==="
+    Write-Host ("TOTAL=0 PASSED=0 FAILED=0 SKIPPED=0 UNEXPECTED_SKIPPED=0 FILTER=" + $Filter + " ELAPSED=" + [math]::Round($totalSw.Elapsed.TotalSeconds, 2) + "s")
+    Write-Host "RUN_TESTS_FAIL"
+    exit 1
 }
 
 # Execute queued stateless suites with bounded concurrency (default 4)
@@ -335,8 +387,9 @@ finally {
 }
 
 $totalSw.Stop()
+$filterSuffix = if ($filterPattern) { " FILTER=" + $Filter } else { "" }
 Write-Host "=== Test Summary ==="
-Write-Host ("TOTAL=" + ($passed + $failed + $skipped) + " PASSED=" + $passed + " FAILED=" + $failed + " SKIPPED=" + $skipped + " UNEXPECTED_SKIPPED=" + $unexpectedSkipped + " ELAPSED=" + [math]::Round($totalSw.Elapsed.TotalSeconds, 2) + "s")
+Write-Host ("TOTAL=" + ($passed + $failed + $skipped) + " PASSED=" + $passed + " FAILED=" + $failed + " SKIPPED=" + $skipped + " UNEXPECTED_SKIPPED=" + $unexpectedSkipped + $filterSuffix + " ELAPSED=" + [math]::Round($totalSw.Elapsed.TotalSeconds, 2) + "s")
 if ($failed -gt 0) {
     Write-Host "RUN_TESTS_FAIL"
     exit 1

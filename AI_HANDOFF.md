@@ -15,6 +15,7 @@
 - 源码规模：182 个 `.cs` 源文件（共 130,751 行），全 `src\` 单文件严格 `≤ 1,200` 行，零超限、零编译警告（`/warn:4 /warnaserror+`）。
 - 构建信息：构建时间（UTC）`2026-12-29T13:13:29Z` · 源码指纹 `93fd1c3f61d7e2094a94bc6ab3b2e76a79254df4e7dc168932d18fc9d5a4fc25`
 <!-- AUTO_BUILD_INFO:END -->
+> 注：同号零重编转正后，正式版 EXE 与上表测试版构建指纹字节级一致；代码定位速查见 [CODE_INDEX.md](docs/CODE_INDEX.md)。
 - 目标环境：Windows XP SP3 · AutoCAD 2007 · JDPaint 5.21 · `.NET Framework 2.0`（x86）。
 
 ## 2. 已完成并验证的能力与门禁
@@ -31,7 +32,7 @@
 ## 3. 已封版状态与下一步
 
 1. **已完成**：`CadScanner.cs` / `CadScanner.Part2.cs` 已归位至 `src\Tasks\Common\`（消除 `Infra -> Core` 分层倒挂），`build.ps1` 已接入防走样 + 架构 + 静态三重硬门禁；`V3.0.1` 已完成本机及 Windows XP SP3 全自动端到端实测 21/21 + 4 截图人工验图，并通过 `tools\gate.ps1 release -Promote -Archive` 同号转正封版与本地双 zip 归档。
-2. **下一步（按需）**：完成本地 `git commit` / `git tag` 后，如需对外发布，绑定新的 V3 远端（严禁复用旧 V2 远端）并上传 `releases\` 下 `V3.0.1` 双 zip；开启新一轮 `src\` 或 `build.ps1` 改码前必须先运行 `tools\bump_version.ps1` 升号。
+2. **已完成发布**：已绑定 GitHub `hahaha-66/CAD-V3` 与 Gitee `hahaha1998/cad-v3` 远端并完成 `v3.0.1` 双端双包上传；后续如改 `src\` 或 `build.ps1`，须先运行 `tools\bump_version.ps1` 升号。
 
 ## 4. 风险提醒
 

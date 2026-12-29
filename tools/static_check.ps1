@@ -319,7 +319,7 @@ if (-not $SkipCopyFreshness) {
 
     if ($curVer) {
         # Docs version sync
-        foreach ($docName in @("README.md", "START_HERE_FOR_AI.md", "AI_HANDOFF.md", "VERSION_SUMMARY.md")) {
+        foreach ($docName in @("README.md", "START_HERE_FOR_AI.md", "AI_HANDOFF.md", "VERSION_SUMMARY.md", "CHANGELOG.md")) {
             $docPath = Join-Path $root $docName
             if (-not (Test-Path -LiteralPath $docPath)) {
                 Add-CheckError ("[Check 4 VersionSync] Missing required doc: " + $docName)

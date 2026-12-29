@@ -1,7 +1,7 @@
 # START_HERE_FOR_AI — PureCS V3.0.1 代码接手地图
 
 > 当前版本：**V3.0.1（已封版正式版）**。
-> 开工前必读：[`AGENTS.md`](AGENTS.md) 与 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md)。
+> **开局必读**：[`AGENTS.md`](AGENTS.md) + [`AI_HANDOFF.md`](AI_HANDOFF.md)；按需查阅：代码符号地图 [`docs\CODE_INDEX.md`](docs/CODE_INDEX.md)、命令/发版/暗坑速查 [`docs\REFERENCE_DEV_CHEATSHEET.md`](docs/REFERENCE_DEV_CHEATSHEET.md)、UI 规范 [`DESIGN.md`](DESIGN.md)、防走样 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md)、边界契约 [`PRODUCT_SPEC_AND_BOUNDARIES.md`](PRODUCT_SPEC_AND_BOUNDARIES.md)。
 > 独立项目路径：`C:\Users\HaHa\Desktop\AI\CAD插件`（已与 V2.0 历史仓切割，不再要求同级摆放；如需查阅旧 V2.0 参考仓，**永久只读，严禁修改/新建/删除**）。
 
 ## 1. 六层单向依赖架构
@@ -16,7 +16,7 @@
 | **L3** | `src\Tasks\`<br>`src\Tasks\Common\` | 8 张 CAD 任务卡编排（`Task01`～`Task08` 跨任务物理隔离）；`Tasks\Common\` 为跨任务共享只读/扫描桥接层（`CadScanner*.cs` 已归位至 `src\Tasks\Common\`，消除 `Infra -> Core` 倒挂） | `Task01Bh.cs`、`Task02Inset.cs`、`Task03Cut.cs`、`Task04Align.cs`、`Task05Layout.cs`、`Task06Dimension.cs`、`Task07Dedup.cs`、`Task08CleanImpurity.cs` |
 | **L4** | `src\App\`<br>`src\App\Engine\`<br>`src\App\Host\` | 状态机、设置服务、任务注册；AutoCAD `.NETLOAD` 命令入口；单 EXE 宿主（组合根白名单：`Program.cs`、`HostCoordinator.cs`） | `AppStateMachine.cs`、`SettingsService.cs`、`TaskRegistry.cs`、`PluginCommands.cs`、`HostCoordinator.cs`、`Program.cs`、`EmbeddedPluginCache.cs`、`AcadComLauncher.cs`、`CadHotkeyController.cs` |
 | **独立域** | `src\Jdpaint\` | 精雕 5.21 同色刀路（刀库、模板、方案、路径向导、Win32/UIA、全局热键）；严禁 CAD Core 反向依赖 | `MethodLibrary.cs`、`ToolLibrary.cs`、`PathTemplate.cs`、`PathTemplateWizardOps.cs`、`SchemeStore.cs`、`ToolpathWizard.cs`、`StartpointClick.cs` |
-| **L5** | `src\Ui\`<br>`src\Ui\Jdpaint\` | WinForms UI（主窗、侧栏、4×2 任务卡、11 页设置窗、快捷参数弹窗、排错窗、日志窗、精雕首页/悬浮条/方案编辑） | `MainForm.cs`、`CadHomeGrid.cs`、`SideRail.cs`、`ThemePalette.cs`、`SettingsForm.cs`、`QuickParamDialog.cs`、`FaultAdvisorForm.cs`、`LogViewerForm.cs`、`JdpaintWorkspaceController.cs` |
+| **L5** | `src\Ui\`<br>`src\Ui\Jdpaint\` | WinForms UI（主窗、侧栏、4×2 任务卡、13 页设置窗、快捷参数弹窗、排错窗、日志窗、精雕首页/悬浮条/方案编辑） | `MainForm.cs`、`CadHomeGrid.cs`、`SideRail.cs`、`ThemePalette.cs`、`SettingsForm.cs`、`QuickParamDialog.cs`、`FaultAdvisorForm.cs`、`LogViewerForm.cs`、`JdpaintWorkspaceController.cs` |
 
 > 说明：`CadScanner.cs` / `CadScanner.Part2.cs` 已归位至 `src\Tasks\Common\`，并已同步更新 `build.ps1` 与架构门禁规则 `tools\arch_rules.ps1`。
 
@@ -46,7 +46,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 verify
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 release
 ```
 
-> 夹具同步、精雕回归、XP 实测、发版 `-Promote -Archive` 及 Git 远端提醒等完整命令清单统一以 [`AGENTS.md`](AGENTS.md) 为唯一事实源。
+> 夹具同步、精雕回归、XP 实测、发版 `-Promote -Archive`、代码符号索引及高频暗坑速查统一见 [`docs\REFERENCE_DEV_CHEATSHEET.md`](docs/REFERENCE_DEV_CHEATSHEET.md)（核心规范见 [`AGENTS.md`](AGENTS.md)）。
 
 ## 4. 改码前必查清单
 

@@ -19,6 +19,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $toolsDir
+. (Join-Path $PSScriptRoot "_common.ps1")
 $releaseOutDir = Join-Path $root "releases"
 if (-not (Test-Path -LiteralPath $releaseOutDir)) {
     New-Item -ItemType Directory -Force -Path $releaseOutDir | Out-Null
@@ -34,19 +35,6 @@ $releaseMetaWhitelist = @(
     "CHANGELOG.md",
     "AGENTS.md"
 )
-
-function Get-FileSha256Upper {
-    param([string]$Path)
-    $sha = [System.Security.Cryptography.SHA256]::Create()
-    $fs = [System.IO.File]::OpenRead($Path)
-    try {
-        $bytes = $sha.ComputeHash($fs)
-    } finally {
-        $fs.Close()
-        $sha.Clear()
-    }
-    return ([System.BitConverter]::ToString($bytes).Replace("-", "").ToUpperInvariant())
-}
 
 function Get-FileMd5Lower {
     param([string]$Path)
@@ -80,39 +68,6 @@ function Get-SourceSha256Lower {
     } finally {
         $ms.Dispose()
         $sha.Clear()
-    }
-}
-
-function Write-Utf8Atomic {
-    param([string]$Path, [string]$Content)
-    $parentDir = Split-Path -Parent $Path
-    if ($parentDir -and (-not (Test-Path -LiteralPath $parentDir))) {
-        New-Item -ItemType Directory -Force -Path $parentDir | Out-Null
-    }
-    $tmp = $Path + ".tmp." + [Guid]::NewGuid().ToString("N")
-    try {
-        [System.IO.File]::WriteAllText($tmp, $Content, (New-Object System.Text.UTF8Encoding($false)))
-        if (Test-Path -LiteralPath $Path) {
-            [System.IO.File]::Replace($tmp, $Path, [System.Management.Automation.Language.NullString]::Value)
-        } else {
-            Move-Item -LiteralPath $tmp -Destination $Path -Force
-        }
-    } catch {
-        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
-        throw
-    }
-}
-
-function Set-JsonProp {
-    param(
-        [PSObject]$Obj,
-        [string]$Name,
-        $Value
-    )
-    if ($null -ne $Obj.PSObject.Properties[$Name]) {
-        $Obj.$Name = $Value
-    } else {
-        Add-Member -InputObject $Obj -MemberType NoteProperty -Name $Name -Value $Value
     }
 }
 
@@ -175,20 +130,7 @@ function Zip-DirectoryWithVerify {
         [System.IO.Compression.CompressionLevel]::Optimal,
         $true
     )
-    $zf = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
-    $buf = New-Object byte[] 65536
-    try {
-        foreach ($entry in $zf.Entries) {
-            $s = $entry.Open()
-            try {
-                while (($s.Read($buf, 0, $buf.Length)) -gt 0) {}
-            } finally {
-                $s.Close()
-            }
-        }
-    } finally {
-        $zf.Dispose()
-    }
+    [void](Test-ZipIntegrity -ZipPath $ZipPath)
 }
 
 if ((-not $Promote) -and (-not $Release)) {
@@ -199,16 +141,10 @@ if ($Promote -and $Release) {
 }
 
 # Read current version triple
-$verText = [System.IO.File]::ReadAllText((Join-Path $root "src\Contracts\Version.cs"), [System.Text.Encoding]::UTF8)
-$mV = [regex]::Match($verText, 'const\s+string\s+VERSION\s*=\s*"([^"]+)"')
-$mP = [regex]::Match($verText, 'const\s+string\s+PRODUCT_VERSION\s*=\s*"([^"]+)"')
-$mE = [regex]::Match($verText, 'const\s+string\s+EXECUTABLE_VERSION\s*=\s*"([^"]+)"')
-if ((-not $mV.Success) -or (-not $mP.Success) -or (-not $mE.Success)) {
-    throw "RELEASE_FAIL: Cannot parse version triple from src\Contracts\Version.cs"
-}
-$verLabel = $mV.Groups[1].Value
-$prodVer = $mP.Groups[1].Value
-$exeVer = $mE.Groups[1].Value
+$verInfo = Get-ProjectVersionInfo -RootDir $root
+$verLabel = $verInfo.VERSION
+$prodVer = $verInfo.PRODUCT_VERSION
+$exeVer = $verInfo.EXECUTABLE_VERSION
 $dateStr = [DateTime]::Now.ToString("yyyyMMdd")
 $dateIso = [DateTime]::Now.ToString("yyyy-MM-dd")
 $srcSha = Get-SourceSha256Lower
@@ -429,7 +365,7 @@ if (Test-Path -LiteralPath $readmeTemplate) {
     $rendered = $rendered.Replace("%(clean_hotkey)s", $cleanHotkey)
     $rendered = $rendered.Replace("%%LOCALAPPDATA%%", "%LOCALAPPDATA%")
     # Write UTF-8 with BOM so Windows XP Notepad renders Chinese cleanly.
-    [System.IO.File]::WriteAllText($readmeDest, $rendered, (New-Object System.Text.UTF8Encoding($true)))
+    Write-Utf8Atomic -Path $readmeDest -Content $rendered -Bom
     Write-Host ("README_RENDERED: " + $readmeDest + " clean_hotkey=" + $cleanHotkey)
 } else {
     $readmeTxt = Join-Path $root "dist\README_启动说明.txt"
@@ -470,12 +406,12 @@ Write-Host ("RELEASE_SEALED: " + $verLabel + " zip=" + $programZip + " sha256=" 
 $pkgPath = Join-Path $root "package_info.json"
 if (Test-Path -LiteralPath $pkgPath) {
     $pkgObj = [System.IO.File]::ReadAllText($pkgPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
-    Set-JsonProp -Obj $pkgObj -Name "release_status" -Value "released"
-    Set-JsonProp -Obj $pkgObj -Name "release_status_label" -Value $sealedStatusLabel
+    Set-JsonProp -Object $pkgObj -Name "release_status" -Value "released"
+    Set-JsonProp -Object $pkgObj -Name "release_status_label" -Value $sealedStatusLabel
     if ($null -ne $pkgObj.PSObject.Properties["status"]) {
-        Set-JsonProp -Obj $pkgObj -Name "status" -Value $sealedStatusLabel
+        Set-JsonProp -Object $pkgObj -Name "status" -Value $sealedStatusLabel
     }
-    Set-JsonProp -Obj $pkgObj -Name "generated_date" -Value $dateIso
+    Set-JsonProp -Object $pkgObj -Name "generated_date" -Value $dateIso
     $formalRef = [PSCustomObject]@{
         directory = ("dist/" + $releaseDirName)
         exe = ("dist/" + $releaseDirName + "/" + $releaseExeName)
@@ -486,7 +422,7 @@ if (Test-Path -LiteralPath $pkgPath) {
         program_zip_sha256 = $progZipSha
         program_zip_bytes = $progZipInfo.Length
     }
-    Set-JsonProp -Obj $pkgObj -Name "formal_release_reference" -Value $formalRef
+    Set-JsonProp -Object $pkgObj -Name "formal_release_reference" -Value $formalRef
     Write-Utf8Atomic -Path $pkgPath -Content (($pkgObj | ConvertTo-Json -Depth 10) + "`n")
     Write-Host ("PACKAGE_INFO_SYNCED: " + $pkgPath)
 }

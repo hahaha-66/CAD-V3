@@ -6,7 +6,7 @@
 
 - **精雕页精简与 T3 任务卡列表对齐**：去除精雕首页模板参数显示（2×2 参数仪表盘与 3 行工艺摘要）、顶部连接状态条及「核对精雕」「方案编辑」等冗余按钮，首页统一为与轮廓切割一致的 T3 分组细线列表与 2 张任务卡（常驻内嵌模板下拉框与悬浮窗状态胶囊）。
 - **原生模板与起刀点提速**：`OpenTemplateDialog` 合并单次子窗口遍历；`TemplateDialog` 支持复用外部 `RemoteMemory` 并以纯托管缓冲零 `AllocHGlobal` 打包 `TVITEMW`；`WaitComputation` 缩短 settle 至 `0.12s`、前 `0.5s` 用 `15ms` 步长并降低稳定期弹窗全扫描频率（进/出 settle 必扫）；`MethodLibrary` 增加 `.mth` 解析结果缓存、校准 JSON 文件戳缓存与优先短路；起刀点探测增加 `(mainHwnd, btnStart, btnInsert)` 句柄缓存并改用 `ThreadPool` 派发，执行入口复用缓存主窗口句柄并精简重复前台校验。
-- **悬浮窗毛刺修复、主题切换提速与设置页结构统一**：`JdpaintFloatingBarForm.SetChoices` 增加脏检查跳过无效重建、折叠态补挂滚轮切模板、同步刷新折叠态 ToolTip 并动态跟随触发键；移除 `Region` 硬裁切改用 1px 矩形外框；切换为 T3 纯中性 Zinc 双主题色板并优化换肤速度与冷启动；统一运行日志窗与异常排查窗为 T3 极简风；统一参数设置窗精简为 **11 页**并将通用设置拆分为 `1.1`/`1.2`/`1.3` 三个子页以统一侧栏层级；修复原地展开卡片缩窄问题。
+- **悬浮窗毛刺修复、主题切换提速与设置页结构统一**：`JdpaintFloatingBarForm.SetChoices` 增加脏检查跳过无效重建、折叠态补挂滚轮切模板、同步刷新折叠态 ToolTip 并动态跟随触发键；移除 `Region` 硬裁切改用 1px 矩形外框；切换为 T3 纯中性 Zinc 双主题色板并优化换肤速度与冷启动；统一运行日志窗与异常排查窗为 T3 极简风；统一参数设置窗精简为 **13 页**并将通用设置拆分为 `1.1`/`1.2`/`1.3` 三个子页以统一侧栏层级；修复原地展开卡片缩窄问题。
 - **独立迁移与桌面图标**：将 V3 独立迁至 `C:\Users\HaHa\Desktop\AI\CAD插件` 并与历史 V2 仓库解耦；新增 `#26` 激光斜切（Laser Beam）多尺寸应用图标（`resources\app.ico`、`resources\app_icon.svg`、`tools\build_app_icon.py`）并接入 EXE 与全部 WinForms 窗体（`AppIconHelper.cs`）。
 - **当前状态**：本机及 Windows XP SP3 全自动端到端实测 21/21 + 4 截图人工验图已通过。
 
