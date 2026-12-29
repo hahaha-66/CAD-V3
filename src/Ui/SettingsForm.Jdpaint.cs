@@ -18,7 +18,7 @@ namespace PureCS.Ui
             "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
         };
 
-        // Page 9: 3.1 JDPaint Hotkey & Exec path
+        // Page 11: 3.1 JDPaint Hotkey & Exec path
         private ModernCheckBox _jdClickEnabledCheck;
         private ModernComboBox _jdTriggerKeyCombo;
         private RoundedButton _jdCaptureKeyBtn;
@@ -26,7 +26,7 @@ namespace PureCS.Ui
         private Label _jdHotkeyStatusLabel;
         private bool _capturingJdKey = false;
 
-        // Page 10: 3.2 Method Template Library
+        // Page 12: 3.2 Method Template Library
         private Label _jdMethodSummaryLabel;
         private TextBox _jdMethodPathBox;
         private ListBox _jdMethodListBox;
@@ -43,7 +43,7 @@ namespace PureCS.Ui
                 _jdSelectedMethod = selectedMethod;
                 _workingSettings["jdpaint_selected_method"] = selectedMethod;
             }
-            if (!_pageBuilt[10]) return;
+            if (!_pageBuilt[12]) return;
             _jdMethodPathBox.Text = path ?? "";
             _jdMethodSummaryLabel.Text = summary ?? "尚未检测到模板库文件";
             _jdMethodListBox.Items.Clear();
@@ -62,7 +62,7 @@ namespace PureCS.Ui
             if (selIdx >= 0) _jdMethodListBox.SelectedIndex = selIdx;
         }
 
-        // ==================== Page 9: 3.1 设起点并生成刀路 ====================
+        // ==================== Page 11: 3.1 设起点并生成刀路 ====================
         private void BuildPageJdpaintHotkey(Panel host)
         {
             int lw = GetGridLabelW();
@@ -342,7 +342,7 @@ namespace PureCS.Ui
             }
         }
 
-        // ==================== Page 10: 3.2 精雕模板库 ====================
+        // ==================== Page 12: 3.2 精雕模板库 ====================
         private void BuildPageJdpaintMethod(Panel host)
         {
             BuildJdpaintFileLibraryPage(

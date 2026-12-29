@@ -8,31 +8,33 @@ namespace PureCS.Ui
 {
     public sealed partial class SettingsForm
     {
-        // Page 0: General
+        // Page 0: General Pick
         private ModernComboBox _pickHlModeCombo;
         private ModernComboBox _pickHlColorCombo;
         private Label _pickHlHintLabel;
+        // Page 1: General Font
         private RoundedButton _fontStdBtn;
         private RoundedButton _fontLargeBtn;
         private RoundedButton _fontXLargeBtn;
+        // Page 2: General Theme
         private RoundedButton _themeLightBtn;
         private RoundedButton _themeDarkBtn;
 
-        // Page 1: Task 1 BH
+        // Page 3: Task 1 BH
         private ModernComboBox _bhScopeCombo;
         private ModernComboBox _bhColorCombo;
 
-        // Page 2: Task 2 Inset
+        // Page 4: Task 2 Inset
         private ModernRadioButton _insetScopeRadio;
         private TextBox _insetDistBox;
         private ModernComboBox _insetColorCombo;
         private TextBox _insetLayerBox;
 
-        // Page 3: Task 3 Cut
+        // Page 5: Task 3 Cut
         private TextBox _cutOverBox;
         private TextBox _cutLayerBox;
 
-        // Page 4: Task 4 Align
+        // Page 6: Task 4 Align
         private readonly Dictionary<string, TextBox> _alignParamBoxes = new Dictionary<string, TextBox>(StringComparer.Ordinal);
         private TextBox _alignLayerBox;
         private readonly List<ModernRadioButton> _alignUnlabeledRadios = new List<ModernRadioButton>();
@@ -41,8 +43,8 @@ namespace PureCS.Ui
         private ModernCheckBox _alignExpandQtyCheck;
         private TextBox _alignQtyUnitsBox;
 
-        // ==================== Page 0: 1 通用设置 ====================
-        private void BuildPageGeneral(Panel host)
+        // ==================== Page 0: 1.1 选图反馈 ====================
+        private void BuildPageGeneralPick(Panel host)
         {
             int lw = GetGridLabelW();
             int cx = GetGridCtrlX();
@@ -50,8 +52,8 @@ namespace PureCS.Ui
             int w = GetPageContentWidth(host);
             CreatePageHeader(
                 host,
-                "1 通用设置",
-                "选图反馈、界面字号与主题对轮廓切割与精雕全部窗口即时生效。",
+                "1.1 选图反馈",
+                "设置 CAD 点选对象时的反馈方式与临时变色，即时生效。",
                 2);
 
             SurfaceCard g1 = CreateGroupPanel(host, "1.1 选图反馈与临时变色", 4, 58, w, CARD_BODY_Y + GRID_ROW_STEP + GRID_ROW_H + CARD_BOTTOM_PAD);
@@ -75,7 +77,31 @@ namespace PureCS.Ui
                 cx, CARD_BODY_Y + GRID_ROW_STEP, GRID_STD_W);
             SyncPickHighlightColorEnabled();
 
-            SurfaceCard g2 = CreateGroupPanel(host, "1.2 界面字号", 4, 190, w, CARD_BODY_Y + GRID_ROW_H + CARD_BOTTOM_PAD);
+            _pageRelayouts[host] = delegate
+            {
+                if (_pickHlHintLabel == null) return;
+                int cw = L(g1.Width);
+                int hx = GetGridCtrlX() + GRID_STD_W + 12;
+                int avail = cw - GRID_PAD_X - hx;
+                _pickHlHintLabel.Visible = (avail >= 200);
+                if (_pickHlHintLabel.Visible) _pickHlHintLabel.Width = S(Math.Min(280, avail));
+            };
+        }
+
+        // ==================== Page 1: 1.2 界面字号 ====================
+        private void BuildPageGeneralFont(Panel host)
+        {
+            int lw = GetGridLabelW();
+            int cx = GetGridCtrlX();
+            RecordPageGridMetrics(host, lw, cx);
+            int w = GetPageContentWidth(host);
+            CreatePageHeader(
+                host,
+                "1.2 界面字号",
+                "字号档位对轮廓切割与精雕全部窗口即时生效。",
+                2);
+
+            SurfaceCard g2 = CreateGroupPanel(host, "1.2 界面字号", 4, 58, w, CARD_BODY_Y + GRID_ROW_H + CARD_BOTTOM_PAD);
             AddLabel(g2, "字号档位", GRID_PAD_X, CARD_BODY_Y, lw, GRID_ROW_H, null);
             _fontStdBtn = AddPresetButton(g2, "标准", cx, CARD_BODY_Y, MeasurePresetButtonWidth("标准", 72), GRID_ROW_H, delegate
             {
@@ -91,7 +117,31 @@ namespace PureCS.Ui
             });
             Label fontHintLbl = AddLabel(g2, "轮廓切割与精雕联动 · 即时生效", L(_fontXLargeBtn.Right) + 12, CARD_BODY_Y, 230, GRID_ROW_H, "muted");
 
-            SurfaceCard g3 = CreateGroupPanel(host, "1.3 界面主题", 4, 282, w, CARD_BODY_Y + GRID_ROW_H + CARD_BOTTOM_PAD);
+            SyncGeneralFontSegButtons();
+            _pageRelayouts[host] = delegate
+            {
+                int cw = L(g2.Width);
+                int fx = L(_fontXLargeBtn.Right) + 12;
+                int fAvail = cw - GRID_PAD_X - fx;
+                fontHintLbl.Visible = (fAvail >= 190);
+                if (fontHintLbl.Visible) fontHintLbl.Width = S(Math.Min(260, fAvail));
+            };
+        }
+
+        // ==================== Page 2: 1.3 界面主题 ====================
+        private void BuildPageGeneralTheme(Panel host)
+        {
+            int lw = GetGridLabelW();
+            int cx = GetGridCtrlX();
+            RecordPageGridMetrics(host, lw, cx);
+            int w = GetPageContentWidth(host);
+            CreatePageHeader(
+                host,
+                "1.3 界面主题",
+                "主题配色对轮廓切割与精雕全部窗口即时生效。",
+                2);
+
+            SurfaceCard g3 = CreateGroupPanel(host, "1.3 界面主题", 4, 58, w, CARD_BODY_Y + GRID_ROW_H + CARD_BOTTOM_PAD);
             AddLabel(g3, "外观主题", GRID_PAD_X, CARD_BODY_Y, lw, GRID_ROW_H, null);
             _themeLightBtn = AddPresetButton(g3, "浅色工程", cx, CARD_BODY_Y, MeasurePresetButtonWidth("浅色工程", 92), GRID_ROW_H, delegate
             {
@@ -103,24 +153,10 @@ namespace PureCS.Ui
             });
             Label themeHintLbl = AddLabel(g3, "全程序统一浅色 / 深色 · 即时生效", L(_themeDarkBtn.Right) + 12, CARD_BODY_Y, 240, GRID_ROW_H, "muted");
 
-            SyncGeneralSegButtons();
+            SyncGeneralThemeSegButtons();
             _pageRelayouts[host] = delegate
             {
-                int cw = L(g1.Width);
-                PositionGroupBelow(g2, g1.Bottom, CARD_GAP_Y);
-                PositionGroupBelow(g3, g2.Bottom, CARD_GAP_Y);
-                if (_pickHlHintLabel != null)
-                {
-                    int hx = GetGridCtrlX() + GRID_STD_W + 12;
-                    int avail = cw - GRID_PAD_X - hx;
-                    _pickHlHintLabel.Visible = (avail >= 200);
-                    if (_pickHlHintLabel.Visible) _pickHlHintLabel.Width = S(Math.Min(280, avail));
-                }
-                int fx = L(_fontXLargeBtn.Right) + 12;
-                int fAvail = cw - GRID_PAD_X - fx;
-                fontHintLbl.Visible = (fAvail >= 190);
-                if (fontHintLbl.Visible) fontHintLbl.Width = S(Math.Min(260, fAvail));
-
+                int cw = L(g3.Width);
                 int tx = L(_themeDarkBtn.Right) + 12;
                 int tAvail = cw - GRID_PAD_X - tx;
                 themeHintLbl.Visible = (tAvail >= 190);
@@ -141,7 +177,7 @@ namespace PureCS.Ui
             string norm = ThemePalette.NormalizeFontScale(scaleMode);
             _workingSettings["ui_font_scale"] = norm;
             ThemePalette.SetActiveFontScale(norm);
-            SyncGeneralSegButtons();
+            SyncGeneralFontSegButtons();
             ScheduleAutoSave(true);
         }
 
@@ -151,23 +187,28 @@ namespace PureCS.Ui
             if (string.Equals(norm, ThemePalette.ActiveMode, StringComparison.OrdinalIgnoreCase)) return;
             _workingSettings["ui_theme"] = norm;
             ThemePalette.SetActiveMode(norm);
-            SyncGeneralSegButtons();
+            SyncGeneralThemeSegButtons();
             ScheduleAutoSave(false);
         }
 
-        private void SyncGeneralSegButtons()
+        private void SyncGeneralFontSegButtons()
         {
             if (_fontStdBtn == null || _fontLargeBtn == null || _fontXLargeBtn == null) return;
             string curFont = ThemePalette.NormalizeFontScale(GetStr("ui_font_scale", ThemePalette.ActiveFontScale));
             _fontStdBtn.Tag = (curFont == ThemePalette.FONT_SCALE_STANDARD) ? "active_seg_btn" : "preset_btn";
             _fontLargeBtn.Tag = (curFont == ThemePalette.FONT_SCALE_LARGE) ? "active_seg_btn" : "preset_btn";
             _fontXLargeBtn.Tag = (curFont == ThemePalette.FONT_SCALE_XLARGE) ? "active_seg_btn" : "preset_btn";
-            string curTheme = ThemePalette.NormalizeMode(GetStr("ui_theme", ThemePalette.ActiveMode));
-            _themeLightBtn.Tag = (curTheme == ThemePalette.MODE_LIGHT) ? "active_seg_btn" : "preset_btn";
-            _themeDarkBtn.Tag = (curTheme == ThemePalette.MODE_DARK) ? "active_seg_btn" : "preset_btn";
             StyleSegButton(_fontStdBtn, _pal);
             StyleSegButton(_fontLargeBtn, _pal);
             StyleSegButton(_fontXLargeBtn, _pal);
+        }
+
+        private void SyncGeneralThemeSegButtons()
+        {
+            if (_themeLightBtn == null || _themeDarkBtn == null) return;
+            string curTheme = ThemePalette.NormalizeMode(GetStr("ui_theme", ThemePalette.ActiveMode));
+            _themeLightBtn.Tag = (curTheme == ThemePalette.MODE_LIGHT) ? "active_seg_btn" : "preset_btn";
+            _themeDarkBtn.Tag = (curTheme == ThemePalette.MODE_DARK) ? "active_seg_btn" : "preset_btn";
             StyleSegButton(_themeLightBtn, _pal);
             StyleSegButton(_themeDarkBtn, _pal);
         }
@@ -181,25 +222,44 @@ namespace PureCS.Ui
             btn.ApplyTheme(pal);
         }
 
-        private void SyncPageGeneral()
+        private void SyncPageGeneralPick()
         {
+            if (_pickHlModeCombo == null || _pickHlColorCombo == null) return;
             _pickHlModeCombo.SelectedItem = SettingsSchema.PickHighlightModeLabel(
                 GetStr("pick_highlight_mode", SettingsSchema.PICK_HIGHLIGHT_DEFAULT_MODE));
             _pickHlColorCombo.SelectedItem = SettingsSchema.NormalizePickHighlightColorLabel(
                 GetStr("pick_highlight_color", ""));
             SyncPickHighlightColorEnabled();
-            SyncGeneralSegButtons();
         }
 
-        private void CollectPageGeneral(Dictionary<string, object> dst)
+        private void SyncPageGeneralFont()
         {
+            SyncGeneralFontSegButtons();
+        }
+
+        private void SyncPageGeneralTheme()
+        {
+            SyncGeneralThemeSegButtons();
+        }
+
+        private void CollectPageGeneralPick(Dictionary<string, object> dst)
+        {
+            if (_pickHlModeCombo == null || _pickHlColorCombo == null) return;
             dst["pick_highlight_mode"] = SettingsSchema.NormalizePickHighlightMode(_pickHlModeCombo.Text);
             dst["pick_highlight_color"] = SettingsSchema.NormalizePickHighlightColorLabel(_pickHlColorCombo.Text);
+        }
+
+        private void CollectPageGeneralFont(Dictionary<string, object> dst)
+        {
             dst["ui_font_scale"] = ThemePalette.NormalizeFontScale(GetStr("ui_font_scale", ThemePalette.ActiveFontScale));
+        }
+
+        private void CollectPageGeneralTheme(Dictionary<string, object> dst)
+        {
             dst["ui_theme"] = ThemePalette.NormalizeMode(GetStr("ui_theme", ThemePalette.ActiveMode));
         }
 
-        // ==================== Page 1: 2.1 闭合多段线 ====================
+        // ==================== Page 3: 2.1 闭合多段线 ====================
         private void BuildPageBh(Panel host)
         {
             int lw = GetGridLabelW();
@@ -252,7 +312,7 @@ namespace PureCS.Ui
             dst["bh_closed_color"] = _bhColorCombo.Text;
         }
 
-        // ==================== Page 2: 2.2 图形内缩 ====================
+        // ==================== Page 4: 2.2 图形内缩 ====================
         private void BuildPageInset(Panel host)
         {
             int lw = GetGridLabelW();
@@ -316,7 +376,7 @@ namespace PureCS.Ui
             dst["inset_layer"] = _insetLayerBox.Text.Trim();
         }
 
-        // ==================== Page 3: 2.3 手动切割 ====================
+        // ==================== Page 5: 2.3 手动切割 ====================
         private void BuildPageCut(Panel host)
         {
             int lw = GetGridLabelW();
@@ -362,7 +422,7 @@ namespace PureCS.Ui
             dst["cut_layer"] = _cutLayerBox.Text.Trim();
         }
 
-        // ==================== Page 4: 2.4 水平对齐 ====================
+        // ==================== Page 6: 2.4 水平对齐 ====================
         private void BuildPageAlign(Panel host)
         {
             int lw = GetGridLabelW();

@@ -347,7 +347,7 @@ namespace PureCS.Ui
             _bottomBar.Resize += delegate { LayoutBottomBar(); };
             Win32WindowHelper.EnableDoubleBuffer(_bottomBar);
 
-            _settingsBtn = MakeCompactBtn("设置", delegate { OpenSettingsByKey("general"); });
+            _settingsBtn = MakeCompactBtn("设置", delegate { OpenSettingsByKey("general.pick"); });
             _settingsBtn.Variant = UiButtonVariant.Ghost;
             _logBtn = MakeCompactBtn("日志", delegate { OpenLogViewer(false); });
             _logBtn.Variant = UiButtonVariant.Ghost;
@@ -655,7 +655,7 @@ namespace PureCS.Ui
         public void OpenActiveSettings()
         {
             if (_activePage == PAGE_SAMECOLOR) OpenSettingsByKey("jdp.hotkey");
-            else OpenSettingsByKey("general");
+            else OpenSettingsByKey("general.pick");
         }
 
         public void OpenSettings(int tabIndex)

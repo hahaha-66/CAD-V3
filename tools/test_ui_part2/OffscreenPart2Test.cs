@@ -35,7 +35,7 @@ namespace PureCS.UiPart2Test
             {
                 TestVersionInfoChannelTitle();
                 TestQuickParamDialog();
-                TestSettingsForm11PagesAndRoundTrip();
+                TestSettingsForm13PagesAndRoundTrip();
                 TestMainFormIntegration(tempSettings);
                 TestUiSmokeAuditorNegativeCases();
                 Console.WriteLine("ALL OFFSCREEN TESTS PASSED: " + _passed + " assertions.");
@@ -198,7 +198,7 @@ namespace PureCS.UiPart2Test
             Console.WriteLine("  [OK] QuickParamDialog (inset / cut / layout 3-field / deactivate dismiss + dual theme)");
         }
 
-        private static void TestSettingsForm11PagesAndRoundTrip()
+        private static void TestSettingsForm13PagesAndRoundTrip()
         {
             Dictionary<string, object> defaults = SettingsSchema.DefaultGuiSettings();
             defaults["custom_preserve_key"] = "keep_me_lossless";
@@ -208,26 +208,31 @@ namespace PureCS.UiPart2Test
 
             using (SettingsForm form = new SettingsForm(defaults))
             {
-                Assert(form.PageCount == 11, "SettingsForm must have exactly 11 pages");
+                Assert(form.PageCount == 13, "SettingsForm must have exactly 13 pages");
                 float sDpi = Win32WindowHelper.GetDpiScale(form);
                 int maxMinW = Win32WindowHelper.ScalePx(ThemePalette.SETTINGS_WIN_MIN_W, sDpi);
                 int maxMinH = Win32WindowHelper.ScalePx(ThemePalette.SETTINGS_WIN_MIN_H, sDpi);
                 Assert(form.MinimumSize.Width <= maxMinW && form.MinimumSize.Height <= maxMinH,
                     "SettingsForm min size <= " + maxMinW + "x" + maxMinH + " (got " + form.MinimumSize.Width + "x" + form.MinimumSize.Height + ")");
 
-                // Switch through ALL 11 pages to force lazy build of every page
+                // Switch through ALL 13 pages to force lazy build of every page
                 string[] expectedKeys = new string[]
                 {
-                    "general", "bh", "inset", "cut", "align", "layout",
+                    "general.pick", "general.font", "general.theme",
+                    "bh", "inset", "cut", "align", "layout",
                     "dimension", "overlap", "clean_impurity",
                     "jdp.hotkey", "jdp.method",
                 };
-                for (int i = 0; i < 11; i++)
+                for (int i = 0; i < 13; i++)
                 {
                     form.SelectPage(i);
                     Assert(form.CurrentPageIndex == i, "Selected page index " + i);
                     Assert(form.PageKeys[i] == expectedKeys[i], "Page key match at " + i);
                 }
+
+                // Verify legacy "general" key maps to "general.pick" (index 0)
+                Assert(form.SelectPageByKey("general") && form.CurrentPageIndex == 0,
+                    "Legacy general key maps to general.pick (index 0)");
 
                 // Populate JDPaint method list
                 form.SetJdpaintMethodLibraryInfo(
@@ -236,7 +241,7 @@ namespace PureCS.UiPart2Test
                     new string[] { "亚克力外切", "亚克力内切" },
                     "亚克力内切");
 
-                // Dual theme switching across all 11 built pages
+                // Dual theme switching across all 13 built pages
                 form.ApplyTheme(ThemePalette.Dark);
                 form.ApplyTheme(ThemePalette.Light);
                 form.RefreshFonts();
@@ -255,24 +260,27 @@ namespace PureCS.UiPart2Test
                     lastAutoSaved = ev.Settings;
                 };
                 form.SettingsSaved += autoHandler;
-                form.SelectPage(0);
-                // Find the "超大护眼" button on page 0 and trigger its Click handler (PerformClick is a no-op on hidden Forms)
+                form.SelectPage(1);
+                // Find the "超大护眼" button on page 1 (1.2 界面字号) and trigger its Click handler (PerformClick is a no-op on hidden Forms)
                 Button xlBtn = FindButtonByText(form, "超大护眼");
-                Assert(xlBtn != null, "SettingsForm page 0 has 超大护眼 font scale button");
+                Assert(xlBtn != null, "SettingsForm page 1 has 超大护眼 font scale button");
                 InvokeButtonClick(xlBtn);
                 Assert(autoSaveEvents >= 1, "Clicking font scale button triggers immediate auto-save");
                 Assert(lastAutoSaved != null && Convert.ToString(lastAutoSaved["ui_font_scale"]) == ThemePalette.FONT_SCALE_XLARGE,
                     "Auto-saved ui_font_scale is xlarge");
                 Assert(ThemePalette.ActiveFontScale == ThemePalette.FONT_SCALE_XLARGE, "ActiveFontScale switched to xlarge");
 
-                // Restore large & verify no duplicate 1.1 通用参数 nav item + sequential 1.1/1.2/1.3 headers
+                // Restore large & verify no duplicate 1.1 通用参数 nav item + sequential 1.1/1.2/1.3 headers across pages 0/1/2
                 Button lgBtn = FindButtonByText(form, "舒适大字");
-                Assert(lgBtn != null, "SettingsForm page 0 has 舒适大字 font scale button");
+                Assert(lgBtn != null, "SettingsForm page 1 has 舒适大字 font scale button");
                 InvokeButtonClick(lgBtn);
                 Assert(FindLabelByTextContains(form, "通用参数") == null, "Duplicate 1.1 通用参数 nav item removed");
-                Assert(FindLabelByTextContains(form, "1.1 选图反馈与临时变色") != null, "Section 1.1 header present");
-                Assert(FindLabelByTextContains(form, "1.2 界面字号") != null, "Section 1.2 header present");
-                Assert(FindLabelByTextContains(form, "1.3 界面主题") != null, "Section 1.3 header present");
+                form.SelectPage(0);
+                Assert(FindLabelByTextContains(form, "1.1 选图反馈与临时变色") != null, "Section 1.1 header present on page 0");
+                form.SelectPage(1);
+                Assert(FindLabelByTextContains(form, "1.2 界面字号") != null, "Section 1.2 header present on page 1");
+                form.SelectPage(2);
+                Assert(FindLabelByTextContains(form, "1.3 界面主题") != null, "Section 1.3 header present on page 2");
 
                 // Toggle checkbox on overlap page to verify immediate auto-save
                 int prevCount = autoSaveEvents;
@@ -315,7 +323,7 @@ namespace PureCS.UiPart2Test
                 form.AllowRealClose();
             }
 
-            Console.WriteLine("  [OK] SettingsForm (12 pages, round-trip lossless, validation, JDPaint lists, dual theme)");
+            Console.WriteLine("  [OK] SettingsForm (13 pages, round-trip lossless, validation, JDPaint lists, dual theme)");
         }
 
         private static void TestMainFormIntegration(string settingsPath)

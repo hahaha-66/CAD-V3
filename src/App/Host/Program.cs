@@ -443,12 +443,12 @@ namespace PureCS.Host
                     string shotJdp = Path.Combine(targetDir, "home_jdpaint.png");
                     CaptureControlToPng(main, shotJdp);
 
-                    // 3. SettingsForm Page 5 (2.5 排版对齐) screenshot
-                    main.OpenSettings(5);
+                    // 3. SettingsForm 2.5 排版对齐 screenshot
+                    main.OpenSettingsByKey("layout");
                     SettingsForm settingsForm = main.SettingsWindow;
                     settingsForm.StartPosition = FormStartPosition.Manual;
                     settingsForm.Location = new Point(80, 60);
-                    settingsForm.SelectPage(5);
+                    settingsForm.SelectPageByKey("layout");
                     PumpFrames();
                     string shotSettings = Path.Combine(targetDir, "settings_p5_layout.png");
                     CaptureControlToPng(settingsForm, shotSettings);

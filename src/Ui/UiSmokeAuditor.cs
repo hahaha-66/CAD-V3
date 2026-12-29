@@ -150,7 +150,7 @@ namespace PureCS.Ui
                 AuditControlNotBlank(jd.JdHomeControl, jdpTag, "JdHomeControl", 10, result);
             }
 
-            // 3. SettingsForm all 11 pages
+            // 3. SettingsForm all 13 pages
             main.OpenSettings(0);
             SettingsForm settingsForm = main.SettingsWindow;
             if (settingsForm == null || settingsForm.IsDisposed)

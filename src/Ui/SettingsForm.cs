@@ -27,9 +27,9 @@ namespace PureCS.Ui
     }
 
     /// <summary>
-    /// Unified 11-page non-modal settings window shared by CAD (1 general + 8 tasks) and JDPaint (2 pages).
+    /// Unified 13-page non-modal settings window shared by CAD (3 general + 8 tasks) and JDPaint (2 pages).
     /// Mirrored 1:1 from V2 src/ui/settings/ and DESIGN.md:
-    /// - Group 1: 通用设置 (1.1 选图反馈与临时变色, 1.2 界面字号, 1.3 界面主题)
+    /// - Group 1: 通用设置 (1.1 选图反馈, 1.2 界面字号, 1.3 界面主题)
     /// - Group 2: 轮廓切割 (2.1 闭合多段线 .. 2.8 净图隔离)
     /// - Group 3: 精雕 (3.1 设起点并生成刀路, 3.2 精雕模板库)
     /// Default 1020x640 (min 900x540, FitToWorkArea safe for small screens), scrollable nav & pages, zero hover bounce.
@@ -37,7 +37,7 @@ namespace PureCS.Ui
     /// </summary>
     public sealed partial class SettingsForm : Form
     {
-        public const int PAGE_COUNT = 11;
+        public const int PAGE_COUNT = 13;
 
         private sealed class NavRowPanel : Panel
         {
@@ -228,7 +228,7 @@ namespace PureCS.Ui
         {
             _cleanHotkeyStatusText = string.IsNullOrEmpty(statusText) ? "● 未初始化" : statusText;
             _cleanHotkeyStatusLevel = string.IsNullOrEmpty(statusLevel) ? "muted" : statusLevel;
-            if (_pageBuilt[8])
+            if (_pageBuilt[10])
             {
                 ApplyCleanHotkeyStatusVisuals();
             }
@@ -237,17 +237,19 @@ namespace PureCS.Ui
         private void InitPageCatalog()
         {
             _pageKeys.Clear();
-            _pageKeys.Add("general");        // 0: 1 通用设置
-            _pageKeys.Add("bh");             // 1: 2.1 闭合多段线
-            _pageKeys.Add("inset");          // 2: 2.2 图形内缩
-            _pageKeys.Add("cut");            // 3: 2.3 手动切割
-            _pageKeys.Add("align");          // 4: 2.4 水平对齐
-            _pageKeys.Add("layout");         // 5: 2.5 排版对齐
-            _pageKeys.Add("dimension");      // 6: 2.6 标注尺寸
-            _pageKeys.Add("overlap");        // 7: 2.7 删除重叠
-            _pageKeys.Add("clean_impurity"); // 8: 2.8 净图隔离
-            _pageKeys.Add("jdp.hotkey");     // 9: 3.1 设起点并生成刀路
-            _pageKeys.Add("jdp.method");     // 10: 3.2 精雕模板库
+            _pageKeys.Add("general.pick");   // 0: 1.1 选图反馈
+            _pageKeys.Add("general.font");   // 1: 1.2 界面字号
+            _pageKeys.Add("general.theme");  // 2: 1.3 界面主题
+            _pageKeys.Add("bh");             // 3: 2.1 闭合多段线
+            _pageKeys.Add("inset");          // 4: 2.2 图形内缩
+            _pageKeys.Add("cut");            // 5: 2.3 手动切割
+            _pageKeys.Add("align");          // 6: 2.4 水平对齐
+            _pageKeys.Add("layout");         // 7: 2.5 排版对齐
+            _pageKeys.Add("dimension");      // 8: 2.6 标注尺寸
+            _pageKeys.Add("overlap");        // 9: 2.7 删除重叠
+            _pageKeys.Add("clean_impurity"); // 10: 2.8 净图隔离
+            _pageKeys.Add("jdp.hotkey");     // 11: 3.1 设起点并生成刀路
+            _pageKeys.Add("jdp.method");     // 12: 3.2 精雕模板库
         }
 
         private void BuildShell()
@@ -411,21 +413,24 @@ namespace PureCS.Ui
             _navEntries.Clear();
             Win32WindowHelper.ClearAndDisposeChildren(_navScrollPanel);
 
-            AddNavEntry(true, "1", "通用设置", 0, "通用 选图 反馈 虚线 变色 高亮 字号 主题 浅色 深色");
+            AddNavEntry(true, "1", "通用设置", -1, "");
+            AddNavEntry(false, "1.1", "选图反馈", 0, "通用 选图 反馈 虚线 变色 高亮");
+            AddNavEntry(false, "1.2", "界面字号", 1, "通用 字号 字体 放大 标准 护眼");
+            AddNavEntry(false, "1.3", "界面主题", 2, "通用 主题 浅色 深色 配色 外观");
 
             AddNavEntry(true, "2", "轮廓切割", -1, "");
-            AddNavEntry(false, "2.1", "闭合多段线", 1, "闭合 多段线 颜色 合并");
-            AddNavEntry(false, "2.2", "图形内缩", 2, "内缩 偏移 距离 颜色 图层");
-            AddNavEntry(false, "2.3", "手动切割", 3, "手动 切割 留量 余量 图层");
-            AddNavEntry(false, "2.4", "水平对齐", 4, "水平 对齐 偏移 补号 编号 数量");
-            AddNavEntry(false, "2.5", "排版对齐", 5, "排版 板材 尺寸 策略 复制 特征 材质 数量 客户 图框");
-            AddNavEntry(false, "2.6", "标注尺寸", 6, "标注 尺寸 小数 字高 偏移 颜色 切割线");
-            AddNavEntry(false, "2.7", "删除重叠", 7, "删除 重叠 确认 清理");
-            AddNavEntry(false, "2.8", "净图隔离", 8, "净图 隔离 杂质 快捷键 Alt+Q 删除 询问");
+            AddNavEntry(false, "2.1", "闭合多段线", 3, "闭合 多段线 颜色 合并");
+            AddNavEntry(false, "2.2", "图形内缩", 4, "内缩 偏移 距离 颜色 图层");
+            AddNavEntry(false, "2.3", "手动切割", 5, "手动 切割 留量 余量 图层");
+            AddNavEntry(false, "2.4", "水平对齐", 6, "水平 对齐 偏移 补号 编号 数量");
+            AddNavEntry(false, "2.5", "排版对齐", 7, "排版 板材 尺寸 策略 复制 特征 材质 数量 客户 图框");
+            AddNavEntry(false, "2.6", "标注尺寸", 8, "标注 尺寸 小数 字高 偏移 颜色 切割线");
+            AddNavEntry(false, "2.7", "删除重叠", 9, "删除 重叠 确认 清理");
+            AddNavEntry(false, "2.8", "净图隔离", 10, "净图 隔离 杂质 快捷键 Alt+Q 删除 询问");
 
             AddNavEntry(true, "3", "精雕", -1, "");
-            AddNavEntry(false, "3.1", "设起点并生成刀路", 9, "精雕 起点 刀路 触发键 快捷键 Alt 路径");
-            AddNavEntry(false, "3.2", "精雕模板库", 10, "精雕 模板 模板库 Method 方案 路径");
+            AddNavEntry(false, "3.1", "设起点并生成刀路", 11, "精雕 起点 刀路 触发键 快捷键 Alt 路径");
+            AddNavEntry(false, "3.2", "精雕模板库", 12, "精雕 模板 模板库 Method 方案 路径");
 
             LayoutNavEntries();
         }
@@ -619,24 +624,26 @@ namespace PureCS.Ui
             {
                 switch (index)
                 {
-                    case 0: BuildPageGeneral(host); break;
-                    case 1: BuildPageBh(host); break;
-                    case 2: BuildPageInset(host); break;
-                    case 3: BuildPageCut(host); break;
-                    case 4: BuildPageAlign(host); break;
-                    case 5: BuildPageLayout(host); break;
-                    case 6: BuildPageDimension(host); break;
-                    case 7: BuildPageOverlap(host); break;
-                    case 8: BuildPageCleanImpurity(host); break;
-                    case 9: BuildPageJdpaintHotkey(host); break;
-                    case 10: BuildPageJdpaintMethod(host); break;
+                    case 0: BuildPageGeneralPick(host); break;
+                    case 1: BuildPageGeneralFont(host); break;
+                    case 2: BuildPageGeneralTheme(host); break;
+                    case 3: BuildPageBh(host); break;
+                    case 4: BuildPageInset(host); break;
+                    case 5: BuildPageCut(host); break;
+                    case 6: BuildPageAlign(host); break;
+                    case 7: BuildPageLayout(host); break;
+                    case 8: BuildPageDimension(host); break;
+                    case 9: BuildPageOverlap(host); break;
+                    case 10: BuildPageCleanImpurity(host); break;
+                    case 11: BuildPageJdpaintHotkey(host); break;
+                    case 12: BuildPageJdpaintMethod(host); break;
                 }
                 _pageBuilt[index] = true;
                 _pageThemeDirty[index] = false;
                 _pageFontDirty[index] = false;
                 host.BackColor = _pal.Bg;
                 ApplyThemeToContainer(host, _pal);
-                if (index == 8)
+                if (index == 10)
                 {
                     ApplyCleanHotkeyStatusVisuals();
                 }
@@ -675,7 +682,7 @@ namespace PureCS.Ui
                         {
                             _pageHosts[index].BackColor = _pal.Bg;
                             ApplyThemeToContainer(_pageHosts[index], _pal);
-                            if (index == 8)
+                            if (index == 10)
                             {
                                 ApplyCleanHotkeyStatusVisuals();
                             }
@@ -704,6 +711,10 @@ namespace PureCS.Ui
         public bool SelectPageByKey(string key)
         {
             if (string.IsNullOrEmpty(key)) return false;
+            if (string.Equals(key, "general", StringComparison.OrdinalIgnoreCase))
+            {
+                key = "general.pick";
+            }
             for (int i = 0; i < _pageKeys.Count; i++)
             {
                 if (string.Equals(_pageKeys[i], key, StringComparison.OrdinalIgnoreCase))
@@ -766,17 +777,19 @@ namespace PureCS.Ui
             _suppressDirtyEvents = true;
             try
             {
-                if (_pageBuilt[0]) SyncPageGeneral();
-                if (_pageBuilt[1]) SyncPageBh();
-                if (_pageBuilt[2]) SyncPageInset();
-                if (_pageBuilt[3]) SyncPageCut();
-                if (_pageBuilt[4]) SyncPageAlign();
-                if (_pageBuilt[5]) SyncPageLayout();
-                if (_pageBuilt[6]) SyncPageDimension();
-                if (_pageBuilt[7]) SyncPageOverlap();
-                if (_pageBuilt[8]) SyncPageCleanImpurity();
-                if (_pageBuilt[9]) SyncPageJdpaintHotkey();
-                if (_pageBuilt[10]) SyncPageJdpaintMethod();
+                if (_pageBuilt[0]) SyncPageGeneralPick();
+                if (_pageBuilt[1]) SyncPageGeneralFont();
+                if (_pageBuilt[2]) SyncPageGeneralTheme();
+                if (_pageBuilt[3]) SyncPageBh();
+                if (_pageBuilt[4]) SyncPageInset();
+                if (_pageBuilt[5]) SyncPageCut();
+                if (_pageBuilt[6]) SyncPageAlign();
+                if (_pageBuilt[7]) SyncPageLayout();
+                if (_pageBuilt[8]) SyncPageDimension();
+                if (_pageBuilt[9]) SyncPageOverlap();
+                if (_pageBuilt[10]) SyncPageCleanImpurity();
+                if (_pageBuilt[11]) SyncPageJdpaintHotkey();
+                if (_pageBuilt[12]) SyncPageJdpaintMethod();
                 RefreshAllSwatches();
                 SetValidationError("");
                 ClearDirtyDots();
@@ -794,17 +807,19 @@ namespace PureCS.Ui
         public Dictionary<string, object> CollectSettings()
         {
             Dictionary<string, object> outDict = CloneSettingsDict(_workingSettings);
-            if (_pageBuilt[0]) CollectPageGeneral(outDict);
-            if (_pageBuilt[1]) CollectPageBh(outDict);
-            if (_pageBuilt[2]) CollectPageInset(outDict);
-            if (_pageBuilt[3]) CollectPageCut(outDict);
-            if (_pageBuilt[4]) CollectPageAlign(outDict);
-            if (_pageBuilt[5]) CollectPageLayout(outDict);
-            if (_pageBuilt[6]) CollectPageDimension(outDict);
-            if (_pageBuilt[7]) CollectPageOverlap(outDict);
-            if (_pageBuilt[8]) CollectPageCleanImpurity(outDict);
-            if (_pageBuilt[9]) CollectPageJdpaintHotkey(outDict);
-            if (_pageBuilt[10]) CollectPageJdpaintMethod(outDict);
+            if (_pageBuilt[0]) CollectPageGeneralPick(outDict);
+            if (_pageBuilt[1]) CollectPageGeneralFont(outDict);
+            if (_pageBuilt[2]) CollectPageGeneralTheme(outDict);
+            if (_pageBuilt[3]) CollectPageBh(outDict);
+            if (_pageBuilt[4]) CollectPageInset(outDict);
+            if (_pageBuilt[5]) CollectPageCut(outDict);
+            if (_pageBuilt[6]) CollectPageAlign(outDict);
+            if (_pageBuilt[7]) CollectPageLayout(outDict);
+            if (_pageBuilt[8]) CollectPageDimension(outDict);
+            if (_pageBuilt[9]) CollectPageOverlap(outDict);
+            if (_pageBuilt[10]) CollectPageCleanImpurity(outDict);
+            if (_pageBuilt[11]) CollectPageJdpaintHotkey(outDict);
+            if (_pageBuilt[12]) CollectPageJdpaintMethod(outDict);
             return outDict;
         }
 
@@ -829,10 +844,22 @@ namespace PureCS.Ui
 
             string key = _pageKeys[_currentPageIndex];
             Dictionary<string, object> defaults = SettingsSchema.DefaultGuiSettings();
-            if (key == "general")
+            if (key == "general.pick" || key == "general")
             {
                 _workingSettings["pick_highlight_mode"] = defaults["pick_highlight_mode"];
                 _workingSettings["pick_highlight_color"] = defaults["pick_highlight_color"];
+            }
+            else if (key == "general.font")
+            {
+                string defFont = ThemePalette.NormalizeFontScale(Convert.ToString(defaults["ui_font_scale"]));
+                _workingSettings["ui_font_scale"] = defFont;
+                ThemePalette.SetActiveFontScale(defFont);
+            }
+            else if (key == "general.theme")
+            {
+                string defTheme = ThemePalette.NormalizeMode(Convert.ToString(defaults["ui_theme"]));
+                _workingSettings["ui_theme"] = defTheme;
+                ThemePalette.SetActiveMode(defTheme);
             }
             else if (key == "jdp.hotkey")
             {
@@ -1026,7 +1053,7 @@ namespace PureCS.Ui
                         {
                             _pageHosts[i].BackColor = _pal.Bg;
                             ApplyThemeToContainer(_pageHosts[i], _pal);
-                            if (i == 8)
+                            if (i == 10)
                             {
                                 ApplyCleanHotkeyStatusVisuals();
                             }
@@ -1047,10 +1074,8 @@ namespace PureCS.Ui
                         }
                     }
                     RefreshSwatchesForPage(_currentPageIndex);
-                    if (_pageBuilt[0])
-                    {
-                        SyncGeneralSegButtons();
-                    }
+                    if (_pageBuilt[1]) SyncGeneralFontSegButtons();
+                    if (_pageBuilt[2]) SyncGeneralThemeSegButtons();
                     Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
                 }
                 finally
