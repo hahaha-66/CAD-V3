@@ -1,8 +1,8 @@
 # CAD插件 PureCS（V3.0.3）
 
-> 当前版本：**V3.0.3（开发联调中 / 未封版）**
+> 当前版本：**V3.0.3（已封版正式版）**
 > 运行目标：Windows XP SP3 · AutoCAD 2007 · JDPaint 5.21 · `.NET Framework 2.0`（x86）
-> 交付形态：纯 C# 2.0 单文件便携版（`dist\CAD插件.exe`，按版本/渠道/日期输出为 `CAD插件_V3.0.2_测试版_YYYYMMDD.exe` / `CAD插件_V3.0.2_正式版_YYYYMMDD.exe`，内嵌 `PureCS.Engine.dll`，SHA256 校验按需释放）
+> 交付形态：纯 C# 2.0 单文件便携版（`dist\CAD插件.exe`，按版本/渠道/日期输出为 `CAD插件_V3.0.3_测试版_YYYYMMDD.exe` / `CAD插件_V3.0.3_正式版_YYYYMMDD.exe`，内嵌 `PureCS.Engine.dll`，SHA256 校验按需释放）
 
 ## 项目简介
 

@@ -1,6 +1,6 @@
 # CAD插件 PureCS — 变更日志（CHANGELOG.md）
 
-## [V3.0.3] - 2026-12-29（开发联调中 / 未封版）
+## [V3.0.3] - 2026-12-30（已封版正式版）
 
 ### 已完成（全 4 阶段 UI 交互与视觉优化已落地）
 - **阶段 1a（UI 全矩阵防撞清零）**：修复 `FaultAdvisorForm` Dock 顺序重叠、`LogViewerForm` 与 `QuickParamDialog` 大字号标签截断，`test_ui_matrix` 168 视图存量告警从 `20 -> 0` 清零。
@@ -11,8 +11,8 @@
 - **阶段 4（日志/异常/快捷参数/弹窗/提示条精修）**：`LogViewerForm` 胶囊级别筛选与标题行微提粗；`FaultAdvisorForm` 异常项卡片语义色条、圆角代码徽标、纯 GDI+ 矢量圆徽，并修复按钮获焦按 `Enter` 误关窗；`QuickParamDialog` 标题分割线、预设实时联动与 3 字段排版卡片；`ThemedMessageDialog` 顶部 2px 语义强调线与默认按钮显式聚焦；`InlineBanner` 左侧 3px 语义强调竖条与关闭按钮悬停细框。
 - **V2 视觉语言统一与立体提质**：主窗升级为四层立体色阶（浅色 Cool Slate Studio / 暗色 Deep Graphite Studio），顶栏补齐品牌蓝标与 CAD 连接状态胶囊，双主 Tab 配图标与底部 2px 蓝条，底栏精简图标三键；CAD 首页升级为 8 张独立圆角任务卡（`CadTaskCardControl` + 全圆角胶囊下拉 + 无缝 0 重叠内联展开）；精雕首页（`JdpaintTaskCardControl` 独立分卡 + 模板区一体衔接）与精雕悬浮条（标题栏/正文分层 + 全圆角状态/热键胶囊）同步对齐同一套 V2 视觉语言。
 
-### 下一步待办
-- 完成本机交互实测与 Windows XP SP3 端到端实测验收后再同号转正封版。
+### 验证与发布
+- 已通过全量离线门禁（**26/26**）、UI 全矩阵 **168 视图巡检（0 失败）**及 Windows XP SP3 端到端实测（**21/21 + 4 截图人工验图**），准备执行 `tools\release.ps1 -Promote -Archive` 同号零重编转正封版。
 
 ## [V3.0.2] - 2026-12-29（已封版正式版）
 

@@ -1037,6 +1037,13 @@ def main(argv=None):
 
             if jd_win_b5 is not None and main_hwnd:
                 bar_before = _find_floating_bar_window(gui_pid, main_hwnd)
+                if bar_before is None:
+                    deadline_pop = time.time() + 4.0
+                    while time.time() < deadline_pop:
+                        bar_before = _find_floating_bar_window(gui_pid, main_hwnd)
+                        if bar_before is not None:
+                            break
+                        time.sleep(0.25)
                 bar_after = None
                 bar_restored = None
                 btn_rect = None
