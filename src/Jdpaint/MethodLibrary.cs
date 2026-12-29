@@ -185,12 +185,34 @@ namespace PureCS.Jdpaint
             public readonly double Mtime;
             public readonly long Size;
             public readonly byte[] Data;
+            public List<MthMethodRecord> ParsedMethods;
 
-            public MthCacheEntry(double mtime, long size, byte[] data)
+            public MthCacheEntry(double mtime, long size, byte[] data, List<MthMethodRecord> parsedMethods)
             {
                 Mtime = mtime;
                 Size = size;
                 Data = data;
+                ParsedMethods = parsedMethods;
+            }
+        }
+
+        private sealed class CalibrationStoreCacheEntry
+        {
+            public readonly string NormalizedPath;
+            public readonly double Mtime;
+            public readonly long Size;
+            public readonly Dictionary<string, object> Store;
+
+            public CalibrationStoreCacheEntry(
+                string normalizedPath,
+                double mtime,
+                long size,
+                Dictionary<string, object> store)
+            {
+                NormalizedPath = normalizedPath;
+                Mtime = mtime;
+                Size = size;
+                Store = store;
             }
         }
 
@@ -270,6 +292,9 @@ namespace PureCS.Jdpaint
             new Dictionary<string, MthCacheEntry>(StringComparer.Ordinal);
         private static readonly object MthCacheLock = new object();
         private static readonly object CalCacheLock = new object();
+        private static CalibrationStoreCacheEntry _calStoreCache;
+        internal static int MthParseCallCount;
+        internal static int CalStoreDiskReadCount;
 
         private static readonly Encoding GbkIgnore = Encoding.GetEncoding(
             936,
@@ -426,16 +451,61 @@ namespace PureCS.Jdpaint
             return output;
         }
 
-        // V2 Source: src/jdpaint_samecolor/method_library.py:100-116 (_read_calibration_store)
-        public static Dictionary<string, object> ReadCalibrationStore()
+        private static Dictionary<string, object> CloneJsonDict(Dictionary<string, object> source)
+        {
+            Dictionary<string, object> copy = new Dictionary<string, object>(source.Count, StringComparer.Ordinal);
+            foreach (KeyValuePair<string, object> kv in source)
+            {
+                copy[kv.Key] = CloneJsonValue(kv.Value);
+            }
+            return copy;
+        }
+
+        private static object CloneJsonValue(object value)
+        {
+            Dictionary<string, object> dict = value as Dictionary<string, object>;
+            if (dict != null)
+            {
+                return CloneJsonDict(dict);
+            }
+            List<object> list = value as List<object>;
+            if (list != null)
+            {
+                List<object> copy = new List<object>(list.Count);
+                for (int i = 0; i < list.Count; i++)
+                {
+                    copy.Add(CloneJsonValue(list[i]));
+                }
+                return copy;
+            }
+            return value;
+        }
+
+        // Caller must hold CalCacheLock.
+        private static Dictionary<string, object> ReadCalibrationStoreInternal()
         {
             string path = CalibrationCachePath();
-            if (!File.Exists(path))
+            FileInfo info = new FileInfo(path);
+            if (!info.Exists)
             {
+                _calStoreCache = null;
                 return new Dictionary<string, object>(StringComparer.Ordinal);
+            }
+            string normPath = Path.GetFullPath(path).ToLowerInvariant();
+            DateTime epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            double mtime = (info.LastWriteTimeUtc - epoch).TotalSeconds;
+            long size = info.Length;
+            CalibrationStoreCacheEntry cached = _calStoreCache;
+            if (cached != null &&
+                string.Equals(cached.NormalizedPath, normPath, StringComparison.Ordinal) &&
+                Math.Abs(cached.Mtime - mtime) < 1e-6 &&
+                cached.Size == size)
+            {
+                return cached.Store;
             }
             try
             {
+                CalStoreDiskReadCount++;
                 string raw = File.ReadAllText(path, Encoding.UTF8);
                 object parsed = MiniJson.Parse(raw);
                 Dictionary<string, object> dict = parsed as Dictionary<string, object>;
@@ -444,14 +514,26 @@ namespace PureCS.Jdpaint
                     Trace.TraceWarning(
                         "MethodLibrary.ReadCalibrationStore: root is not dict (" +
                         (parsed == null ? "null" : parsed.GetType().Name) + ")");
+                    _calStoreCache = null;
                     return new Dictionary<string, object>(StringComparer.Ordinal);
                 }
+                _calStoreCache = new CalibrationStoreCacheEntry(normPath, mtime, size, dict);
                 return dict;
             }
             catch (Exception exc)
             {
                 Trace.TraceWarning("MethodLibrary.ReadCalibrationStore failed: " + exc.Message);
+                _calStoreCache = null;
                 return new Dictionary<string, object>(StringComparer.Ordinal);
+            }
+        }
+
+        // V2 Source: src/jdpaint_samecolor/method_library.py:100-116 (_read_calibration_store)
+        public static Dictionary<string, object> ReadCalibrationStore()
+        {
+            lock (CalCacheLock)
+            {
+                return CloneJsonDict(ReadCalibrationStoreInternal());
             }
         }
 
@@ -493,6 +575,10 @@ namespace PureCS.Jdpaint
             string json = MiniJson.Serialize(data, false, false, 2) + "\n";
             byte[] rawBytes = new UTF8Encoding(false).GetBytes(json);
             AtomicJson.AtomicWriteBytes(path, rawBytes, 6, 0.05);
+            lock (CalCacheLock)
+            {
+                _calStoreCache = null;
+            }
         }
 
         // V2 Source: src/jdpaint_samecolor/method_library.py:157-173 (load_calibrated_template_details)
@@ -505,28 +591,29 @@ namespace PureCS.Jdpaint
             }
             List<object> currentStamp = string.IsNullOrEmpty(mthPath) ? null : GetMthStamp(mthPath);
             object entryObj = null;
+            Dictionary<string, object> entry;
             lock (CalCacheLock)
             {
-                Dictionary<string, object> store = ReadCalibrationStore();
+                Dictionary<string, object> store = ReadCalibrationStoreInternal();
                 store.TryGetValue(key, out entryObj);
+                entry = entryObj as Dictionary<string, object>;
+                if (entry == null)
+                {
+                    return new CalibratedDetailsResult(null, "");
+                }
+                if (!StampMatches(JdpaintParameters.GetOrNull(entry, "mth_stamp"), currentStamp))
+                {
+                    return new CalibratedDetailsResult(null, "");
+                }
+                List<TemplateDetailGroup> groups = DeserializeGroups(JdpaintParameters.GetOrNull(entry, "groups"));
+                if (groups.Count == 0)
+                {
+                    return new CalibratedDetailsResult(null, "");
+                }
+                object calAtObj = JdpaintParameters.GetOrNull(entry, "calibrated_at");
+                string calAt = calAtObj == null ? "" : JdpaintParameters.ConvertToPyText(calAtObj);
+                return new CalibratedDetailsResult(groups, calAt);
             }
-            Dictionary<string, object> entry = entryObj as Dictionary<string, object>;
-            if (entry == null)
-            {
-                return new CalibratedDetailsResult(null, "");
-            }
-            if (!StampMatches(JdpaintParameters.GetOrNull(entry, "mth_stamp"), currentStamp))
-            {
-                return new CalibratedDetailsResult(null, "");
-            }
-            List<TemplateDetailGroup> groups = DeserializeGroups(JdpaintParameters.GetOrNull(entry, "groups"));
-            if (groups.Count == 0)
-            {
-                return new CalibratedDetailsResult(null, "");
-            }
-            object calAtObj = JdpaintParameters.GetOrNull(entry, "calibrated_at");
-            string calAt = calAtObj == null ? "" : JdpaintParameters.ConvertToPyText(calAtObj);
-            return new CalibratedDetailsResult(groups, calAt);
         }
 
         // V2 Source: src/jdpaint_samecolor/method_library.py:176-191 (save_calibrated_template_details)
@@ -756,7 +843,7 @@ namespace PureCS.Jdpaint
             {
                 lock (MthCacheLock)
                 {
-                    MthCache[key] = new MthCacheEntry(finalMtime, finalSize, data);
+                    MthCache[key] = new MthCacheEntry(finalMtime, finalSize, data, null);
                 }
                 return data;
             }
@@ -766,6 +853,45 @@ namespace PureCS.Jdpaint
                 return lastGood;
             }
             throw new IOException("读取 Method.mth 多次仍截断或损坏：" + path);
+        }
+
+        public static List<MthMethodRecord> ReadMthMethodsCached(string path)
+        {
+            string key = Path.GetFullPath(path).ToLowerInvariant();
+            DateTime epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            lock (MthCacheLock)
+            {
+                FileInfo infoCheck = new FileInfo(path);
+                if (!infoCheck.Exists)
+                {
+                    throw new FileNotFoundException("Method.mth not found: " + path, path);
+                }
+                double mtimeCheck = (infoCheck.LastWriteTimeUtc - epoch).TotalSeconds;
+                long sizeCheck = infoCheck.Length;
+                MthCacheEntry cached;
+                if (MthCache.TryGetValue(key, out cached) &&
+                    cached.Mtime == mtimeCheck &&
+                    cached.Size == sizeCheck &&
+                    cached.ParsedMethods != null)
+                {
+                    return new List<MthMethodRecord>(cached.ParsedMethods);
+                }
+            }
+
+            byte[] data = ReadMthCached(path);
+            MthParseCallCount++;
+            List<MthMethodRecord> parsed = IterMthMethods(data);
+            lock (MthCacheLock)
+            {
+                MthCacheEntry cached;
+                if (MthCache.TryGetValue(key, out cached) &&
+                    ReferenceEquals(cached.Data, data) &&
+                    cached.ParsedMethods == null)
+                {
+                    cached.ParsedMethods = parsed;
+                }
+            }
+            return new List<MthMethodRecord>(parsed);
         }
 
         // V2 Source: src/jdpaint_samecolor/method_library.py:297-339 (iter_mth_methods)
@@ -986,6 +1112,14 @@ namespace PureCS.Jdpaint
             lock (MthCacheLock)
             {
                 MthCache.Clear();
+            }
+        }
+
+        public static void ClearCalibrationCache()
+        {
+            lock (CalCacheLock)
+            {
+                _calStoreCache = null;
             }
         }
     }

@@ -51,8 +51,7 @@ namespace PureCS.Jdpaint
                 }
                 try
                 {
-                    byte[] content = ReadMthCached(cp);
-                    List<MthMethodRecord> rows = IterMthMethods(content);
+                    List<MthMethodRecord> rows = ReadMthMethodsCached(cp);
                     Dictionary<string, int> groupCounts = new Dictionary<string, int>(StringComparer.Ordinal);
                     for (int i = 0; i < rows.Count; i++)
                     {
@@ -157,6 +156,32 @@ namespace PureCS.Jdpaint
             byte[] recData = null;
             string matchedMthPath = "";
             double matchedMthMtime = 0.0;
+            string firstExistingMth = "";
+
+            if (candidates != null)
+            {
+                for (int c = 0; c < candidates.Count; c++)
+                {
+                    if (!string.IsNullOrEmpty(candidates[c]) && File.Exists(candidates[c]))
+                    {
+                        firstExistingMth = candidates[c];
+                        break;
+                    }
+                }
+            }
+
+            if (preferCalibrated)
+            {
+                CalibratedDetailsResult earlyCal = LoadCalibratedTemplateDetails(templateName, firstExistingMth);
+                if (earlyCal.Groups != null && earlyCal.Groups.Count > 0)
+                {
+                    double earlyMtime = string.IsNullOrEmpty(firstExistingMth)
+                        ? 0.0
+                        : ToolLibraryReader.GetFileMtimeUnix(firstExistingMth);
+                    return new TemplateDetailResult(
+                        earlyCal.Groups, firstExistingMth, earlyMtime, "calibrated", earlyCal.CalibratedAt);
+                }
+            }
 
             if (candidates != null)
             {
@@ -169,8 +194,7 @@ namespace PureCS.Jdpaint
                     }
                     try
                     {
-                        byte[] content = ReadMthCached(cp);
-                        List<MthMethodRecord> allRows = IterMthMethods(content);
+                        List<MthMethodRecord> allRows = ReadMthMethodsCached(cp);
                         List<MthMethodRecord> rows = new List<MthMethodRecord>();
                         for (int i = 0; i < allRows.Count; i++)
                         {
@@ -240,21 +264,11 @@ namespace PureCS.Jdpaint
                 }
             }
 
-            if (preferCalibrated)
+            if (preferCalibrated &&
+                !string.IsNullOrEmpty(matchedMthPath) &&
+                !string.Equals(matchedMthPath, firstExistingMth, StringComparison.OrdinalIgnoreCase))
             {
-                string calCheckPath = matchedMthPath;
-                if (string.IsNullOrEmpty(calCheckPath) && candidates != null)
-                {
-                    for (int c = 0; c < candidates.Count; c++)
-                    {
-                        if (!string.IsNullOrEmpty(candidates[c]) && File.Exists(candidates[c]))
-                        {
-                            calCheckPath = candidates[c];
-                            break;
-                        }
-                    }
-                }
-                CalibratedDetailsResult cal = LoadCalibratedTemplateDetails(templateName, calCheckPath);
+                CalibratedDetailsResult cal = LoadCalibratedTemplateDetails(templateName, matchedMthPath);
                 if (cal.Groups != null && cal.Groups.Count > 0)
                 {
                     return new TemplateDetailResult(

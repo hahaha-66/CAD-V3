@@ -17,6 +17,9 @@ namespace PureCS.Jdpaint
         private readonly int _size;
         private IntPtr _handle;
         private IntPtr _address;
+        private int _closeCalls;
+
+        internal int CloseCallCount { get { return _closeCalls; } }
 
         public RemoteMemory(uint pid)
             : this(pid, 8192)
@@ -68,6 +71,7 @@ namespace PureCS.Jdpaint
         // V2 Source: src/jdpaint_samecolor/path_template.py:98-113 (close)
         public void Close()
         {
+            Interlocked.Increment(ref _closeCalls);
             IntPtr handle = _handle;
             IntPtr address = _address;
             _handle = IntPtr.Zero;
@@ -711,7 +715,10 @@ namespace PureCS.Jdpaint
                 }
 
                 bool ready = Win32Input.IsEnabled(window.Main) && Win32Defs.IsWindow(window.Main);
-                if (!ready || (tick % 4 == 0) || knownProgressHwnds.Count > 0 || HasActivePopup(window.Main))
+                bool enteringSettle = ready && stableSince < 0.0;
+                bool activePopup = ready && HasActivePopup(window.Main);
+                bool shouldScan = !ready || enteringSettle || activePopup || knownProgressHwnds.Count > 0 || (tick % 8 == 0);
+                if (shouldScan)
                 {
                     lastScanTick = tick;
                     string text;
@@ -755,7 +762,7 @@ namespace PureCS.Jdpaint
                     lastReport = sw.Elapsed.TotalSeconds;
                     log("仍在计算刀路：主窗口可用=" + (ready ? "True" : "False"));
                 }
-                Thread.Sleep(50);
+                Thread.Sleep(sw.Elapsed.TotalSeconds < 0.5 ? 15 : 50);
             }
             throw new TemplateError(
                 string.Format(
@@ -783,131 +790,151 @@ namespace PureCS.Jdpaint
             {
                 throw new TemplateError("已中断精雕刀路生成。");
             }
-            int? count = PollSelectionCount(null, 0.25, 0.025, cancelCheck, null, window);
-            if (count == 0)
-            {
-                throw new TemplateError(
-                    "精雕中没有选中图形。\n" +
-                    "请先用选择工具框选或点选要加工的图形，状态栏显示“选中 N 个对象”后再执行。");
-            }
-            if (log != null)
-            {
-                log(string.Format(
-                    "模板模式：精雕当前选中 {0} 个对象，目标模板“{1}”。",
-                    count.HasValue ? count.Value.ToString(CultureInfo.InvariantCulture) : "?",
-                    templateName));
-            }
-
-            Stopwatch sw = Stopwatch.StartNew();
-            TemplateDialog dialog = OpenTemplateDialog(window, 8.0, log, cancelCheck);
-            double tOpened = sw.Elapsed.TotalSeconds;
-            TemplateItem item = null;
-            TemplateItem method = null;
-            double tAccepted;
+            RemoteMemory sharedRemote = OpenSharedRemote(window);
             try
             {
-                if (cancelCheck != null && cancelCheck())
+                int? count = PollSelectionCount(null, 0.25, 0.025, cancelCheck, sharedRemote, window);
+                if (count == 0)
                 {
-                    throw new TemplateError("已中断精雕刀路生成。");
-                }
-                List<TemplateItem> items = null;
-                string[] rawParts = (templateName ?? string.Empty).Split(new string[] { " / " }, StringSplitOptions.None);
-                List<string> parts = new List<string>();
-                for (int i = 0; i < rawParts.Length; i++)
-                {
-                    string trimmed = rawParts[i].Trim();
-                    if (!string.IsNullOrEmpty(trimmed))
-                    {
-                        parts.Add(trimmed);
-                    }
-                }
-                if (parts.Count >= 2)
-                {
-                    GroupMethodMatch m = dialog.FindGroupMethod(parts[parts.Count - 2], parts[parts.Count - 1]);
-                    item = m.Group;
-                    method = m.Method;
-                    items = m.Items;
-                }
-                else if (parts.Count == 1)
-                {
-                    GroupMethodMatch m = dialog.FindGroupMethod(parts[0], null);
-                    item = m.Group;
-                    method = m.Method;
-                    items = m.Items;
-                }
-                if (item == null || method == null)
-                {
-                    if (items == null)
-                    {
-                        items = dialog.Items();
-                    }
-                    if (items.Count == 0)
-                    {
-                        throw new TemplateError("路径模板列表为空。");
-                    }
-                    GroupMethodMatch req = RequireGroupMethod(items, templateName);
-                    item = req.Group;
-                    method = req.Method;
-                }
-                TemplateItem targetItem = method != null ? method : item;
-                if (!dialog.Select(targetItem.Handle))
-                {
-                    if (!dialog.Select(item.Handle))
-                    {
-                        throw new TemplateError(
-                            string.Format("选中模板“{0}”失败，精雕没有接受该选择。", targetItem.Name));
-                    }
+                    throw new TemplateError(
+                        "精雕中没有选中图形。\n" +
+                        "请先用选择工具框选或点选要加工的图形，状态栏显示“选中 N 个对象”后再执行。");
                 }
                 if (log != null)
                 {
-                    log(string.Format("已选中路径模板：{0} / {1}", item.Path, method != null ? method.Name : item.Name));
+                    log(string.Format(
+                        "模板模式：精雕当前选中 {0} 个对象，目标模板“{1}”。",
+                        count.HasValue ? count.Value.ToString(CultureInfo.InvariantCulture) : "?",
+                        templateName));
                 }
-                dialog.Accept();
-                tAccepted = sw.Elapsed.TotalSeconds;
-            }
-            catch (Exception)
-            {
+
+                Stopwatch sw = Stopwatch.StartNew();
+                TemplateDialog dialog = OpenTemplateDialog(window, 8.0, log, cancelCheck);
+                if (sharedRemote != null)
+                {
+                    dialog.AttachSharedMemory(sharedRemote);
+                }
+                double tOpened = sw.Elapsed.TotalSeconds;
+                TemplateItem item = null;
+                TemplateItem method = null;
+                double tAccepted;
                 try
                 {
-                    dialog.Cancel();
+                    if (cancelCheck != null && cancelCheck())
+                    {
+                        throw new TemplateError("已中断精雕刀路生成。");
+                    }
+                    List<TemplateItem> items = null;
+                    string[] rawParts = (templateName ?? string.Empty).Split(new string[] { " / " }, StringSplitOptions.None);
+                    List<string> parts = new List<string>();
+                    for (int i = 0; i < rawParts.Length; i++)
+                    {
+                        string trimmed = rawParts[i].Trim();
+                        if (!string.IsNullOrEmpty(trimmed))
+                        {
+                            parts.Add(trimmed);
+                        }
+                    }
+                    if (parts.Count >= 2)
+                    {
+                        GroupMethodMatch m = dialog.FindGroupMethod(parts[parts.Count - 2], parts[parts.Count - 1]);
+                        item = m.Group;
+                        method = m.Method;
+                        items = m.Items;
+                    }
+                    else if (parts.Count == 1)
+                    {
+                        GroupMethodMatch m = dialog.FindGroupMethod(parts[0], null);
+                        item = m.Group;
+                        method = m.Method;
+                        items = m.Items;
+                    }
+                    if (item == null || method == null)
+                    {
+                        if (items == null)
+                        {
+                            items = dialog.Items();
+                        }
+                        if (items.Count == 0)
+                        {
+                            throw new TemplateError("路径模板列表为空。");
+                        }
+                        GroupMethodMatch req = RequireGroupMethod(items, templateName);
+                        item = req.Group;
+                        method = req.Method;
+                    }
+                    TemplateItem targetItem = method != null ? method : item;
+                    if (!dialog.Select(targetItem.Handle))
+                    {
+                        if (!dialog.Select(item.Handle))
+                        {
+                            throw new TemplateError(
+                                string.Format("选中模板“{0}”失败，精雕没有接受该选择。", targetItem.Name));
+                        }
+                    }
+                    if (log != null)
+                    {
+                        log(string.Format("已选中路径模板：{0} / {1}", item.Path, method != null ? method.Name : item.Name));
+                    }
+                    dialog.Accept();
+                    tAccepted = sw.Elapsed.TotalSeconds;
+                }
+                catch (Exception)
+                {
+                    try
+                    {
+                        dialog.Cancel();
+                    }
+                    finally
+                    {
+                        dialog.Close();
+                    }
+                    throw;
+                }
+
+                try
+                {
+                    if (!dialog.WaitClosed(30.0, cancelCheck))
+                    {
+                        throw new TemplateError("已点击“确定”，但路径模板对话框没有关闭。\n请回到精雕手动检查。");
+                    }
                 }
                 finally
                 {
                     dialog.Close();
+                    if (sharedRemote != null)
+                    {
+                        sharedRemote.Close();
+                        sharedRemote = null;
+                    }
                 }
-                throw;
-            }
-
-            try
-            {
-                if (!dialog.WaitClosed(30.0, cancelCheck))
+                double tClosed = sw.Elapsed.TotalSeconds;
+                if (log != null)
                 {
-                    throw new TemplateError("已点击“确定”，但路径模板对话框没有关闭。\n请回到精雕手动检查。");
+                    log("路径模板对话框已确认，等待精雕计算刀路…");
                 }
+                WaitComputation(window, timeout, log, 0.12, cancelCheck);
+                double tDone = sw.Elapsed.TotalSeconds;
+                if (log != null)
+                {
+                    log(string.Format(
+                        CultureInfo.InvariantCulture,
+                        "精雕刀路计算完成。耗时(秒)：打开对话框 {0:F2} / 读取并选中 {1:F2} / 关闭对话框 {2:F2} / 等待计算 {3:F2} / 合计 {4:F2}",
+                        tOpened,
+                        tAccepted - tOpened,
+                        tClosed - tAccepted,
+                        tDone - tClosed,
+                        tDone));
+                }
+                return new TemplateApplyResult(item.Name, item.Path, method.Name, count);
             }
             finally
             {
-                dialog.Close();
+                if (sharedRemote != null)
+                {
+                    sharedRemote.Close();
+                }
             }
-            double tClosed = sw.Elapsed.TotalSeconds;
-            if (log != null)
-            {
-                log("路径模板对话框已确认，等待精雕计算刀路…");
-            }
-            WaitComputation(window, timeout, log, 0.25, cancelCheck);
-            double tDone = sw.Elapsed.TotalSeconds;
-            if (log != null)
-            {
-                log(string.Format(
-                    CultureInfo.InvariantCulture,
-                    "精雕刀路计算完成。耗时(秒)：打开对话框 {0:F2} / 读取并选中 {1:F2} / 关闭对话框 {2:F2} / 等待计算 {3:F2} / 合计 {4:F2}",
-                    tOpened,
-                    tAccepted - tOpened,
-                    tClosed - tAccepted,
-                    tDone - tClosed,
-                    tDone));
-            }
-            return new TemplateApplyResult(item.Name, item.Path, method.Name, count);
         }
 
         // V2 Source: src/jdpaint_samecolor/path_template.py:945-961 (verify_template)

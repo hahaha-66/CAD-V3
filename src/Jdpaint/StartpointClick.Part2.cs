@@ -20,6 +20,55 @@ namespace PureCS.Jdpaint
     /// </summary>
     public static partial class StartpointClick
     {
+        private static readonly object _nodeBtnCacheLock = new object();
+        private static IntPtr _cachedNodeBtnMain = IntPtr.Zero;
+        private static IntPtr _cachedBtnStart = IntPtr.Zero;
+        private static IntPtr _cachedBtnInsert = IntPtr.Zero;
+
+        private static bool IsCachedNodeBtnValid(IntPtr mainHwnd, IntPtr hwnd, int expectedId)
+        {
+            return hwnd != IntPtr.Zero &&
+                Win32Defs.IsWindow(hwnd) &&
+                Win32Defs.GetDlgCtrlID(hwnd) == expectedId &&
+                Win32Defs.GetAncestor(hwnd, Win32Defs.GA_ROOT) == mainHwnd;
+        }
+
+        private static void ProbeNodeEditButtons(
+            IntPtr mainHwnd,
+            int[] wantedIds,
+            out IntPtr btnStart,
+            out IntPtr btnInsert,
+            out bool startEnabled,
+            out bool insertEnabled)
+        {
+            IntPtr cs, ci;
+            lock (_nodeBtnCacheLock)
+            {
+                cs = _cachedNodeBtnMain == mainHwnd ? _cachedBtnStart : IntPtr.Zero;
+                ci = _cachedNodeBtnMain == mainHwnd ? _cachedBtnInsert : IntPtr.Zero;
+            }
+            if (!IsCachedNodeBtnValid(mainHwnd, cs, BTN_SET_STARTPOINT) ||
+                !IsCachedNodeBtnValid(mainHwnd, ci, BTN_INSERT_NODE))
+            {
+                Dictionary<int, IntPtr> pair = FindChildrenByIds(mainHwnd, wantedIds);
+                cs = pair[BTN_SET_STARTPOINT];
+                ci = pair[BTN_INSERT_NODE];
+                if (cs != IntPtr.Zero && ci != IntPtr.Zero)
+                {
+                    lock (_nodeBtnCacheLock)
+                    {
+                        _cachedNodeBtnMain = mainHwnd;
+                        _cachedBtnStart = cs;
+                        _cachedBtnInsert = ci;
+                    }
+                }
+            }
+            btnStart = (cs != IntPtr.Zero && Win32Input.IsVisible(cs)) ? cs : IntPtr.Zero;
+            btnInsert = (ci != IntPtr.Zero && Win32Input.IsVisible(ci)) ? ci : IntPtr.Zero;
+            startEnabled = btnStart != IntPtr.Zero && IsWindowEnabled(btnStart);
+            insertEnabled = btnInsert != IntPtr.Zero && IsWindowEnabled(btnInsert);
+        }
+
         // V2 Source: src/jdpaint_samecolor/startpoint_click.py:639-645 (_log)
         private static void Log(JdpaintLogCallback logFn, string text)
         {
@@ -323,11 +372,7 @@ namespace PureCS.Jdpaint
                 int[] wantedIds = new int[] { BTN_SET_STARTPOINT, BTN_INSERT_NODE };
                 NodeEditButtonsStateProbe probe = delegate(out IntPtr s, out IntPtr ins, out bool sEna, out bool iEna)
                 {
-                    Dictionary<int, IntPtr> pair = FindChildrenByIds(mainHwnd, wantedIds);
-                    s = pair[BTN_SET_STARTPOINT];
-                    ins = pair[BTN_INSERT_NODE];
-                    sEna = s != IntPtr.Zero && IsWindowEnabled(s);
-                    iEna = ins != IntPtr.Zero && IsWindowEnabled(ins);
+                    ProbeNodeEditButtons(mainHwnd, wantedIds, out s, out ins, out sEna, out iEna);
                 };
 
                 Log(logFn, "切换到图形选择工具并拾取目标图形");
@@ -969,19 +1014,12 @@ namespace PureCS.Jdpaint
             {
                 return;
             }
-            Thread worker = new Thread(delegate()
+            WaitCallback work = delegate(object ignored)
             {
-                try
-                {
-                    callback(reason);
-                }
-                catch (Exception ex)
-                {
-                    Win32DebugLog.DebugThrottled("jdpaint.startpoint_click.on_direct_exit", ex);
-                }
-            });
-            worker.IsBackground = true;
-            worker.Start();
+                try { callback(reason); }
+                catch (Exception ex) { Win32DebugLog.DebugThrottled("jdpaint.startpoint_click.on_direct_exit", ex); }
+            };
+            ThreadPool.QueueUserWorkItem(work);
         }
 
         // V2 Source: src/jdpaint_samecolor/startpoint_click.py:1029-1049 (_should_trigger)
@@ -1053,19 +1091,12 @@ namespace PureCS.Jdpaint
             {
                 return;
             }
-            Thread worker = new Thread(delegate()
+            WaitCallback work = delegate(object ignored)
             {
-                try
-                {
-                    callback(x, y);
-                }
-                catch (Exception ex)
-                {
-                    Win32DebugLog.DebugThrottled("jdpaint.startpoint_click.on_click", ex);
-                }
-            });
-            worker.IsBackground = true;
-            worker.Start();
+                try { callback(x, y); }
+                catch (Exception ex) { Win32DebugLog.DebugThrottled("jdpaint.startpoint_click.on_click", ex); }
+            };
+            ThreadPool.QueueUserWorkItem(work);
         }
 
         // V2 Source: src/jdpaint_samecolor/startpoint_click.py:1067-1073 (_call_next_hook)

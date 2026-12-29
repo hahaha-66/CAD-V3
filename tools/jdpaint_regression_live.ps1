@@ -149,17 +149,17 @@ $card1Title = [regex]::Unescape('\u8BBE\u8D77\u70B9\u5E76\u751F\u6210\u5200\u8DE
 $card2Title = [regex]::Unescape('\u6A21\u677F\u60AC\u6D6E\u7A97')
 if (Test-Path -LiteralPath $homePanelFile -PathType Leaf) {
     $hpText = [System.IO.File]::ReadAllText($homePanelFile, [System.Text.Encoding]::UTF8)
-    if ($hpText -notmatch 'new\s+JdpaintTaskCard\s*\(\s*"generate"') {
-        [void]$wireIssues.Add("JdpaintHomePanel.cs missing 'generate' card")
+    if ($hpText -notmatch '_generateBtn\b') {
+        [void]$wireIssues.Add("JdpaintHomePanel.cs missing '_generateBtn'")
     }
     if (-not $hpText.Contains($card1Title)) {
-        [void]$wireIssues.Add("JdpaintHomePanel.cs missing card 1 title")
+        [void]$wireIssues.Add("JdpaintHomePanel.cs missing generate button title")
     }
-    if ($hpText -notmatch 'new\s+JdpaintTaskCard\s*\(\s*"floating_bar"') {
-        [void]$wireIssues.Add("JdpaintHomePanel.cs missing 'floating_bar' card")
+    if ($hpText -notmatch '_floatingBtn\b') {
+        [void]$wireIssues.Add("JdpaintHomePanel.cs missing '_floatingBtn'")
     }
     if (-not $hpText.Contains($card2Title)) {
-        [void]$wireIssues.Add("JdpaintHomePanel.cs missing card 2 title")
+        [void]$wireIssues.Add("JdpaintHomePanel.cs missing floating_bar button title")
     }
 } else {
     [void]$wireIssues.Add("missing src\Ui\Jdpaint\JdpaintHomePanel.cs")

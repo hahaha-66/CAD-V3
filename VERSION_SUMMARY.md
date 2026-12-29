@@ -5,6 +5,7 @@
 ## V3.0.1（开发联调中 / 未封版 · 2026-12-29）
 
 - **精雕页精简**：去除精雕首页模板参数显示（2×2 参数仪表盘与 3 行工艺摘要）及「核对精雕」「方案编辑」入口按钮，保留简洁 2×2 辅助操作区，并将控制器首页预览刷新改为按需懒加载。
+- **原生模板与起刀点提速**：`OpenTemplateDialog` 合并单次子窗口遍历；`TemplateDialog` 支持复用外部 `RemoteMemory` 并以纯托管缓冲零 `AllocHGlobal` 打包 `TVITEMW`；`WaitComputation` 缩短 settle 至 `0.12s`、前 `0.5s` 用 `15ms` 步长并降低稳定期弹窗全扫描频率（进/出 settle 必扫）；`MethodLibrary` 增加 `.mth` 解析结果缓存、校准 JSON 文件戳缓存与优先短路；起刀点探测增加 `(mainHwnd, btnStart, btnInsert)` 句柄缓存并改用 `ThreadPool` 派发，执行入口复用缓存主窗口句柄并精简重复前台校验。
 
 ## V3.0.0（已封版正式版 · 2026-12-29）
 

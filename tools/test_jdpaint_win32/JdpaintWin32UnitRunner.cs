@@ -695,6 +695,196 @@ namespace PureCS.Jdpaint.Tests
             }
         }
 
+        private static void TestSharedRemoteMemoryLifecycle()
+        {
+            WindowInfo win = new WindowInfo(IntPtr.Zero, IntPtr.Zero, "Fake", 0);
+            RemoteMemory shared = new RemoteMemory(0);
+
+            TemplateDialog ctorDialog = new TemplateDialog(win, IntPtr.Zero, IntPtr.Zero, shared);
+            Check("TemplateDialog(shared) OwnsMemory=false", !ctorDialog.OwnsMemory, "expected false");
+            ctorDialog.Close();
+            ctorDialog.Dispose();
+            CheckEqual("TemplateDialog(shared) Close/Dispose skips shared.Close", 0, shared.CloseCallCount);
+
+            TemplateDialog attachDialog = new TemplateDialog(win, IntPtr.Zero, IntPtr.Zero);
+            Check("TemplateDialog() OwnsMemory=true", attachDialog.OwnsMemory, "expected true");
+            attachDialog.AttachSharedMemory(shared);
+            Check("AttachSharedMemory sets OwnsMemory=false", !attachDialog.OwnsMemory, "expected false");
+            attachDialog.AttachSharedMemory(shared);
+            Check("AttachSharedMemory idempotent OwnsMemory=false", !attachDialog.OwnsMemory, "expected false");
+            attachDialog.Close();
+            attachDialog.Dispose();
+            CheckEqual("Attached shared memory not closed by dialog", 0, shared.CloseCallCount);
+
+            shared.Dispose();
+            CheckEqual("Owner Dispose closes shared memory once", 1, shared.CloseCallCount);
+        }
+
+        private static void TestPackTvItemWLayoutMatchesMarshal()
+        {
+            TVITEMW item = new TVITEMW();
+            item.mask = 0x11223344U;
+            item.hItem = 0x89ABCDEFU;
+            item.state = 0x55667788U;
+            item.stateMask = 0xF0E1D2C3U;
+            item.pszText = 0x12345678U;
+            item.cchTextMax = 512;
+            item.iImage = -1;
+            item.iSelectedImage = -123456;
+            item.cChildren = 7;
+            item.lParam = 0xDEADBEEFU;
+
+            int size = Marshal.SizeOf(typeof(TVITEMW));
+            CheckEqual("TVITEMW Marshal.SizeOf == 40", 40, size);
+
+            byte[] expected = new byte[size];
+            IntPtr ptr = Marshal.AllocHGlobal(size);
+            try
+            {
+                Marshal.StructureToPtr(item, ptr, false);
+                Marshal.Copy(ptr, expected, 0, size);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(ptr);
+            }
+
+            byte[] actual = TemplateDialog.PackTvItemW(item);
+            CheckEqual("PackTvItemW length == 40", 40, actual.Length);
+            bool same = true;
+            for (int i = 0; i < size; i++)
+            {
+                if (expected[i] != actual[i])
+                {
+                    same = false;
+                    break;
+                }
+            }
+            Check("PackTvItemW matches Marshal.StructureToPtr byte-for-byte", same, "byte mismatch");
+
+            byte[] reused = new byte[40];
+            TemplateDialog.PackTvItemWInto(item, reused);
+            TVITEMW zeroItem = new TVITEMW();
+            zeroItem.mask = PathTemplateConsts.TVIF_TEXT;
+            zeroItem.hItem = 99U;
+            TemplateDialog.PackTvItemWInto(zeroItem, reused);
+            CheckEqual("PackTvItemWInto overwrites stale lParam", 0, (int)BitConverter.ToUInt32(reused, 36));
+            CheckEqual("PackTvItemWInto writes hItem", 99, (int)BitConverter.ToUInt32(reused, 4));
+        }
+
+        private static byte[] BuildMinimalMthBytes(string groupName, string methodName)
+        {
+            Encoding gbk = Encoding.GetEncoding(936);
+            int total = MethodLibrary.MTH_DATA_START + MethodLibrary.MTH_GROUP_SIZE + MethodLibrary.MTH_METHOD_SIZE;
+            byte[] data = new byte[total];
+            Array.Copy(MethodLibrary.MAGIC, 0, data, 0, MethodLibrary.MAGIC.Length);
+            Array.Copy(BitConverter.GetBytes(1), 0, data, 188, 4);
+
+            int gOff = MethodLibrary.MTH_DATA_START;
+            byte[] gBytes = gbk.GetBytes(groupName);
+            Array.Copy(gBytes, 0, data, gOff, Math.Min(59, gBytes.Length));
+            Array.Copy(BitConverter.GetBytes(1), 0, data, gOff + 160, 4);
+
+            int mOff = gOff + MethodLibrary.MTH_GROUP_SIZE;
+            byte[] mBytes = gbk.GetBytes(methodName);
+            Array.Copy(mBytes, 0, data, mOff, Math.Min(59, mBytes.Length));
+            return data;
+        }
+
+        private static void TestMethodLibraryCachesAndCalibrationShortCircuit()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "purecs_ml_cache_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            string mthPath = Path.Combine(tempDir, "Method.mth");
+            SettingsFolderProvider prevOverride = ToolLibraryReader.SettingsFolderOverride;
+            ToolLibraryReader.SettingsFolderOverride = delegate { return tempDir; };
+            try
+            {
+                File.WriteAllBytes(mthPath, BuildMinimalMthBytes("测试组", "测试方法"));
+                MethodLibrary.ClearMthCache();
+                MethodLibrary.ClearCalibrationCache();
+                MethodLibrary.MthParseCallCount = 0;
+                MethodLibrary.CalStoreDiskReadCount = 0;
+
+                List<MthMethodRecord> r1 = MethodLibrary.ReadMthMethodsCached(mthPath);
+                CheckEqual("ReadMthMethodsCached count", 1, r1.Count);
+                CheckEqual("ReadMthMethodsCached group", "测试组", r1[0].GroupName);
+                CheckEqual("ReadMthMethodsCached method", "测试方法", r1[0].MethodName);
+                CheckEqual("First ReadMthMethodsCached parses once", 1, MethodLibrary.MthParseCallCount);
+
+                r1.Clear();
+                List<MthMethodRecord> r2 = MethodLibrary.ReadMthMethodsCached(mthPath);
+                CheckEqual("Mutating returned list does not pollute cache", 1, r2.Count);
+                CheckEqual("Second ReadMthMethodsCached hits parsed cache", 1, MethodLibrary.MthParseCallCount);
+
+                List<TemplateDetailGroup> calGroups = new List<TemplateDetailGroup>();
+                calGroups.Add(new TemplateDetailGroup("1 校准概要", new KeyValuePair<string, string>[]
+                {
+                    new KeyValuePair<string, string>("模板名称", "测试组"),
+                    new KeyValuePair<string, string>("值", "v1")
+                }, 2));
+                Check("SaveCalibratedTemplateDetails v1", MethodLibrary.SaveCalibratedTemplateDetails("测试组", calGroups, mthPath), "save failed");
+
+                MethodLibrary.CalStoreDiskReadCount = 0;
+                CalibratedDetailsResult c1 = MethodLibrary.LoadCalibratedTemplateDetails("测试组", mthPath);
+                Check("LoadCalibratedTemplateDetails v1 hit", c1.Groups != null && c1.Groups.Count == 1, "missing groups");
+                CheckEqual("First calibration load reads disk once", 1, MethodLibrary.CalStoreDiskReadCount);
+
+                CalibratedDetailsResult c2 = MethodLibrary.LoadCalibratedTemplateDetails("测试组", mthPath);
+                Check("LoadCalibratedTemplateDetails v1 cached", c2.Groups != null && c2.Groups.Count == 1, "missing groups");
+                CheckEqual("Second calibration load hits cache", 1, MethodLibrary.CalStoreDiskReadCount);
+
+                Dictionary<string, object> storeCopy = MethodLibrary.ReadCalibrationStore();
+                storeCopy["POLLUTE"] = "X";
+                Dictionary<string, object> storeCheck = MethodLibrary.ReadCalibrationStore();
+                Check("ReadCalibrationStore returns copy", !storeCheck.ContainsKey("POLLUTE"), "cache polluted");
+                CheckEqual("ReadCalibrationStore uses cache", 1, MethodLibrary.CalStoreDiskReadCount);
+
+                // Short-circuit: clear mth cache, preferCalibrated=true must not parse .mth
+                MethodLibrary.ClearMthCache();
+                MethodLibrary.MthParseCallCount = 0;
+                TemplateDetailResult sc = MethodLibrary.ParseNativeTemplateDetailsWithSource(
+                    "测试组", new string[] { mthPath }, null, null, null, true);
+                CheckEqual("Short-circuit SourceKind == calibrated", "calibrated", sc.SourceKind);
+                CheckEqual("Short-circuit skipped .mth parse", 0, MethodLibrary.MthParseCallCount);
+
+                // Save invalidates calibration cache
+                List<TemplateDetailGroup> calGroups2 = new List<TemplateDetailGroup>();
+                calGroups2.Add(new TemplateDetailGroup("1 校准概要", new KeyValuePair<string, string>[]
+                {
+                    new KeyValuePair<string, string>("模板名称", "测试组"),
+                    new KeyValuePair<string, string>("值", "v2")
+                }, 2));
+                Check("SaveCalibratedTemplateDetails v2", MethodLibrary.SaveCalibratedTemplateDetails("测试组", calGroups2, mthPath), "save v2 failed");
+                CalibratedDetailsResult c3 = MethodLibrary.LoadCalibratedTemplateDetails("测试组", mthPath);
+                CheckEqual("Save invalidates calibration cache", "v2", c3.Groups[0].Rows[1].Value);
+                CheckEqual("Reload after save reads disk once more", 2, MethodLibrary.CalStoreDiskReadCount);
+
+                // preferCalibrated=false parses .mth
+                TemplateDetailResult mthRes = MethodLibrary.ParseNativeTemplateDetailsWithSource(
+                    "测试组", new string[] { mthPath }, null, null, null, false);
+                CheckEqual("preferCalibrated=false SourceKind == mth", "mth", mthRes.SourceKind);
+                CheckEqual("preferCalibrated=false parses .mth once", 1, MethodLibrary.MthParseCallCount);
+            }
+            finally
+            {
+                ToolLibraryReader.SettingsFolderOverride = prevOverride;
+                MethodLibrary.ClearMthCache();
+                MethodLibrary.ClearCalibrationCache();
+                if (Directory.Exists(tempDir))
+                {
+                    try
+                    {
+                        Directory.Delete(tempDir, true);
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine("Cleanup warning: " + ex.Message);
+                    }
+                }
+            }
+        }
+
         private static int Main()
         {
             _passed = 0;
@@ -708,6 +898,9 @@ namespace PureCS.Jdpaint.Tests
             TestPathTemplateTreeLogic();
             TestSelectionProgressAndValidation();
             TestConfigPersistence();
+            TestSharedRemoteMemoryLifecycle();
+            TestPackTvItemWLayoutMatchesMarshal();
+            TestMethodLibraryCachesAndCalibrationShortCircuit();
 
             Console.WriteLine(string.Format("TOTAL: passed={0} failed={1}", _passed, _failed));
             return _failed == 0 ? 0 : 1;

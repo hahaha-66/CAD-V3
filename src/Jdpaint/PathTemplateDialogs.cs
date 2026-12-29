@@ -74,23 +74,55 @@ namespace PureCS.Jdpaint
     }
 
     // V2 Source: src/jdpaint_samecolor/path_template_dialogs.py:56-267 (TemplateDialog)
-    public class TemplateDialog
+    public class TemplateDialog : IDisposable
     {
+        private static readonly byte[] EmptyUtf16Null = new byte[] { 0x00, 0x00 };
+        private const int TvItemWSize = 40;
+
         private readonly WindowInfo _window;
         private readonly IntPtr _hwnd;
         private readonly IntPtr _tree;
         private RemoteMemory _remote;
+        private bool _ownsMemory;
+        private byte[] _tvItemBuffer;
 
         public WindowInfo Window { get { return _window; } }
         public IntPtr Hwnd { get { return _hwnd; } }
         public IntPtr Tree { get { return _tree; } }
+        internal bool OwnsMemory { get { return _ownsMemory; } }
 
         public TemplateDialog(WindowInfo window, IntPtr hwnd, IntPtr tree)
+            : this(window, hwnd, tree, null)
+        {
+        }
+
+        public TemplateDialog(WindowInfo window, IntPtr hwnd, IntPtr tree, RemoteMemory sharedMemory)
         {
             _window = window;
             _hwnd = hwnd;
             _tree = tree;
-            _remote = null;
+            _remote = sharedMemory;
+            _ownsMemory = (sharedMemory == null);
+            _tvItemBuffer = new byte[TvItemWSize];
+        }
+
+        public void AttachSharedMemory(RemoteMemory sharedMemory)
+        {
+            if (sharedMemory == null)
+            {
+                return;
+            }
+            if (ReferenceEquals(_remote, sharedMemory))
+            {
+                _ownsMemory = false;
+                return;
+            }
+            if (_remote != null && _ownsMemory)
+            {
+                _remote.Close();
+            }
+            _remote = sharedMemory;
+            _ownsMemory = false;
         }
 
         // V2 Source: src/jdpaint_samecolor/path_template_dialogs.py:63-65 (is_open)
@@ -106,6 +138,7 @@ namespace PureCS.Jdpaint
             {
                 _remote = new RemoteMemory(_window.Pid);
                 _remote.Open();
+                _ownsMemory = true;
             }
             return _remote;
         }
@@ -114,11 +147,18 @@ namespace PureCS.Jdpaint
         public virtual void Close()
         {
             RemoteMemory remote = _remote;
+            bool owns = _ownsMemory;
             _remote = null;
-            if (remote != null)
+            _ownsMemory = true;
+            if (remote != null && owns)
             {
                 remote.Close();
             }
+        }
+
+        public void Dispose()
+        {
+            Close();
         }
 
         // V2 Source: src/jdpaint_samecolor/path_template_dialogs.py:79-85 (_next_item)
@@ -156,9 +196,13 @@ namespace PureCS.Jdpaint
             item.cChildren = 0;
             item.lParam = 0;
 
-            byte[] header = PackTvItemW(item);
-            remote.Write(0, header);
-            remote.Write(textOffset, new byte[] { 0x00, 0x00 });
+            if (_tvItemBuffer == null || _tvItemBuffer.Length != TvItemWSize)
+            {
+                _tvItemBuffer = new byte[TvItemWSize];
+            }
+            PackTvItemWInto(item, _tvItemBuffer);
+            remote.Write(0, _tvItemBuffer);
+            remote.Write(textOffset, EmptyUtf16Null);
 
             UIntPtr result;
             bool ok = Win32Input.MessageTimeout(
@@ -177,21 +221,34 @@ namespace PureCS.Jdpaint
             return DecodeUtf16NullTerminated(raw);
         }
 
+        private static void WriteUInt32LE(byte[] buf, int offset, uint value)
+        {
+            buf[offset] = (byte)(value & 0xFF);
+            buf[offset + 1] = (byte)((value >> 8) & 0xFF);
+            buf[offset + 2] = (byte)((value >> 16) & 0xFF);
+            buf[offset + 3] = (byte)((value >> 24) & 0xFF);
+        }
+
+        // Pure managed TVITEMW packing (10 x 32-bit fields = 40 bytes on both x86 and x64).
+        internal static void PackTvItemWInto(TVITEMW item, byte[] bytes)
+        {
+            WriteUInt32LE(bytes, 0, item.mask);
+            WriteUInt32LE(bytes, 4, item.hItem);
+            WriteUInt32LE(bytes, 8, item.state);
+            WriteUInt32LE(bytes, 12, item.stateMask);
+            WriteUInt32LE(bytes, 16, item.pszText);
+            WriteUInt32LE(bytes, 20, unchecked((uint)item.cchTextMax));
+            WriteUInt32LE(bytes, 24, unchecked((uint)item.iImage));
+            WriteUInt32LE(bytes, 28, unchecked((uint)item.iSelectedImage));
+            WriteUInt32LE(bytes, 32, unchecked((uint)item.cChildren));
+            WriteUInt32LE(bytes, 36, item.lParam);
+        }
+
         // V2 Source: src/jdpaint_samecolor/path_template_dialogs.py:90-97 (struct.pack TVITEMW)
         internal static byte[] PackTvItemW(TVITEMW item)
         {
-            int size = Marshal.SizeOf(typeof(TVITEMW));
-            byte[] bytes = new byte[size];
-            IntPtr ptr = Marshal.AllocHGlobal(size);
-            try
-            {
-                Marshal.StructureToPtr(item, ptr, false);
-                Marshal.Copy(ptr, bytes, 0, size);
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(ptr);
-            }
+            byte[] bytes = new byte[TvItemWSize];
+            PackTvItemWInto(item, bytes);
             return bytes;
         }
 

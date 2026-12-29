@@ -529,6 +529,52 @@ namespace PureCS.Jdpaint
             return false;
         }
 
+        private static void InspectDialogForOpen(
+            IntPtr dialog,
+            out IntPtr tree,
+            out bool looksLikeTemplate,
+            out string staticText)
+        {
+            tree = PathTemplateConsts.GetDlgItem(dialog, PathTemplateConsts.TEMPLATE_TREE_ID);
+            if (tree != IntPtr.Zero)
+            {
+                looksLikeTemplate = true;
+                staticText = string.Empty;
+                return;
+            }
+            looksLikeTemplate = false;
+            List<string> lines = new List<string>();
+            Dictionary<string, bool> seen = new Dictionary<string, bool>();
+            List<IntPtr> children = Descendants(dialog);
+            for (int i = 0; i < children.Count; i++)
+            {
+                IntPtr child = children[i];
+                if (Win32Input.ClassName(child) == "SysTreeView32")
+                {
+                    if (tree == IntPtr.Zero)
+                    {
+                        tree = child;
+                    }
+                    looksLikeTemplate = true;
+                }
+                string text = Win32Input.WindowText(child);
+                if (!looksLikeTemplate && !string.IsNullOrEmpty(text))
+                {
+                    if (text.IndexOf("添加组", StringComparison.Ordinal) >= 0 ||
+                        text.IndexOf("类型过滤", StringComparison.Ordinal) >= 0)
+                    {
+                        looksLikeTemplate = true;
+                    }
+                }
+                if (Win32Input.IsVisible(child) && !string.IsNullOrEmpty(text) && !seen.ContainsKey(text))
+                {
+                    seen[text] = true;
+                    lines.Add(text);
+                }
+            }
+            staticText = string.Join("\n", lines.ToArray());
+        }
+
         // V2 Source: src/jdpaint_samecolor/path_template.py:436-484 (open_template_dialog)
         public static TemplateDialog OpenTemplateDialog(
             WindowInfo window,
@@ -538,18 +584,25 @@ namespace PureCS.Jdpaint
         {
             uint pid = window.Pid;
             List<IntPtr> existing = VisibleTopDialogs(pid);
+            string firstExistingText = string.Empty;
             for (int i = 0; i < existing.Count; i++)
             {
-                IntPtr tree = FindTemplateTree(existing[i]);
+                IntPtr tree;
+                bool looksLike;
+                string text;
+                InspectDialogForOpen(existing[i], out tree, out looksLike, out text);
                 if (tree != IntPtr.Zero)
                 {
                     return new TemplateDialog(window, existing[i], tree);
                 }
+                if (i == 0)
+                {
+                    firstExistingText = text;
+                }
             }
             if (existing.Count > 0)
             {
-                string text = DialogStaticText(existing[0]);
-                throw new TemplateError("精雕当前有其他对话框，请先关闭：\n" + text);
+                throw new TemplateError("精雕当前有其他对话框，请先关闭：\n" + firstExistingText);
             }
             if (!Win32Defs.PostMessageW(
                 window.Main,
@@ -583,10 +636,15 @@ namespace PureCS.Jdpaint
                     }
                 }
                 List<IntPtr> dialogs = VisibleTopDialogs(pid);
+                bool[] looksFlags = new bool[dialogs.Count];
+                string[] dialogTexts = new string[dialogs.Count];
                 for (int i = 0; i < dialogs.Count; i++)
                 {
                     IntPtr hwnd = dialogs[i];
-                    IntPtr tree = FindTemplateTree(hwnd);
+                    IntPtr tree;
+                    bool looksLike;
+                    string text;
+                    InspectDialogForOpen(hwnd, out tree, out looksLike, out text);
                     if (tree != IntPtr.Zero)
                     {
                         if (log != null)
@@ -595,17 +653,19 @@ namespace PureCS.Jdpaint
                         }
                         return new TemplateDialog(window, hwnd, tree);
                     }
+                    looksFlags[i] = looksLike;
+                    dialogTexts[i] = text;
                 }
                 for (int i = 0; i < dialogs.Count; i++)
                 {
-                    IntPtr hwnd = dialogs[i];
-                    if (LooksLikeTemplateDialog(hwnd))
+                    if (looksFlags[i])
                     {
                         continue;
                     }
-                    string text = DialogStaticText(hwnd);
+                    string text = dialogTexts[i];
                     if (!string.IsNullOrEmpty(text))
                     {
+                        IntPtr hwnd = dialogs[i];
                         long key = hwnd.ToInt64();
                         double since;
                         if (!errorSince.TryGetValue(key, out since))

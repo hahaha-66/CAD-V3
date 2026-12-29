@@ -248,7 +248,6 @@ namespace PureCS.Ui.Jdpaint
         private void HandleClickStartpoint(int sx, int sy)
         {
             if (_hotkeyPaused || _closing || _busy || !_config.ClickStartpointEnabled) return;
-            if (!HotkeyManager.IsJdpaintForeground()) return;
             long nowTicks = DateTime.UtcNow.Ticks;
             if (nowTicks - _clickLastTriggerTicks < TimeSpan.TicksPerMillisecond * 500) return;
             _clickLastTriggerTicks = nowTicks;
@@ -318,7 +317,6 @@ namespace PureCS.Ui.Jdpaint
         private void OnGlobalHotkeyPressed()
         {
             if (_hotkeyPaused || _closing) return;
-            if (!HotkeyManager.IsJdpaintForeground()) return;
             long nowTicks = DateTime.UtcNow.Ticks;
             if (nowTicks - _hotkeyLastTriggerTicks < TimeSpan.TicksPerMillisecond * 500) return;
             _hotkeyLastTriggerTicks = nowTicks;
@@ -497,12 +495,36 @@ namespace PureCS.Ui.Jdpaint
 
             StartBackgroundTask("generate_template", delegate
             {
-                WindowInfo w = Win32Input.FindMainWindow(0);
-                if (w == null || !Win32Defs.IsWindow(w.Main))
+                WindowInfo w = null;
+                IntPtr cachedMain = StartpointClick.CachedJdpaintMainWindow();
+                if (cachedMain != IntPtr.Zero && Win32Defs.IsWindow(cachedMain) && Win32Input.IsVisible(cachedMain))
                 {
-                    throw new TemplateError("未检测到 JDPaint 5.21 主窗口，请先打开图纸并选中图形。");
+                    string cachedTitle = Win32Input.WindowText(cachedMain);
+                    uint cachedPid = Win32Input.WindowPid(cachedMain);
+                    if (!string.IsNullOrEmpty(cachedTitle) && Win32Input.TitleIsJdpaint521(cachedTitle) && cachedPid != 0)
+                    {
+                        WindowInfo candidate = new WindowInfo(cachedMain, IntPtr.Zero, cachedTitle, cachedPid);
+                        try
+                        {
+                            Win32Input.EnsureSameDrawing(candidate);
+                            w = candidate;
+                        }
+                        catch (WindowError ex)
+                        {
+                            Trace.TraceInformation("Cached JDPaint window invalid, falling back: " + ex.Message);
+                            w = null;
+                        }
+                    }
                 }
-                Win32Input.EnsureSameDrawing(w);
+                if (w == null)
+                {
+                    w = Win32Input.FindMainWindow(0);
+                    if (w == null || !Win32Defs.IsWindow(w.Main))
+                    {
+                        throw new TemplateError("未检测到 JDPaint 5.21 主窗口，请先打开图纸并选中图形。");
+                    }
+                    Win32Input.EnsureSameDrawing(w);
+                }
                 return PathTemplate.ApplyTemplate(
                     w,
                     tplName,
