@@ -15,6 +15,13 @@
 
 ## 修复记录（按时间倒序）
 
+### [2026-12-30] V3.0.3 — 清零 3 处存量 UI 布局缺陷（FaultAdvisorForm 重叠、LogViewerForm 与 QuickParamDialog 标签截断）
+- **模块**：`src/Ui/FaultAdvisorForm.cs`、`src/Ui/LogViewerForm.cs`、`src/Ui/QuickParamDialog.cs`
+- **现象**：（1）`FaultAdvisorForm` 列表中 `CAD定位` 按钮与左侧文本容器在全部 2 主题×3 字号×2 项共 12 处重叠；（2）`LogViewerForm` 的 `搜索：` 在 `large`/`xlarge` 截断、`11号` 在 `xlarge` 截断（共 6 处）；（3）`QuickParamDialog:inset` 的 `自定义：` 在 `xlarge` 截断（2 处）。
+- **根因**：`BuildItemRow` 先加 `DockStyle.Right` 后加 `DockStyle.Fill` 导致 Dock 顺序反转；`LogViewerForm` 的 `_searchLbl`/`_zoomLbl` 与 `QuickParamDialog` 的 `customLbl` 使用固定像素宽未随当前字体测量。
+- **修改**：`src/Ui/FaultAdvisorForm.cs`（先加 `textCol` 后加 `locBtn` 并加右侧 `S(8)` 内边距）、`src/Ui/LogViewerForm.cs`（新增 `SyncDynamicLabelWidths()` 于 `RefreshFonts()` 中按 `TextRenderer.MeasureText` 更新 `_searchLbl` 与 `_zoomLbl` 宽度）、`src/Ui/QuickParamDialog.cs`（按字体测量放大 `customLbl` 并联动调整输入框、按钮与窗体宽度）、`tools/test_ui_matrix/ui_layout_baseline.tsv`（清零全部 20 条基线）。
+- **验证**：先红后绿——清空基线后 `tools\test_ui_matrix\compile_check.ps1` 实测 `Failures=20`（退出码 1）；修复后重跑 `MATRIX=0, EXTRA=0, TOTAL=168 Views / 36348 GeometryChecks / Failures=0`（退出码 0）。
+
 ### [2026-12-29] V3.0.1 — 修复精雕悬浮窗每 1.2s 重复重建下拉框、折叠态滚轮/ToolTip 失灵及直点按钮文案硬编码 `(免Alt)`
 - **所属任务/模块**：精雕模板悬浮窗与状态轮询（`src/Ui/Jdpaint/JdpaintFloatingBarForm.cs`、`src/Ui/Jdpaint/JdpaintHomePanel.Floating.cs`）。
 - **问题现象**：（1）精雕运行且悬浮窗显示时，每 1.2s 轮询重复调用 `SyncFloatingBarState()` → `SetChoices()` 执行 `Items.Clear()` 并重建下拉项导致潜在闪烁与重绘；（2）悬浮窗折叠成小条后滚轮切模板失效，且切换模板后折叠态悬停提示停留在旧模板名；（3）直点按钮未开启文案写死 `开启左键直点 (免Alt)`，不随自定义触发键更新。

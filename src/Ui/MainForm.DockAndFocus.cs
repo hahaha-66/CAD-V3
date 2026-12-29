@@ -32,14 +32,110 @@ namespace PureCS.Ui
         private void InitDockAndFocus()
         {
             SyncWindowDockFromSettings();
+            if (_tabBar != null && !_tabBar.IsDisposed) _tabBar.Paint += OnTabBarDividerPaint;
             Resize += OnDockFormResize;
             Shown += OnDockFormShown;
         }
 
         private void DetachDockAndFocusEvents()
         {
+            if (_tabBar != null && !_tabBar.IsDisposed) _tabBar.Paint -= OnTabBarDividerPaint;
             Resize -= OnDockFormResize;
             Shown -= OnDockFormShown;
+        }
+
+        private void OnTabBarDividerPaint(object sender, PaintEventArgs e)
+        {
+            if (_tabBar == null || _tabBar.IsDisposed || _tabBar.Height <= 2) return;
+            using (Pen pen = new Pen(_pal.Divider, 1.0f))
+            {
+                e.Graphics.DrawLine(pen, 0, _tabBar.Height - 1, _tabBar.Width - 1, _tabBar.Height - 1);
+            }
+        }
+
+        private static Control GetDeepActiveControl(ContainerControl root)
+        {
+            Control cur = root != null ? root.ActiveControl : null;
+            while (cur is ContainerControl)
+            {
+                ContainerControl cc = (ContainerControl)cur;
+                if (cc.ActiveControl == null) break;
+                cur = cc.ActiveControl;
+            }
+            return cur;
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            Keys keyCode = keyData & Keys.KeyCode;
+            bool hasModifiers = (keyData & (Keys.Control | Keys.Alt | Keys.Shift)) != Keys.None;
+
+            if (_activePage == PAGE_CUT && _cadHomeGrid != null && !_cadHomeGrid.IsDisposed)
+            {
+                Control activeLeaf = GetDeepActiveControl(this);
+                bool inTextBox = activeLeaf is TextBoxBase;
+                ComboBox activeCombo = activeLeaf as ComboBox;
+                bool inCombo = activeCombo != null;
+                bool comboDropped = activeCombo != null && activeCombo.DroppedDown;
+
+                if (keyCode == Keys.Escape && !hasModifiers)
+                {
+                    if (comboDropped)
+                    {
+                        return base.ProcessCmdKey(ref msg, keyData);
+                    }
+                    if (_cadHomeGrid.HasExpandedInlineEditor)
+                    {
+                        _cadHomeGrid.CollapseInlineEditor();
+                        return true;
+                    }
+                    if (_busy)
+                    {
+                        RaiseCancelRequested();
+                        return true;
+                    }
+                    if (_cadHomeGrid.SelectedIndex >= 0)
+                    {
+                        _cadHomeGrid.ClearSelection();
+                        return true;
+                    }
+                }
+
+                if (inTextBox || inCombo)
+                {
+                    return base.ProcessCmdKey(ref msg, keyData);
+                }
+
+                if (!_busy && !hasModifiers)
+                {
+                    if (keyCode == Keys.Down)
+                    {
+                        _cadHomeGrid.MoveSelection(1);
+                        return true;
+                    }
+                    if (keyCode == Keys.Up)
+                    {
+                        _cadHomeGrid.MoveSelection(-1);
+                        return true;
+                    }
+                    bool inButton = activeLeaf is ButtonBase;
+                    if (!inButton && keyCode == Keys.Enter && _cadHomeGrid.SelectedIndex >= 0)
+                    {
+                        _cadHomeGrid.TriggerSelectedTask();
+                        return true;
+                    }
+                    if (!inButton &&
+                        (keyCode == Keys.Space || keyCode == Keys.Right) &&
+                        _cadHomeGrid.SelectedIndex >= 0 &&
+                        CadHomeGrid.IsInlineEditableTask(_cadHomeGrid.SelectedTaskId))
+                    {
+                        _cadHomeGrid.ToggleSelectedInlineEditor();
+                        return true;
+                    }
+                }
+            }
+
+            return base.ProcessCmdKey(ref msg, keyData);
         }
 
         private void SyncWindowDockFromSettings()
@@ -266,8 +362,17 @@ namespace PureCS.Ui
             {
                 int rad = (sender == _tabSlot) ? S(8) : S(6);
                 Rectangle rect = new Rectangle(0, 0, slot.Width - 1, slot.Height - 1);
+                Color slotBorder = UiDrawHelper.MixColor(_pal.SegBorder, _pal.BorderStrong, _pal.IsDark ? 0.45f : 0.35f);
                 UiDrawHelper.FillRoundedRect(g, _pal.SegBg, rect, rad);
-                UiDrawHelper.DrawRoundedRect(g, _pal.SegBorder, rect, rad, 1.0f);
+                if (rect.Width > rad * 2 + 4)
+                {
+                    Color topHi = UiDrawHelper.MixColor(_pal.SegBg, _pal.IsDark ? Color.White : Color.Black, _pal.IsDark ? 0.05f : 0.03f);
+                    using (Pen hiPen = new Pen(topHi, 1.0f))
+                    {
+                        g.DrawLine(hiPen, rect.X + rad, rect.Y + 1, rect.Right - rad, rect.Y + 1);
+                    }
+                }
+                UiDrawHelper.DrawRoundedRect(g, slotBorder, rect, rad, 1.0f);
             }
             finally
             {

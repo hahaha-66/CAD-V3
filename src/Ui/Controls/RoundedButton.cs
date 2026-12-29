@@ -148,7 +148,7 @@ namespace PureCS.Ui
             if (_variant == UiButtonVariant.Ghost)
             {
                 bg = _pressed ? pal.CardPress : (_hovered ? pal.SurfaceHover : ResolveOuterBackColor(pal));
-                border = Color.Empty;
+                border = (_hovered || _pressed) ? pal.BorderStrong : Color.Empty;
                 fg = _hovered || _pressed ? pal.Text : pal.TextSecondary;
                 return;
             }
@@ -291,11 +291,12 @@ namespace PureCS.Ui
                 if (Focused && ShowFocusCues && Enabled && Width > 6 && Height > 6)
                 {
                     Rectangle focusRect = new Rectangle(2, 2, Width - 5, Height - 5);
-                    UiDrawHelper.DrawRoundedRect(g, pal.Accent, focusRect, Math.Max(0, _cornerRadius - 2), 1.0f);
+                    UiDrawHelper.DrawFocusRing(g, focusRect, Math.Max(0, _cornerRadius - 2), pal);
                 }
 
                 string txt = Text ?? "";
                 bool hasIcon = _iconName.Length > 0;
+                int pressOffsetY = (_pressed && Enabled) ? 1 : 0;
                 TextFormatFlags flags = TextFormatFlags.VerticalCenter |
                     TextFormatFlags.SingleLine |
                     TextFormatFlags.NoPadding |
@@ -312,22 +313,22 @@ namespace PureCS.Ui
                     if (startX < 6) startX = 6;
 
                     float iconCx = startX + _iconSize * 0.5f;
-                    float iconCy = Height * 0.5f;
+                    float iconCy = Height * 0.5f + pressOffsetY;
                     VectorIcons.DrawUiIcon(g, _iconName, iconCx, iconCy, _iconSize, fg, bg, fg);
 
                     if (txt.Length > 0)
                     {
                         Rectangle textRect = new Rectangle(
                             startX + _iconSize + gap,
-                            0,
+                            pressOffsetY,
                             Math.Max(4, Width - (startX + _iconSize + gap) - 6),
-                            Height);
+                            Math.Max(1, Height - pressOffsetY));
                         TextRenderer.DrawText(g, txt, Font, textRect, fg, flags | TextFormatFlags.Left);
                     }
                 }
                 else
                 {
-                    Rectangle textRect = new Rectangle(4, 0, Math.Max(4, Width - 8), Height);
+                    Rectangle textRect = new Rectangle(4, pressOffsetY, Math.Max(4, Width - 8), Math.Max(1, Height - pressOffsetY));
                     TextRenderer.DrawText(g, txt, Font, textRect, fg, flags | TextFormatFlags.HorizontalCenter);
                 }
             }

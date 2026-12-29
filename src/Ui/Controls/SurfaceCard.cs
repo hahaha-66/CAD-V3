@@ -16,6 +16,8 @@ namespace PureCS.Ui
         private int _cornerRadius = 8;
         private bool _showShadow = true;
         private bool _useMutedSurface;
+        private bool _interactiveHover;
+        private bool _hovered;
         private Color _accentStripeColor = Color.Empty;
         private Color _borderColorOverride = Color.Empty;
         private Color _backColorOverride = Color.Empty;
@@ -69,6 +71,24 @@ namespace PureCS.Ui
                 {
                     _useMutedSurface = value;
                     BackColor = ResolveSurfaceColor(_pal);
+                    Invalidate();
+                }
+            }
+        }
+
+        public bool InteractiveHover
+        {
+            get { return _interactiveHover; }
+            set
+            {
+                if (_interactiveHover != value)
+                {
+                    _interactiveHover = value;
+                    if (!_interactiveHover && _hovered)
+                    {
+                        _hovered = false;
+                        BackColor = ResolveSurfaceColor(_pal);
+                    }
                     Invalidate();
                 }
             }
@@ -128,7 +148,38 @@ namespace PureCS.Ui
                 return _backColorOverride;
             }
             ThemePalette p = pal != null ? pal : ThemePalette.Current;
+            if (_interactiveHover && _hovered)
+            {
+                return p.CardHover;
+            }
             return _useMutedSurface ? p.SurfaceAlt : p.CardBg;
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            base.OnMouseEnter(e);
+            if (_interactiveHover && !_hovered)
+            {
+                _hovered = true;
+                BackColor = ResolveSurfaceColor(_pal);
+                Invalidate();
+            }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (_interactiveHover && _hovered)
+            {
+                bool stillInside = IsHandleCreated && !IsDisposed && Visible &&
+                    ClientRectangle.Contains(PointToClient(Control.MousePosition));
+                if (!stillInside)
+                {
+                    _hovered = false;
+                    BackColor = ResolveSurfaceColor(_pal);
+                    Invalidate();
+                }
+            }
         }
 
         private Color ResolveOuterColor(ThemePalette pal)
@@ -170,7 +221,9 @@ namespace PureCS.Ui
                 }
 
                 Color fill = ResolveSurfaceColor(pal);
-                Color border = _borderColorOverride.IsEmpty ? pal.CardBorder : _borderColorOverride;
+                Color border = _borderColorOverride.IsEmpty
+                    ? ((_interactiveHover && _hovered) ? pal.CardHoverBorder : pal.CardBorder)
+                    : _borderColorOverride;
                 UiDrawHelper.FillRoundedRect(g, fill, cardRect, _cornerRadius);
                 UiDrawHelper.DrawRoundedRect(g, border, cardRect, _cornerRadius, 1.0f);
 

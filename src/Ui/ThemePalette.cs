@@ -155,6 +155,15 @@ namespace PureCS.Ui
         public readonly Color StatusDangerBg;
         public readonly Color StatusRunningBg;
 
+        public readonly Color FocusRing;
+        public readonly Color FocusRingSoft;
+        public readonly Color KeyCapBg;
+        public readonly Color KeyCapBorder;
+        public readonly Color KeyCapFg;
+        public readonly Color ToggleOffBg;
+        public readonly Color ToggleOffBorder;
+        public readonly Color ToggleKnob;
+
         private readonly Dictionary<string, Color> _byKey;
 
         /// <summary>
@@ -326,6 +335,15 @@ namespace PureCS.Ui
             StatusWarningBg = map["status_warning_bg"];
             StatusDangerBg = map["status_danger_bg"];
             StatusRunningBg = map["status_running_bg"];
+
+            FocusRing = map["focus_ring"];
+            FocusRingSoft = map["focus_ring_soft"];
+            KeyCapBg = map["keycap_bg"];
+            KeyCapBorder = map["keycap_border"];
+            KeyCapFg = map["keycap_fg"];
+            ToggleOffBg = map["toggle_off_bg"];
+            ToggleOffBorder = map["toggle_off_border"];
+            ToggleKnob = map["toggle_knob"];
         }
 
         private static Color Hex(string value)
@@ -335,7 +353,7 @@ namespace PureCS.Ui
 
         private static ThemePalette BuildLight()
         {
-            // T3 Code Studio Zinc light theme (84 semantic keys preserved)
+            // T3 Code Studio Zinc light theme (92 semantic keys: 84 base + 8 focus/keycap/toggle)
             Dictionary<string, Color> m = new Dictionary<string, Color>(StringComparer.Ordinal);
             m["bg"] = Hex("#FAFAFA");
             m["head_bg"] = Hex("#FFFFFF");
@@ -421,12 +439,20 @@ namespace PureCS.Ui
             m["status_warning_bg"] = Hex("#B45309");
             m["status_danger_bg"] = Hex("#B91C1C");
             m["status_running_bg"] = Hex("#D97706");
+            m["focus_ring"] = Hex("#2563EB");
+            m["focus_ring_soft"] = Color.FromArgb(56, 37, 99, 235);
+            m["keycap_bg"] = Hex("#F4F4F6");
+            m["keycap_border"] = Hex("#D4D4DC");
+            m["keycap_fg"] = Hex("#3F3F4B");
+            m["toggle_off_bg"] = Hex("#D4D4DC");
+            m["toggle_off_border"] = Hex("#B8B8C6");
+            m["toggle_knob"] = Hex("#FFFFFF");
             return new ThemePalette(MODE_LIGHT, m);
         }
 
         private static ThemePalette BuildDark()
         {
-            // T3 Code Obsidian Zinc dark theme (84 semantic keys preserved)
+            // T3 Code Obsidian Zinc dark theme (92 semantic keys: 84 base + 8 focus/keycap/toggle)
             Dictionary<string, Color> m = new Dictionary<string, Color>(StringComparer.Ordinal);
             m["bg"] = Hex("#09090B");
             m["head_bg"] = Hex("#0F0F12");
@@ -512,6 +538,14 @@ namespace PureCS.Ui
             m["status_warning_bg"] = Hex("#FBBF24");
             m["status_danger_bg"] = Hex("#F87171");
             m["status_running_bg"] = Hex("#F59E0B");
+            m["focus_ring"] = Hex("#60A5FA");
+            m["focus_ring_soft"] = Color.FromArgb(72, 96, 165, 250);
+            m["keycap_bg"] = Hex("#1E1E26");
+            m["keycap_border"] = Hex("#343442");
+            m["keycap_fg"] = Hex("#C8C8D4");
+            m["toggle_off_bg"] = Hex("#2E2E3A");
+            m["toggle_off_border"] = Hex("#444456");
+            m["toggle_knob"] = Hex("#FAFAFA");
             return new ThemePalette(MODE_DARK, m);
         }
 

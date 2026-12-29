@@ -2,6 +2,13 @@
 
 > 根目录仅保留最近 5 版极简摘要；每版未完成 XP SP3 虚拟机终验封版前须标注“开发联调中 / 未封版”。
 
+## V3.0.3（开发联调中 / 未封版）
+
+- **阶段 1a 已完成**：修复 `FaultAdvisorForm` Dock 顺序重叠、`LogViewerForm` 与 `QuickParamDialog` 大字号标签截断，`test_ui_matrix` 168 视图存量告警从 `20 -> 0` 清零。
+- **阶段 1b 已完成**：`ThemePalette` 扩展至 92 语义色键（新增 `FocusRing*`/`KeyCap*`/`Toggle*`），`UiDrawHelper` 新增焦点环/键帽/左侧选中指示条，升级 `RoundedButton`/`ModernInputs`/`SurfaceCard`，新增 `ModernToggleSwitch` 胶囊开关。
+- **阶段 2a/2b 已完成**：`MainForm` + `CadHomeGrid` 补齐 `ProcessCmdKey` 全键盘导航、数字键帽 `1~8`、手风琴左侧引导条与自动焦点流转；`JdpaintHomePanel` 与 `JdpaintFloatingBarForm` 实现 `BarVisualState` 状态快照严格 diff 零闪烁渲染、折叠态状态圆点与键帽提示。
+- **当前状态**：开发联调中 / 未封版，待阶段 3/4 与实测完成后再封版。
+
 ## V3.0.2（已封版正式版 · 2026-12-29）
 
 - **Phase 0 已完成**：新增能力白名单棘轮基线（`tools\capability_baseline.json`）、文档同步单源化（`tools\_common.ps1` / `static_check.ps1` / `bump_version.ps1` / `release.ps1` / `build.ps1`）及 14 组离线单元测试脱钩，离线测试达 **24/24（0 SKIP）**。

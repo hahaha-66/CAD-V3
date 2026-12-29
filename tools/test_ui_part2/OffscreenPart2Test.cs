@@ -37,6 +37,7 @@ namespace PureCS.UiPart2Test
                 TestQuickParamDialog();
                 TestSettingsForm13PagesAndRoundTrip();
                 TestMainFormIntegration(tempSettings);
+                TestStage2aCadHomeGridKeyboardAndVisuals(tempSettings);
                 TestUiSmokeAuditorNegativeCases();
                 Console.WriteLine("ALL OFFSCREEN TESTS PASSED: " + _passed + " assertions.");
                 return 0;
@@ -446,6 +447,136 @@ namespace PureCS.UiPart2Test
             }
 
             Console.WriteLine("  [OK] MainForm (SideRail + CadHomeGrid + JDPaint slot + StatusStrip + LogViewer + Persistence + 800x600 + DualTheme)");
+        }
+
+        private static void TestStage2aCadHomeGridKeyboardAndVisuals(string settingsPath)
+        {
+            string prevMode = ThemePalette.ActiveMode;
+            string prevScale = ThemePalette.ActiveFontScale;
+            try
+            {
+                SettingsService svc = new SettingsService(settingsPath);
+                Dictionary<string, object> init = SettingsSchema.DefaultGuiSettings();
+                init["ui_theme"] = ThemePalette.MODE_LIGHT;
+                init["ui_font_scale"] = ThemePalette.FONT_SCALE_LARGE;
+
+                using (MainForm main = new MainForm(svc, init))
+                {
+                    CadHomeGrid grid = main.CadGrid;
+                    Assert(grid != null && grid.CardCount == 8, "Stage 2a grid has 8 cards");
+                    Assert(grid.SelectedIndex == -1, "Stage 2a initial SelectedIndex == -1");
+                    Assert(grid.SelectedTaskId == "", "Stage 2a initial SelectedTaskId empty");
+                    Assert(!grid.HasExpandedInlineEditor, "Stage 2a initial HasExpandedInlineEditor false");
+
+                    // MoveSelection(+1) from -1 enters index 0
+                    grid.MoveSelection(1);
+                    Assert(grid.SelectedIndex == 0, "MoveSelection(+1) from -1 selects index 0");
+                    Assert(grid.SelectedTaskId == grid.CardOrder[0], "SelectedTaskId matches CardOrder[0]");
+
+                    // MoveSelection(-1) at index 0 clamps at 0
+                    grid.MoveSelection(-1);
+                    Assert(grid.SelectedIndex == 0, "MoveSelection(-1) clamps at index 0");
+
+                    // Advance through all 8 cards and clamp at end
+                    for (int i = 1; i < grid.CardCount; i++)
+                    {
+                        grid.MoveSelection(1);
+                        Assert(grid.SelectedIndex == i, "MoveSelection(+1) reaches index " + i);
+                        Assert(grid.SelectedTaskId == grid.CardOrder[i], "SelectedTaskId matches CardOrder[" + i + "]");
+                    }
+                    grid.MoveSelection(1);
+                    Assert(grid.SelectedIndex == grid.CardCount - 1, "MoveSelection(+1) clamps at last index");
+
+                    // Step back by 1
+                    grid.MoveSelection(-1);
+                    Assert(grid.SelectedIndex == grid.CardCount - 2, "MoveSelection(-1) steps back from last index");
+
+                    // ClearSelection resets cleanly
+                    grid.ClearSelection();
+                    Assert(grid.SelectedIndex == -1, "ClearSelection resets SelectedIndex to -1");
+                    Assert(grid.SelectedTaskId == "", "ClearSelection resets SelectedTaskId to empty");
+
+                    // MoveSelection(-1) from -1 enters last card
+                    grid.MoveSelection(-1);
+                    Assert(grid.SelectedIndex == grid.CardCount - 1, "MoveSelection(-1) from -1 selects last card");
+
+                    // Non-editable row ("bh") ignores ToggleSelectedInlineEditor
+                    grid.SelectIndex(0);
+                    Assert(grid.SelectedTaskId == "bh", "SelectIndex(0) selects bh");
+                    Assert(!grid.ToggleSelectedInlineEditor(), "bh ToggleSelectedInlineEditor returns false");
+                    Assert(!grid.HasExpandedInlineEditor, "bh stays collapsed");
+
+                    // Editable row ("inset") toggles inline editor open and closed
+                    grid.SelectIndex(1);
+                    Assert(grid.SelectedTaskId == "inset", "SelectIndex(1) selects inset");
+                    Assert(grid.ToggleSelectedInlineEditor(), "inset ToggleSelectedInlineEditor opens");
+                    Assert(grid.HasExpandedInlineEditor && grid.ExpandedInlineTaskId == "inset", "inset inline editor expanded");
+                    Assert(grid.ToggleSelectedInlineEditor(), "inset ToggleSelectedInlineEditor closes");
+                    Assert(!grid.HasExpandedInlineEditor && string.IsNullOrEmpty(grid.ExpandedInlineTaskId), "inset inline editor collapsed");
+
+                    // TriggerSelectedTask fires event with selected task id
+                    string triggeredTask = null;
+                    grid.TaskRequested += delegate(object s, TaskCardActionEventArgs ev)
+                    {
+                        triggeredTask = ev.TaskId;
+                    };
+                    Assert(grid.TriggerSelectedTask(), "TriggerSelectedTask returns true when selected");
+                    Assert(triggeredTask == "inset", "TriggerSelectedTask raised inset");
+
+                    // Render check across Light/Dark x standard/large/xlarge with selected row & expanded accordion
+                    string[] modes = new string[] { ThemePalette.MODE_LIGHT, ThemePalette.MODE_DARK };
+                    string[] scales = new string[]
+                    {
+                        ThemePalette.FONT_SCALE_STANDARD,
+                        ThemePalette.FONT_SCALE_LARGE,
+                        ThemePalette.FONT_SCALE_XLARGE
+                    };
+                    for (int mi = 0; mi < modes.Length; mi++)
+                    {
+                        for (int si = 0; si < scales.Length; si++)
+                        {
+                            Dictionary<string, object> cfg = main.GetCurrentSettingsSnapshot();
+                            cfg["ui_theme"] = modes[mi];
+                            cfg["ui_font_scale"] = scales[si];
+                            main.ApplySettings(cfg, false);
+                            main.ApplyTheme(ThemePalette.GetPalette(modes[mi]));
+
+                            grid.SelectIndex(1);
+                            grid.ExpandInlineEditor("inset");
+                            Assert(grid.HasExpandedInlineEditor, "Stage 2a render inset expanded " + modes[mi] + "/" + scales[si]);
+                            using (Bitmap bmp = new Bitmap(Math.Max(280, main.Width), Math.Max(480, main.Height)))
+                            {
+                                main.DrawToBitmap(bmp, new Rectangle(0, 0, bmp.Width, bmp.Height));
+                                Assert(bmp.Width > 0 && bmp.Height > 0, "MainForm rendered " + modes[mi] + "/" + scales[si]);
+                            }
+                            using (Bitmap cardBmp = grid.RenderCardToBitmap("inset", 300, 44))
+                            {
+                                Assert(cardBmp.Width >= 200 && cardBmp.Height >= 44, "Selected card rendered " + modes[mi] + "/" + scales[si]);
+                            }
+
+                            grid.SelectIndex(4);
+                            grid.ExpandInlineEditor("layout");
+                            Assert(grid.HasExpandedInlineEditor && grid.ExpandedInlineTaskId == "layout",
+                                "Stage 2a render layout expanded " + modes[mi] + "/" + scales[si]);
+                            using (Bitmap gridBmp = new Bitmap(Math.Max(260, grid.Width), Math.Max(400, grid.Height)))
+                            {
+                                grid.DrawToBitmap(gridBmp, new Rectangle(0, 0, gridBmp.Width, gridBmp.Height));
+                                Assert(gridBmp.Width > 0 && gridBmp.Height > 0, "CadHomeGrid layout rendered " + modes[mi] + "/" + scales[si]);
+                            }
+                        }
+                    }
+
+                    grid.CollapseInlineEditor();
+                    grid.ClearSelection();
+                }
+
+                Console.WriteLine("  [OK] Stage 2a CadHomeGrid keyboard selection, inline focus/accordion, keycap & 6-mode rendering");
+            }
+            finally
+            {
+                ThemePalette.SetActiveMode(prevMode);
+                ThemePalette.SetActiveFontScale(prevScale);
+            }
         }
 
         private static bool HasFailureContaining(UiAuditResult res, string token)

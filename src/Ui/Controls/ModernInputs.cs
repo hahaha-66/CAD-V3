@@ -55,6 +55,8 @@ namespace PureCS.Ui
 
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hovered = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hovered = false; Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
 
         protected override void OnPaint(PaintEventArgs pevent)
         {
@@ -75,6 +77,10 @@ namespace PureCS.Ui
 
                 UiDrawHelper.FillRoundedRect(g, fill, boxRect, 4);
                 UiDrawHelper.DrawRoundedRect(g, border, boxRect, 4, 1.0f);
+                if (Focused && ShowFocusCues && Enabled)
+                {
+                    UiDrawHelper.DrawFocusRing(g, boxRect, 4, pal);
+                }
                 if (CheckState == CheckState.Checked)
                 {
                     UiDrawHelper.DrawCheckMark(g, boxRect, pal.BadgeOnAccentFg);
@@ -123,6 +129,8 @@ namespace PureCS.Ui
 
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hovered = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hovered = false; Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
 
         protected override void OnPaint(PaintEventArgs pevent)
         {
@@ -143,6 +151,10 @@ namespace PureCS.Ui
                 {
                     g.FillEllipse(fb, outer);
                     g.DrawEllipse(rp, outer);
+                }
+                if (Focused && ShowFocusCues && Enabled)
+                {
+                    UiDrawHelper.DrawFocusRing(g, outer, sz / 2, pal);
                 }
                 if (Checked)
                 {
@@ -193,6 +205,8 @@ namespace PureCS.Ui
 
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hovered = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hovered = false; Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
 
         protected override void OnDrawItem(DrawItemEventArgs e)
         {
@@ -219,7 +233,7 @@ namespace PureCS.Ui
             {
                 ThemePalette pal = _pal != null ? _pal : ThemePalette.Current;
                 Color bg = Enabled ? pal.InputBg : pal.SurfaceAlt;
-                Color bd = !Enabled ? pal.Divider : ((Focused || DroppedDown || _hovered) ? pal.Accent : pal.CardBorder);
+                Color bd = !Enabled ? pal.Divider : ((Focused || DroppedDown) ? pal.Accent : (_hovered ? pal.BorderStrong : pal.CardBorder));
                 using (Graphics g = Graphics.FromHwnd(Handle))
                 {
                     UiDrawHelper.ConfigureHighQuality(g);
@@ -232,7 +246,15 @@ namespace PureCS.Ui
                     ModernInputDraw.FillOuter(g, this, pal);
                     Rectangle box = new Rectangle(0, 0, Width - 1, Height - 1);
                     UiDrawHelper.FillRoundedRect(g, bg, box, 6);
-                    UiDrawHelper.DrawRoundedRect(g, bd, box, 6, 1.0f);
+                    if (Focused && ShowFocusCues && Enabled)
+                    {
+                        Rectangle focusBox = new Rectangle(1, 1, Math.Max(1, Width - 3), Math.Max(1, Height - 3));
+                        UiDrawHelper.DrawFocusRing(g, focusBox, 5, pal);
+                    }
+                    else
+                    {
+                        UiDrawHelper.DrawRoundedRect(g, bd, box, 6, 1.0f);
+                    }
 
                     if (!isEditable)
                     {
@@ -256,6 +278,7 @@ namespace PureCS.Ui
         private ThemePalette _pal;
         private int _cornerRadius = 6;
         private bool _innerFocused;
+        private bool _hovered;
         private bool _hasError;
 
         public ModernTextBoxHost()
@@ -273,6 +296,8 @@ namespace PureCS.Ui
             _inner.Dock = DockStyle.Fill;
             _inner.GotFocus += delegate { _innerFocused = true; Invalidate(); };
             _inner.LostFocus += delegate { _innerFocused = false; Invalidate(); };
+            _inner.MouseEnter += delegate { UpdateHoverState(true); };
+            _inner.MouseLeave += delegate { UpdateHoverState(false); };
 
             _unitLabel = new Label();
             _unitLabel.Dock = DockStyle.Right;
@@ -282,10 +307,42 @@ namespace PureCS.Ui
             _unitLabel.Visible = false;
             _unitLabel.Cursor = Cursors.IBeam;
             _unitLabel.Click += delegate { _inner.Focus(); };
+            _unitLabel.MouseEnter += delegate { UpdateHoverState(true); };
+            _unitLabel.MouseLeave += delegate { UpdateHoverState(false); };
 
             Controls.Add(_inner);
             Controls.Add(_unitLabel);
             ApplyTheme(_pal);
+        }
+
+        private void UpdateHoverState(bool entered)
+        {
+            bool next = entered;
+            if (!entered && IsHandleCreated && !IsDisposed && Visible)
+            {
+                Point pt = PointToClient(Control.MousePosition);
+                if (ClientRectangle.Contains(pt))
+                {
+                    next = true;
+                }
+            }
+            if (_hovered != next)
+            {
+                _hovered = next;
+                Invalidate();
+            }
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            base.OnMouseEnter(e);
+            UpdateHoverState(true);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            UpdateHoverState(false);
         }
 
         public TextBox InnerTextBox { get { return _inner; } }
@@ -327,8 +384,34 @@ namespace PureCS.Ui
             UiDrawHelper.ConfigureHighQuality(e.Graphics);
             Rectangle box = new Rectangle(0, 0, Math.Max(1, Width - 1), Math.Max(1, Height - 1));
             UiDrawHelper.FillRoundedRect(e.Graphics, Enabled ? pal.InputBg : pal.SurfaceAlt, box, _cornerRadius);
-            Color bd = !Enabled ? pal.Divider : (_hasError ? pal.Danger : (_innerFocused ? pal.Accent : pal.CardBorder));
-            UiDrawHelper.DrawRoundedRect(e.Graphics, bd, box, _cornerRadius, 1.0f);
+            if (!Enabled)
+            {
+                UiDrawHelper.DrawRoundedRect(e.Graphics, pal.Divider, box, _cornerRadius, 1.0f);
+            }
+            else if (_hasError)
+            {
+                if (_innerFocused && Width > 6 && Height > 6)
+                {
+                    Color errGlow = Color.FromArgb(pal.IsDark ? 72 : 48, pal.Danger);
+                    Rectangle innerBox = new Rectangle(1, 1, Math.Max(1, Width - 3), Math.Max(1, Height - 3));
+                    UiDrawHelper.DrawRoundedRect(e.Graphics, errGlow, box, _cornerRadius, 2.0f);
+                    UiDrawHelper.DrawRoundedRect(e.Graphics, pal.Danger, innerBox, Math.Max(0, _cornerRadius - 1), 1.0f);
+                }
+                else
+                {
+                    UiDrawHelper.DrawRoundedRect(e.Graphics, pal.Danger, box, _cornerRadius, 1.0f);
+                }
+            }
+            else if (_innerFocused && Width > 6 && Height > 6)
+            {
+                Rectangle focusBox = new Rectangle(1, 1, Math.Max(1, Width - 3), Math.Max(1, Height - 3));
+                UiDrawHelper.DrawFocusRing(e.Graphics, focusBox, Math.Max(0, _cornerRadius - 1), pal);
+            }
+            else
+            {
+                Color bd = _hovered ? pal.BorderStrong : pal.CardBorder;
+                UiDrawHelper.DrawRoundedRect(e.Graphics, bd, box, _cornerRadius, 1.0f);
+            }
         }
     }
 
@@ -364,6 +447,8 @@ namespace PureCS.Ui
         }
 
         protected override void OnSelectedIndexChanged(EventArgs e) { base.OnSelectedIndexChanged(e); Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
@@ -406,9 +491,22 @@ namespace PureCS.Ui
                 TextRenderer.DrawText(g, TabPages[i].Text, Font, r, active ? pal.Accent : (hot ? pal.Text : pal.Muted), ModernInputDraw.CenterFlags);
                 if (active)
                 {
+                    int barW = Math.Max(14, (int)Math.Round(r.Width * 0.60));
+                    int maxBarW = Math.Max(6, r.Width - 6);
+                    if (barW > maxBarW) barW = maxBarW;
+                    int barH = 3;
+                    int barX = r.X + (r.Width - barW) / 2;
+                    int barY = r.Bottom - barH;
+                    RectangleF pillRect = new RectangleF(barX, barY, barW, barH);
+                    using (GraphicsPath pillPath = UiDrawHelper.CreateRoundedRectPath(pillRect, 1.5f))
                     using (SolidBrush ab = new SolidBrush(pal.Accent))
                     {
-                        g.FillRectangle(ab, r.X + 8, r.Bottom - 2, Math.Max(8, r.Width - 16), 3);
+                        g.FillPath(ab, pillPath);
+                    }
+                    if (Focused && ShowFocusCues && r.Width > 8 && r.Height > 8)
+                    {
+                        Rectangle focusRect = new Rectangle(r.X + 2, r.Y + 2, r.Width - 5, r.Height - 5);
+                        UiDrawHelper.DrawFocusRing(g, focusRect, 4, pal);
                     }
                 }
             }

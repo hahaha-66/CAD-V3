@@ -1,34 +1,6 @@
-# PureCS V3.0.2 UI Layout Audit Ratchet Baseline
-# Format: <normalized_failure_signature>\t<note>
+# PureCS V3.0.3 UI Layout Audit Ratchet Baseline
+# Format: <normalized_failure_signature>	<note>
 # Rule: ratchet only (tighten/delete entries after fixing src\Ui; do NOT add new regressions).
 # Source: tools\test_ui_matrix\UiMatrixAuditTest.cs (negative self-test + matrix + extra secondary forms)
 #
-# Summary of known V3.0.2 existing issues (20 hits total; MATRIX=0, EXTRA=20):
-#   1. FaultAdvisorForm (12 hits = 2 themes x 3 scales x 2 items): dock-order bug in BuildItemRow
-#      (locBtn added before textCol, so Dock=Fill textCol overlaps Dock=Right locBtn).
-#   2. LogViewerForm (6 hits):
-#      - Label["搜索："] Width=S(44) overflows at large (+7px) and xlarge (+10px) in Light/Dark.
-#      - Label["11号"] Width=S(34) overflows at xlarge (+5px) in Light/Dark.
-#   3. QuickParamDialog:inset (2 hits):
-#      - Label["自定义："] Width=S(58) overflows at xlarge (+7px) in Light/Dark.
-
-[light/standard/FaultAdvisorForm] OVERLAP parent=SurfaceCard a=RoundedButton["CAD定位"] bounds=(631,6,96x42) b=Panel bounds=(10,6,717x42) inter=(631,6,96x42)	V3.0.2 existing dock-order overlap (item #1)
-[light/standard/FaultAdvisorForm] OVERLAP parent=SurfaceCard a=RoundedButton["CAD定位"] bounds=(631,6,96x42) b=Panel bounds=(10,6,717x42) inter=(631,6,96x42)	V3.0.2 existing dock-order overlap (item #2)
-[light/large/LogViewerForm] TRUNCATE ctrl=Label["搜索："] text="搜索：" measuredW=51 availW=44 overflow=7	V3.0.2 existing label width overflow
-[light/large/FaultAdvisorForm] OVERLAP parent=SurfaceCard a=RoundedButton["CAD定位"] bounds=(631,6,96x42) b=Panel bounds=(10,6,717x42) inter=(631,6,96x42)	V3.0.2 existing dock-order overlap (item #1)
-[light/large/FaultAdvisorForm] OVERLAP parent=SurfaceCard a=RoundedButton["CAD定位"] bounds=(631,6,96x42) b=Panel bounds=(10,6,717x42) inter=(631,6,96x42)	V3.0.2 existing dock-order overlap (item #2)
-[light/xlarge/LogViewerForm] TRUNCATE ctrl=Label["搜索："] text="搜索：" measuredW=54 availW=44 overflow=10	V3.0.2 existing label width overflow
-[light/xlarge/LogViewerForm] TRUNCATE ctrl=Label["11号"] text="11号" measuredW=39 availW=34 overflow=5	V3.0.2 existing label width overflow
-[light/xlarge/FaultAdvisorForm] OVERLAP parent=SurfaceCard a=RoundedButton["CAD定位"] bounds=(631,6,96x42) b=Panel bounds=(10,6,717x42) inter=(631,6,96x42)	V3.0.2 existing dock-order overlap (item #1)
-[light/xlarge/FaultAdvisorForm] OVERLAP parent=SurfaceCard a=RoundedButton["CAD定位"] bounds=(631,6,96x42) b=Panel bounds=(10,6,717x42) inter=(631,6,96x42)	V3.0.2 existing dock-order overlap (item #2)
-[light/xlarge/QuickParamDialog:inset] TRUNCATE ctrl=Label["自定义："] text="自定义：" measuredW=65 availW=58 overflow=7	V3.0.2 existing label width overflow
-[dark/standard/FaultAdvisorForm] OVERLAP parent=SurfaceCard a=RoundedButton["CAD定位"] bounds=(631,6,96x42) b=Panel bounds=(10,6,717x42) inter=(631,6,96x42)	V3.0.2 existing dock-order overlap (item #1)
-[dark/standard/FaultAdvisorForm] OVERLAP parent=SurfaceCard a=RoundedButton["CAD定位"] bounds=(631,6,96x42) b=Panel bounds=(10,6,717x42) inter=(631,6,96x42)	V3.0.2 existing dock-order overlap (item #2)
-[dark/large/LogViewerForm] TRUNCATE ctrl=Label["搜索："] text="搜索：" measuredW=51 availW=44 overflow=7	V3.0.2 existing label width overflow
-[dark/large/FaultAdvisorForm] OVERLAP parent=SurfaceCard a=RoundedButton["CAD定位"] bounds=(631,6,96x42) b=Panel bounds=(10,6,717x42) inter=(631,6,96x42)	V3.0.2 existing dock-order overlap (item #1)
-[dark/large/FaultAdvisorForm] OVERLAP parent=SurfaceCard a=RoundedButton["CAD定位"] bounds=(631,6,96x42) b=Panel bounds=(10,6,717x42) inter=(631,6,96x42)	V3.0.2 existing dock-order overlap (item #2)
-[dark/xlarge/LogViewerForm] TRUNCATE ctrl=Label["搜索："] text="搜索：" measuredW=54 availW=44 overflow=10	V3.0.2 existing label width overflow
-[dark/xlarge/LogViewerForm] TRUNCATE ctrl=Label["11号"] text="11号" measuredW=39 availW=34 overflow=5	V3.0.2 existing label width overflow
-[dark/xlarge/FaultAdvisorForm] OVERLAP parent=SurfaceCard a=RoundedButton["CAD定位"] bounds=(631,6,96x42) b=Panel bounds=(10,6,717x42) inter=(631,6,96x42)	V3.0.2 existing dock-order overlap (item #1)
-[dark/xlarge/FaultAdvisorForm] OVERLAP parent=SurfaceCard a=RoundedButton["CAD定位"] bounds=(631,6,96x42) b=Panel bounds=(10,6,717x42) inter=(631,6,96x42)	V3.0.2 existing dock-order overlap (item #2)
-[dark/xlarge/QuickParamDialog:inset] TRUNCATE ctrl=Label["自定义："] text="自定义：" measuredW=65 availW=58 overflow=7	V3.0.2 existing label width overflow
+# V3.0.3: 0 existing issues (baseline cleared after fixing FaultAdvisorForm, LogViewerForm, QuickParamDialog).

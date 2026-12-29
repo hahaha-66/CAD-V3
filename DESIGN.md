@@ -1,6 +1,6 @@
-# DESIGN.md — CAD插件 PureCS（V3.0.2，已封版正式版）UI 设计系统规范
+# DESIGN.md — CAD插件 PureCS（V3.0.3，开发联调中 / 未封版）UI 设计系统规范
 
-> 本文件定义 V3.0.2 **T3 Code 纯中性 Zinc 双主题设计系统**（浅色 **Light Studio Zinc**、暗色 **Dark Obsidian Zinc**），并针对 **Windows XP SP3 + `.NET Framework 2.0` + WinForms** 约束渲染、字体与交互边界。
+> 本文件定义 V3.0.3（开发联调中 / 未封版） **T3 Code 纯中性 Zinc 双主题设计系统**（浅色 **Light Studio Zinc**、暗色 **Dark Obsidian Zinc**），并针对 **Windows XP SP3 + `.NET Framework 2.0` + WinForms** 约束渲染、字体与交互边界。
 
 ---
 
@@ -13,8 +13,9 @@
 3. **三档字号统一管理（`src\Ui\ThemePalette.cs`）**：
    - 支持 **`standard`（标准）**、**`large`（大字，默认）**、**`xlarge`（超大护眼，常量 `FONT_SCALE_XLARGE = "xlarge"`）** 三档；
    - 所有控件字号统一通过 `ThemePalette` 获取并缓存复用，CAD 与精雕联动，禁止孤立硬编码字号。
-4. **交互零跳动、零闪烁、零遮挡**：
+4. **交互零跳动、零闪烁、零遮挡与零定时器动画**：
    - 悬停态、展开/折叠态与完成态切换严禁改变相邻控件或外框的意外几何跳动；
+   - **零定时器动画原则**：禁用 `Timer` 逐帧补间/呼吸动画，状态变化通过快照严格 diff 触发最小化重绘，兼顾 XP 性能与零闪烁；
    - 启用双缓冲绘制（`Win32WindowHelper.EnableDoubleBuffer`），换肤走 `IThemeAwareControl.ApplyTheme` 强类型路径，严禁高频反射遍历或全量重建子控件树；
    - 兼容 Windows XP `800×600` / `1024×768` 工作区，所有文案零截断零遮挡。
 5. **WCAG AA 对比度要求**：所有正文、提示字、齿轮图标与饱和色徽标文字对比度均须 **≥ 4.5:1**（浅色与暗色双主题均须达标）。
@@ -24,7 +25,13 @@
 
 ## 2. 双主题语义色板（单源定义：`src\Ui\ThemePalette.cs`）
 
-保留全部 84 个语义键，升级为 T3 Code 纯中性 Zinc 阶梯（冷灰克制，仅在交互强调与语义状态处引入饱和色）。
+扩展至 **92 个语义色键**（在原有 84 键基础上新增 `FocusRing*` / `KeyCap*` / `Toggle*` 三组语义色键），升级为 T3 Code 纯中性 Zinc 阶梯（冷灰克制，仅在交互强调与语义状态处引入饱和色）。
+
+### 2.0 V3.0.3 新增语义色键组（`84 -> 92`）
+
+- **`FocusRing*`**：AntdUI / PowerToys 风格双层键盘焦点环（外柔光环 + 内锐利高对比边），用于全键盘导航时的清晰焦点定位；
+- **`KeyCap*`**：快捷键键帽底色、描边与文字色（适配数字键帽 `1~8` 与折叠态键帽提示）；
+- **`Toggle*`**：`ModernToggleSwitch` 胶囊开关的开启/关闭轨道与滑块语义色。
 
 ### 2.1 浅色模式（Light Studio Zinc）
 
@@ -69,14 +76,16 @@
 - 取代旧版 4×2 网格，改为窄条分组细线列表：
   - **分组 1（`核心加工`）**：任务 1–5（`bh`、`inset`、`cut`、`align`、`layout`）；
   - **分组 2（`标注与清理`）**：任务 6–8（`dimension`、`overlap`、`clean_impurity`）。
-- **原地手风琴快改**：点击任务 2（内缩）、任务 3（切割）、任务 5（排版）的可编辑芯片在对应行下方原地展开编辑区，无需弹出独立模态框（`QuickParamDialog.cs` 仅作为兼容保留，失焦关闭时保护展开下拉框）：
+- **原地手风琴快改与全键盘导航**：
+  - `MainForm.DockAndFocus.cs` 与 `CadHomeGrid.cs` 补齐 `ProcessCmdKey` 全键盘导航、数字键帽 **`1~8`** 直达、展开手风琴时的**左侧引导条**与自动焦点流转；
+  - 点击任务 2（内缩）、任务 3（切割）、任务 5（排版）的可编辑芯片在对应行下方原地展开编辑区，无需弹出独立模态框（`QuickParamDialog.cs` 仅作为兼容保留，失焦关闭时保护展开下拉框）：
   - **任务 2 / 3（`inset` / `cut`）**：**不设常用值预设按钮**，直接输入数值并支持回车保存/校验；
   - **任务 5（`layout`）**：精简聚焦 `layout_material`、`layout_quantity`、`layout_customer` 三项。
 - **底部芯片动态刷新（强制）**：`MainForm.RefreshQuickParamChips` 必须实时刷新全部 8 个任务卡 ID：`"bh"`（含 `"同色匹配"`）、`"inset"`、`"cut"`、`"align"`、`"layout"`、`"dimension"`（含 `"整数"`）、`"overlap"`、`"clean_impurity"`。
 
 ### 3.3 精雕首页与迷你模板悬浮窗（`src\Ui\Jdpaint\`）
 - **精雕首页（`JdpaintHomePanel.cs`）**：与 `CadHomeGrid.cs` 统一采用 T3 分组细线列表风格——顶部直接进入「精雕任务」分组小标题（顶格间距与轮廓切割首页一致）+ 单一平铺 `SurfaceCard` 容器（`CornerRadius = 8`、`ShowShadow = false`），内含 2 张任务卡与 1px 内缩分割线：任务 1「`设起点并生成刀路`」（左侧状态点 + 序号 `1` + 标题 + 右侧热键提示与设置齿轮，下方常驻内嵌「`模板`」标签与 `ModernComboBox` 模板下拉框，无左右箭头切换按钮）、任务 2「`模板悬浮窗`」（左侧状态点 + 序号 `2` + 标题 + 右侧「`已开启`」/「`已关闭`」状态胶囊与设置齿轮）；内容超出窗口高度时采用内部滚轮滚动，不预扣滚动条宽度以免缩窄卡片；底部保留仅在运行/告警/错误时显示的瞬态运行栏。已彻底移除顶部精简连接状态条（「`未检测到窗口`」+ 右侧热键徽标）、首页冗余按钮（`暂停触发`、`刷新模板`、`精雕设置`）、独立参数展示与核对/方案编辑入口。
-- **迷你模板悬浮窗（`JdpaintFloatingBarForm.cs`）**：无边框顶置窄条，**移除易产生锯齿的 `Region` 硬裁切**，改用清晰 1px `BorderStrong` 矩形外框 + 顶部 2px 强调线；支持折叠/展开双态且切换零跳动、零轮询重建闪烁。
+- **迷你模板悬浮窗（`JdpaintFloatingBarForm.cs`）**：无边框顶置窄条，**移除易产生锯齿的 `Region` 硬裁切**，改用清晰 1px `BorderStrong` 矩形外框 + 顶部 2px 强调线；支持折叠/展开双态且切换零跳动、零轮询重建闪烁；与 `JdpaintHomePanel.cs` 均通过 **`BarVisualState` 状态快照严格 diff** 触发零闪烁最小重绘，折叠态展示状态圆点与 KeyCap 键帽提示。
 
 ### 3.4 统一 13 页参数设置窗（`src\Ui\SettingsForm*.cs`）
 - **页面清单（13 页，已移除旧 `3.2 真实刀具库`）**：
@@ -91,7 +100,8 @@
 - **运行日志窗（`LogViewerForm.cs`）**：T3 无接缝终端视图，画布底色与主窗体 `bg` 一致，顶部紧凑单行工具栏 + 细分割线，去除多余边框嵌套。
 - **异常排查窗（`FaultAdvisorForm.cs`）**：统一使用 **「异常排查」** 称谓（默认标题 `"任务异常排查"`），窗口顶部绘制 **2px 严重度细线色条**（危险/警告/信息），原因卡片左侧配 `AccentStripeColor` 强调条，技术细节默认折叠且不直接暴露英文黑话。
 
-### 3.6 字体、间距栅格与矢量图标
+### 3.6 字体、间距栅格、矢量图标与现代基础控件
 - 字体回退链：`Microsoft YaHei UI` → `Microsoft YaHei` → `SimHei` → `SimSun`（WinXP 安全回退）。
 - 间距统一采用 4px 倍数（`4 / 8 / 12 / 16`），保证小屏与 `xlarge` 字号下均无拥挤与裁切。
 - 图标统一使用 `src\Ui\VectorIcons.cs` 的 24×24 虚拟栅格 GDI+ 矢量路径，换肤原地改色，零图片依赖、零缺字方框。
+- **双层焦点环、键帽与胶囊开关**：`UiDrawHelper.cs` 提供 AntdUI / PowerToys 风格双层焦点环、KeyCap 键帽徽标与左侧选中指示条绘制原语；`RoundedButton.cs`、`ModernInputs.cs`、`SurfaceCard.cs` 统一接入该焦点与引导规范；新增 `ModernToggleSwitch.cs` 无边框胶囊开关控件（基于 `Toggle*` 语义色键与双缓冲静态绘制，零定时器动画）。

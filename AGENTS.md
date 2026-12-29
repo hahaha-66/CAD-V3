@@ -1,6 +1,6 @@
-# CAD插件 PureCS（V3.0.2）— AI 协作与开发规范（AGENTS.md）
+# CAD插件 PureCS（V3.0.3）— AI 协作与开发规范（AGENTS.md）
 
-> 当前版本：**V3.0.2（已封版正式版）**。
+> 当前版本：**V3.0.3（开发联调中 / 未封版）**。
 > **开局必读仅 3 份**：本文件（`AGENTS.md`）+ [`CONSTRAINTS.md`](CONSTRAINTS.md)（事前预防与质量底线契约，**写代码前必读，严禁弱化**）+ [`AI_HANDOFF.md`](AI_HANDOFF.md)；其余文档按需查阅：
 
 | 任务场景 | 按需查阅文档 |

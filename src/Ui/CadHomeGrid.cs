@@ -47,6 +47,7 @@ namespace PureCS.Ui
         private ThemePalette _pal;
         private readonly float _dpiScale;
         private string _runningTaskId = null;
+        private int _selectedIndex = -1;
         private int _scrollOffsetY = 0;
         private int _maxScrollY = 0;
 
@@ -110,6 +111,77 @@ namespace PureCS.Ui
             get { return _rowsById.Count; }
         }
 
+        public int SelectedIndex
+        {
+            get { return _selectedIndex; }
+        }
+
+        public string SelectedTaskId
+        {
+            get { return (_selectedIndex >= 0 && _selectedIndex < _order.Count) ? _order[_selectedIndex] : ""; }
+        }
+
+        public bool HasExpandedInlineEditor
+        {
+            get { return !string.IsNullOrEmpty(_expandedTaskId) && _inlinePanel != null && !_inlinePanel.IsDisposed; }
+        }
+
+        public void SelectIndex(int index)
+        {
+            if (_order.Count == 0 || index < 0)
+            {
+                ClearSelection();
+                return;
+            }
+            if (index >= _order.Count) index = _order.Count - 1;
+            _selectedIndex = index;
+            UpdateRowSelectedStates();
+            ScrollRowIntoView(_order[_selectedIndex]);
+        }
+
+        public void MoveSelection(int delta)
+        {
+            if (_order.Count == 0) return;
+            int next;
+            if (_selectedIndex < 0) next = (delta >= 0) ? 0 : (_order.Count - 1);
+            else next = Math.Max(0, Math.Min(_order.Count - 1, _selectedIndex + delta));
+            _selectedIndex = next;
+            UpdateRowSelectedStates();
+            ScrollRowIntoView(_order[_selectedIndex]);
+        }
+
+        public bool TriggerSelectedTask()
+        {
+            if (_runningTaskId != null || _selectedIndex < 0 || _selectedIndex >= _order.Count) return false;
+            RaiseTaskRequested(_order[_selectedIndex]);
+            return true;
+        }
+
+        public bool ToggleSelectedInlineEditor()
+        {
+            if (_runningTaskId != null || _selectedIndex < 0 || _selectedIndex >= _order.Count) return false;
+            string taskId = _order[_selectedIndex];
+            if (!IsInlineEditableTask(taskId)) return false;
+            ToggleInlineEditor(taskId);
+            return true;
+        }
+
+        public void ClearSelection()
+        {
+            if (_selectedIndex == -1) return;
+            _selectedIndex = -1;
+            UpdateRowSelectedStates();
+        }
+
+        private void UpdateRowSelectedStates()
+        {
+            string selId = SelectedTaskId;
+            foreach (KeyValuePair<string, TaskRowControl> kv in _rowsById)
+            {
+                kv.Value.Selected = (selId.Length > 0 && kv.Key == selId);
+            }
+        }
+
         public void SetCardOrder(IEnumerable<string> rawOrder)
         {
             List<string> norm = SettingsSchema.NormalizeTaskCardOrder(rawOrder);
@@ -128,6 +200,8 @@ namespace PureCS.Ui
                     _order.Add(kv.Key);
                 }
             }
+            if (_selectedIndex >= _order.Count) _selectedIndex = -1;
+            UpdateRowSelectedStates();
             RelayoutRows();
         }
 
@@ -218,6 +292,8 @@ namespace PureCS.Ui
             {
                 RebuildInlineEditorContent(_expandedTaskId);
             }
+            if (_selectedIndex >= _order.Count) _selectedIndex = -1;
+            UpdateRowSelectedStates();
             RelayoutRows();
         }
 
@@ -353,6 +429,8 @@ namespace PureCS.Ui
                 }
             }
 
+            if (_selectedIndex >= _order.Count) _selectedIndex = -1;
+            UpdateRowSelectedStates();
             RelayoutRows();
         }
 
@@ -468,6 +546,8 @@ namespace PureCS.Ui
             if (next > _maxScrollY) next = _maxScrollY;
             if (next == _scrollOffsetY) return false;
             _scrollOffsetY = next;
+            if (_selectedIndex >= _order.Count) _selectedIndex = -1;
+            UpdateRowSelectedStates();
             RelayoutRows();
             _scrollHost.Invalidate();
             return true;
@@ -559,6 +639,8 @@ namespace PureCS.Ui
         private void OnRowTaskClicked(object sender, TaskCardActionEventArgs e)
         {
             if (_runningTaskId != null) return;
+            int idx = _order.IndexOf(e.TaskId);
+            if (idx >= 0) SelectIndex(idx);
             RaiseTaskRequested(e.TaskId);
         }
 
@@ -571,6 +653,8 @@ namespace PureCS.Ui
         private void OnRowChipClicked(object sender, TaskCardActionEventArgs e)
         {
             if (_runningTaskId != null) return;
+            int idx = _order.IndexOf(e.TaskId);
+            if (idx >= 0) SelectIndex(idx);
             ToggleInlineEditor(e.TaskId);
         }
 
@@ -641,6 +725,7 @@ namespace PureCS.Ui
             private bool _gearHot = false;
             private bool _chipHot = false;
             private bool _expanded = false;
+            private bool _selected = false;
             private bool _running = false;
             private int _progress = -1;
             private bool _done = false;
@@ -682,6 +767,19 @@ namespace PureCS.Ui
             }
 
             public string ChipText { get { return _chipText ?? ""; } }
+
+            public bool Selected
+            {
+                get { return _selected; }
+                set
+                {
+                    if (_selected != value)
+                    {
+                        _selected = value;
+                        Invalidate();
+                    }
+                }
+            }
 
             public bool ShowBottomDivider
             {
@@ -902,7 +1000,8 @@ namespace PureCS.Ui
 
                 Color fillBg = _running ? pal.RunningSoft
                     : (_pressed ? pal.CardPress
-                    : (_hovered ? pal.CardHover : pal.CardBg));
+                    : (_selected ? UiDrawHelper.MixColor(pal.BrandBlue, _hovered ? pal.CardHover : pal.CardBg, _hovered ? 0.87f : 0.90f)
+                    : (_hovered ? pal.CardHover : pal.CardBg)));
                 Color dotColor = _running ? pal.RunningBorder
                     : (_done ? pal.Success
                     : (IsAux ? pal.AuxAccent : pal.BrandBlue));
@@ -916,29 +1015,43 @@ namespace PureCS.Ui
                 {
                     Rectangle rect = new Rectangle(0, 0, Math.Max(1, Width), Math.Max(1, Height));
                     int fillH = _showBottomDivider ? Math.Max(1, rect.Height - 1) : rect.Height;
-                    if (_running || _pressed || _hovered)
+                    Rectangle fillRect = new Rectangle(S(2), 0, Math.Max(1, rect.Width - S(4)), fillH);
+                    if (_running || _selected || _pressed || _hovered)
                     {
-                        Rectangle fillRect = new Rectangle(S(2), 0, Math.Max(1, rect.Width - S(4)), fillH);
                         UiDrawHelper.FillRoundedRect(g, fillBg, fillRect, S(4));
+                        Rectangle bdRect = new Rectangle(fillRect.X, fillRect.Y, Math.Max(1, fillRect.Width - 1), Math.Max(1, fillRect.Height - 1));
+                        if (_selected && !_running)
+                        {
+                            UiDrawHelper.DrawRoundedRect(g, pal.BrandBlueBorder, bdRect, S(4), 1.0f);
+                            UiDrawHelper.DrawActiveLeftIndicator(g, fillRect, pal.BrandBlue);
+                        }
+                        else if (_running)
+                        {
+                            UiDrawHelper.DrawActiveLeftIndicator(g, fillRect, pal.RunningBorder);
+                        }
+                        else
+                        {
+                            UiDrawHelper.DrawRoundedRect(g, pal.CardHoverBorder, bdRect, S(4), 1.0f);
+                        }
                     }
 
                     TextFormatFlags centerFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
                     TextFormatFlags leftFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
 
-                    // Left 6px anti-aliased signal dot
-                    int dotSz = S(6);
-                    int dotX = S(10);
+                    // Left anti-aliased signal dot
+                    int dotSz = S(5);
+                    int dotX = S(9);
                     int dotY = (fillH - dotSz) / 2;
                     using (SolidBrush dotBr = new SolidBrush(dotColor))
                     {
                         g.FillEllipse(dotBr, dotX, dotY, dotSz, dotSz);
                     }
 
-                    // Lightweight borderless index number 1-8
-                    int numW = S(GetTierPx(14, 15, 17));
-                    Rectangle numRect = new Rectangle(dotX + dotSz + S(5), 0, numW, fillH);
-                    Color numFg = _running ? pal.RunningFg : pal.Muted;
-                    TextRenderer.DrawText(g, _displayNumber.ToString(), _badgeFont, numRect, numFg, centerFlags);
+                    // Compact keyboard shortcut micro keycap 1-8
+                    int keyW = S(GetTierPx(18, 19, 20));
+                    int keyH = S(GetTierPx(18, 19, 20));
+                    Rectangle keyRect = new Rectangle(dotX + dotSz + S(4), (fillH - keyH) / 2, keyW, keyH);
+                    UiDrawHelper.DrawKeyCap(g, _displayNumber.ToString(), _badgeFont, keyRect, pal);
 
                     // Always-visible right gear button
                     int gearSz = S(GetTierPx(26, 28, 30));
@@ -963,7 +1076,7 @@ namespace PureCS.Ui
                     }
 
                     int rightEdge = _running ? (rect.Right - S(62)) : (_gearRect.Left - S(4));
-                    int titleX = numRect.Right + S(4);
+                    int titleX = keyRect.Right + S(5);
                     int availW = Math.Max(S(50), rightEdge - titleX);
 
                     Size titleMeasure = TextRenderer.MeasureText(g, Title, _titleFont, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
@@ -992,9 +1105,9 @@ namespace PureCS.Ui
                         _chipRect = new Rectangle(rightEdge - chipW, (fillH - chipH) / 2, chipW, chipH);
                         if (IsQuickEdit)
                         {
-                            Color cBg = (_expanded || _chipHot) ? pal.QChipHoverBg : pal.QChipBg;
-                            Color cBd = (_expanded || _chipHot) ? pal.Accent : pal.QChipBorder;
-                            Color cFg = pal.QChipFg;
+                            Color cBg = _expanded ? pal.BrandBlueSoft : (_chipHot ? pal.QChipHoverBg : pal.QChipBg);
+                            Color cBd = _expanded ? pal.BrandBlue : (_chipHot ? pal.QChipHoverBorder : pal.QChipBorder);
+                            Color cFg = _expanded ? pal.BrandBlue : pal.QChipFg;
                             UiDrawHelper.FillRoundedRect(g, cBg, _chipRect, S(5));
                             UiDrawHelper.DrawRoundedRect(g, cBd, _chipRect, S(5), 1.0f);
                             Rectangle txtRect = new Rectangle(
@@ -1005,7 +1118,7 @@ namespace PureCS.Ui
                             TextRenderer.DrawText(g, drawnChip, _chipFont, txtRect, cFg, leftFlags);
 
                             Rectangle arrRect = new Rectangle(_chipRect.Right - S(14), _chipRect.Y, S(11), _chipRect.Height);
-                            if (_expanded) DrawChevronUp(g, arrRect, pal.Accent);
+                            if (_expanded) DrawChevronUp(g, arrRect, pal.BrandBlue);
                             else UiDrawHelper.DrawChevronDown(g, arrRect, cFg);
                         }
                         else

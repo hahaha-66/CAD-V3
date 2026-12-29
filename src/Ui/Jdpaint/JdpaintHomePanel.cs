@@ -72,6 +72,8 @@ namespace PureCS.Ui.Jdpaint
 
         private string _generateChipCache = "";
         private string _floatingBadgeCache = "已开启";
+        private int _selectedRowIndex = 0;
+        private readonly Dictionary<Control, string> _toolTipCache = new Dictionary<Control, string>();
 
         public event EventHandler<JdpaintSettingsTabEventArgs> SettingsTabRequested;
         public event EventHandler FloatingBarToggled;
@@ -135,11 +137,11 @@ namespace PureCS.Ui.Jdpaint
             Win32WindowHelper.EnableDoubleBuffer(_runBar);
 
             _cancelBtn = new RoundedButton();
-            _cancelBtn.Text = "取消任务";
+            _cancelBtn.Text = "取消 (Esc)";
             _cancelBtn.Variant = UiButtonVariant.Danger;
             _cancelBtn.CornerRadius = S(6);
             _cancelBtn.Dock = DockStyle.Right;
-            _cancelBtn.Width = S(78);
+            _cancelBtn.Width = S(GetTierPx(78, 86, 94));
             _cancelBtn.Visible = false;
             _cancelBtn.Click += delegate { _controller.RequestCancel(); };
 
@@ -191,8 +193,10 @@ namespace PureCS.Ui.Jdpaint
 
             _generateRow = new JdpaintTaskRowControl(1, "设起点并生成刀路", _pal);
             _generateRow.ShowBottomDivider = false;
-            _generateRow.RowClicked += delegate { OnGenerateClicked(); };
-            _generateRow.GearClicked += delegate { RaiseSettingsTab("jdp.hotkey"); };
+            _generateRow.Selected = true;
+            _generateRow.RowClicked += delegate { SelectTaskRow(0, false); OnGenerateClicked(); };
+            _generateRow.GearClicked += delegate { SelectTaskRow(0, false); RaiseSettingsTab("jdp.hotkey"); };
+            _generateRow.GotFocus += delegate { SelectTaskRow(0, false); };
 
             // Permanent inline template dropdown row inside Task Card 1 zone
             _tplRow = new Panel();
@@ -214,8 +218,10 @@ namespace PureCS.Ui.Jdpaint
 
             _floatingRow = new JdpaintTaskRowControl(2, "模板悬浮窗", _pal);
             _floatingRow.ShowBottomDivider = false;
-            _floatingRow.RowClicked += delegate { ToggleFloatingBar(true); };
-            _floatingRow.GearClicked += delegate { RaiseSettingsTab("jdp.methods"); };
+            _floatingRow.Selected = false;
+            _floatingRow.RowClicked += delegate { SelectTaskRow(1, false); ToggleFloatingBar(true); };
+            _floatingRow.GearClicked += delegate { SelectTaskRow(1, false); RaiseSettingsTab("jdp.methods"); };
+            _floatingRow.GotFocus += delegate { SelectTaskRow(1, false); };
 
             _taskCard.Controls.Add(_generateRow);
             _taskCard.Controls.Add(_tplRow);
@@ -258,6 +264,24 @@ namespace PureCS.Ui.Jdpaint
         {
             Graphics g = e.Graphics;
             g.Clear(_pal.CardBg);
+
+            // 3px vertical guide accent bar establishing parent-child hierarchy under Task 1
+            int barW = Math.Max(2, S(3));
+            int barX = S(10);
+            int barTop = S(4);
+            int barH = Math.Max(S(10), _tplRow.Height - S(9));
+            Rectangle guideRect = new Rectangle(barX, barTop, barW, barH);
+            SmoothingMode oldS = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            try
+            {
+                UiDrawHelper.FillRoundedRect(g, _pal.BrandBlue, guideRect, 1);
+            }
+            finally
+            {
+                g.SmoothingMode = oldS;
+            }
+
             if (_tplRow.Width > S(24))
             {
                 int divPad = S(10);
@@ -266,6 +290,93 @@ namespace PureCS.Ui.Jdpaint
                     g.DrawLine(divPen, divPad, _tplRow.Height - 1, _tplRow.Width - divPad - 1, _tplRow.Height - 1);
                 }
             }
+        }
+
+        private void SelectTaskRow(int index, bool focusControl)
+        {
+            int next = (index == 1) ? 1 : 0;
+            bool changed = (_selectedRowIndex != next);
+            _selectedRowIndex = next;
+            if (changed || (_generateRow != null && _generateRow.Selected != (next == 0)))
+            {
+                if (_generateRow != null && !_generateRow.IsDisposed)
+                {
+                    _generateRow.Selected = (next == 0);
+                }
+            }
+            if (changed || (_floatingRow != null && _floatingRow.Selected != (next == 1)))
+            {
+                if (_floatingRow != null && !_floatingRow.IsDisposed)
+                {
+                    _floatingRow.Selected = (next == 1);
+                }
+            }
+            if (focusControl)
+            {
+                Control target = (next == 1) ? (Control)_floatingRow : (Control)_generateRow;
+                if (target != null && !target.IsDisposed && target.CanFocus)
+                {
+                    target.Focus();
+                }
+            }
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            bool onCombo = (_tplCombo != null && !_tplCombo.IsDisposed &&
+                (_tplCombo.Focused || (_tplCombo.IsHandleCreated && _tplCombo.DroppedDown)));
+            if (!onCombo)
+            {
+                if (keyData == Keys.Up)
+                {
+                    SelectTaskRow(0, true);
+                    return true;
+                }
+                if (keyData == Keys.Down)
+                {
+                    SelectTaskRow(1, true);
+                    return true;
+                }
+                if (keyData == Keys.Enter)
+                {
+                    if (_cancelBtn != null && _cancelBtn.Focused)
+                    {
+                        return base.ProcessCmdKey(ref msg, keyData);
+                    }
+                    if (_selectedRowIndex == 1)
+                    {
+                        ToggleFloatingBar(true);
+                    }
+                    else
+                    {
+                        OnGenerateClicked();
+                    }
+                    return true;
+                }
+                if (keyData == Keys.Space)
+                {
+                    if (_cancelBtn != null && _cancelBtn.Focused)
+                    {
+                        return base.ProcessCmdKey(ref msg, keyData);
+                    }
+                    ToggleFloatingBar(true);
+                    return true;
+                }
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        private void SetToolTipCached(Control ctrl, string text)
+        {
+            if (_toolTip == null || ctrl == null || ctrl.IsDisposed) return;
+            string next = text ?? "";
+            string prev;
+            if (_toolTipCache.TryGetValue(ctrl, out prev) && string.Equals(prev, next, StringComparison.Ordinal))
+            {
+                return;
+            }
+            _toolTipCache[ctrl] = next;
+            _toolTip.SetToolTip(ctrl, next);
         }
 
         private void RelayoutAll()
@@ -312,7 +423,7 @@ namespace PureCS.Ui.Jdpaint
                 cy += rowH;
 
                 _tplRow.SetBounds(rowLeft, cy, rowW, tplRowH);
-                int tplPadL = S(12);
+                int tplPadL = S(18);
                 int tplPadR = S(10);
                 Font lblFont = _tplLabel.Font != null ? _tplLabel.Font : ThemePalette.CreateFont("small", FontStyle.Regular);
                 Size lblMeasure = TextRenderer.MeasureText(_tplLabel.Text, lblFont, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
@@ -328,6 +439,11 @@ namespace PureCS.Ui.Jdpaint
                 cy += tplRowH;
 
                 _floatingRow.SetBounds(rowLeft, cy, rowW, rowH);
+                if (_cancelBtn != null)
+                {
+                    int wantCancelW = S(GetTierPx(78, 86, 94));
+                    if (_cancelBtn.Width != wantCancelW) _cancelBtn.Width = wantCancelW;
+                }
             }
             finally
             {
@@ -449,18 +565,23 @@ namespace PureCS.Ui.Jdpaint
             {
                 _suppressComboEvent = false;
             }
-            _tplCombo.Enabled = !isBusy && labels.Count > 0;
-            _toolTip.SetToolTip(_tplCombo, tpl.Length > 0 ? ("当前模板：" + tpl) : "暂无精雕模板，请点击任务 2 右侧齿轮在设置中管理模板");
+            bool nextTplEnabled = !isBusy && labels.Count > 0;
+            if (_tplCombo.Enabled != nextTplEnabled) _tplCombo.Enabled = nextTplEnabled;
+            SetToolTipCached(_tplCombo, tpl.Length > 0 ? ("当前模板：" + tpl) : "暂无精雕模板，请点击任务 2 右侧齿轮在设置中管理模板");
 
             bool barOn = _controller.FloatingBarEnabled;
             _floatingBadgeCache = barOn ? "已开启" : "已关闭";
             SyncRowVisualState();
 
-            _toolTip.SetToolTip(_generateRow, "设起点并生成刀路 (" + triggerHint + ")\r\n点击左侧运行；点击右侧齿轮打开触发热键设置");
-            _toolTip.SetToolTip(_floatingRow, "模板悬浮窗：" + _floatingBadgeCache + "\r\n点击切换悬浮窗开关；点击右侧齿轮打开精雕模板库");
+            SetToolTipCached(_generateRow, "设起点并生成刀路 (" + triggerHint + ")\r\n点击左侧运行；点击右侧齿轮打开触发热键设置");
+            SetToolTipCached(_floatingRow, "模板悬浮窗：" + _floatingBadgeCache + "\r\n点击切换悬浮窗开关；点击右侧齿轮打开精雕模板库");
 
-            _cancelBtn.Visible = isBusy;
-            _runStatusLabel.Text = _controller.RunStatusText;
+            if (_cancelBtn.Visible != isBusy) _cancelBtn.Visible = isBusy;
+            string statusTxt = _controller.RunStatusText ?? "";
+            if (!string.Equals(_runStatusLabel.Text, statusTxt, StringComparison.Ordinal))
+            {
+                _runStatusLabel.Text = statusTxt;
+            }
             ApplyRunStatusColor(_controller.RunStatusLevel);
             UpdateRunBarVisibility(isBusy, _controller.RunStatusLevel);
             SyncFloatingBarState();
@@ -520,7 +641,7 @@ namespace PureCS.Ui.Jdpaint
 
                     _tplRow.BackColor = _pal.CardBg;
                     _tplLabel.BackColor = _pal.CardBg;
-                    _tplLabel.ForeColor = _pal.Hint;
+                    _tplLabel.ForeColor = _pal.Text;
                     _tplCombo.ApplyTheme(_pal);
 
                     _generateRow.ApplyTheme(_pal);
@@ -604,6 +725,8 @@ namespace PureCS.Ui.Jdpaint
             private bool _hovered = false;
             private bool _pressed = false;
             private bool _gearHot = false;
+            private bool _selected = false;
+            private bool _hasState = false;
             private bool _running = false;
             private bool _enabledState = true;
             private bool _showBottomDivider = false;
@@ -618,6 +741,7 @@ namespace PureCS.Ui.Jdpaint
             private Font _badgeFont;
             private Font _titleFont;
             private Font _chipFont;
+            private Font _pillFont;
 
             private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
             private float Sf(float px) { return px * _dpiScale; }
@@ -638,12 +762,27 @@ namespace PureCS.Ui.Jdpaint
                     ControlStyles.AllPaintingInWmPaint |
                     ControlStyles.UserPaint |
                     ControlStyles.OptimizedDoubleBuffer |
-                    ControlStyles.ResizeRedraw,
+                    ControlStyles.ResizeRedraw |
+                    ControlStyles.Selectable,
                     true);
                 DoubleBuffered = true;
+                TabStop = true;
                 Cursor = Cursors.Hand;
                 BackColor = _pal.CardBg;
                 RebuildFonts();
+            }
+
+            public bool Selected
+            {
+                get { return _selected; }
+                set
+                {
+                    if (_selected != value)
+                    {
+                        _selected = value;
+                        Invalidate();
+                    }
+                }
             }
 
             public bool ShowBottomDivider
@@ -661,10 +800,24 @@ namespace PureCS.Ui.Jdpaint
 
             public void SetState(bool running, bool enabled, Color dotColor, string chipText, bool chipIsPill, Color chipBg, Color chipFg, Color chipBd)
             {
+                string nextChip = chipText ?? "";
+                if (_hasState
+                    && _running == running
+                    && _enabledState == enabled
+                    && _dotColor == dotColor
+                    && string.Equals(_chipText, nextChip, StringComparison.Ordinal)
+                    && _chipIsPill == chipIsPill
+                    && _chipBg == chipBg
+                    && _chipFg == chipFg
+                    && _chipBd == chipBd)
+                {
+                    return;
+                }
+                _hasState = true;
                 _running = running;
                 _enabledState = enabled;
                 _dotColor = dotColor;
-                _chipText = chipText ?? "";
+                _chipText = nextChip;
                 _chipIsPill = chipIsPill;
                 _chipBg = chipBg;
                 _chipFg = chipFg;
@@ -692,6 +845,19 @@ namespace PureCS.Ui.Jdpaint
                 _badgeFont = ThemePalette.CreateFont("small", FontStyle.Regular);
                 _titleFont = ThemePalette.CreateFont("card_title", FontStyle.Bold);
                 _chipFont = ThemePalette.CreateFont("small", FontStyle.Regular);
+                _pillFont = ThemePalette.CreateFont("small", FontStyle.Bold);
+            }
+
+            protected override void OnGotFocus(EventArgs e)
+            {
+                base.OnGotFocus(e);
+                Invalidate();
+            }
+
+            protected override void OnLostFocus(EventArgs e)
+            {
+                base.OnLostFocus(e);
+                Invalidate();
             }
 
             private bool HitGear(Point p)
@@ -789,10 +955,24 @@ namespace PureCS.Ui.Jdpaint
                 {
                     Rectangle rect = new Rectangle(0, 0, Math.Max(1, Width), Math.Max(1, Height));
                     int fillH = _showBottomDivider ? Math.Max(1, rect.Height - 1) : rect.Height;
+                    Rectangle fillRect = new Rectangle(S(2), 0, Math.Max(1, rect.Width - S(4)), fillH);
                     if (_running || (_pressed && _enabledState) || (_hovered && (_enabledState || _gearHot)))
                     {
-                        Rectangle fillRect = new Rectangle(S(2), 0, Math.Max(1, rect.Width - S(4)), fillH);
                         UiDrawHelper.FillRoundedRect(g, fillBg, fillRect, S(4));
+                    }
+
+                    // Active left indicator for keyboard/selection state
+                    if (_selected)
+                    {
+                        Color indColor = _running ? pal.RunningBorder : pal.BrandBlue;
+                        UiDrawHelper.DrawActiveLeftIndicator(g, fillRect, indColor);
+                    }
+
+                    // Subtle keyboard focus ring when actually focused
+                    if (Focused)
+                    {
+                        Rectangle focusRect = new Rectangle(S(3), S(2), Math.Max(4, rect.Width - S(6)), Math.Max(4, fillH - S(4)));
+                        UiDrawHelper.DrawFocusRing(g, focusRect, S(5), pal);
                     }
 
                     TextFormatFlags centerFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
@@ -807,11 +987,14 @@ namespace PureCS.Ui.Jdpaint
                         g.FillEllipse(dotBr, dotX, dotY, dotSz, dotSz);
                     }
 
-                    // Muted borderless index number
-                    int numW = S(GetTierPx(14, 15, 17));
-                    Rectangle numRect = new Rectangle(dotX + dotSz + S(5), 0, numW, fillH);
-                    Color numFg = _running ? pal.RunningFg : pal.Muted;
-                    TextRenderer.DrawText(g, _displayNumber.ToString(CultureInfo.InvariantCulture), _badgeFont, numRect, numFg, centerFlags);
+                    // Compact micro keycap for task index (1/2) matching CAD home page
+                    string numText = _displayNumber.ToString(CultureInfo.InvariantCulture);
+                    int numMinH = S(GetTierPx(16, 18, 20));
+                    Size numCapSz = UiDrawHelper.MeasureKeyCap(g, numText, _badgeFont, S(3), numMinH);
+                    int numH = Math.Min(Math.Max(S(14), fillH - S(8)), numCapSz.Height);
+                    int numW = Math.Max(numH, numCapSz.Width);
+                    Rectangle numRect = new Rectangle(dotX + dotSz + S(5), (fillH - numH) / 2, numW, numH);
+                    UiDrawHelper.DrawKeyCap(g, numText, _badgeFont, numRect, pal);
 
                     // Right gear icon button or running pill
                     int gearSz = S(GetTierPx(26, 28, 30));
@@ -836,43 +1019,42 @@ namespace PureCS.Ui.Jdpaint
                     }
 
                     int rightEdge = _running ? (rect.Right - S(62)) : (_gearRect.Left - S(4));
-                    int titleX = numRect.Right + S(4);
+                    int titleX = numRect.Right + S(6);
                     int availW = Math.Max(S(50), rightEdge - titleX);
 
-                    // Optional right-side hint text or status pill (auto-dropped if tight so title never clips)
+                    // Optional right-side KeyCap shortcut chip or status pill (auto-dropped if tight so title never clips)
                     int chipW = 0;
                     Rectangle chipRect = Rectangle.Empty;
                     if (!_running && _chipText.Length > 0)
                     {
                         Size titleMeasure = TextRenderer.MeasureText(g, _title, _titleFont, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-                        int padX = _chipIsPill ? S(7) : S(2);
-                        Font pillFont = _chipIsPill ? ThemePalette.CreateFont("small", FontStyle.Bold) : _chipFont;
-                        Size chipMeasure = TextRenderer.MeasureText(g, _chipText, pillFont, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-                        int desiredChipW = chipMeasure.Width + padX * 2;
                         int maxChipW = availW - titleMeasure.Width - S(8);
-                        if (maxChipW >= desiredChipW)
+                        if (_chipIsPill)
                         {
-                            chipW = desiredChipW;
-                        }
-                        else if (_chipIsPill && maxChipW >= S(44))
-                        {
-                            chipW = maxChipW;
-                        }
-
-                        if (chipW > 0)
-                        {
-                            int chipH = S(GetTierPx(20, 22, 24));
-                            chipRect = new Rectangle(rightEdge - chipW, (fillH - chipH) / 2, chipW, chipH);
-                            if (_chipIsPill)
+                            int padX = S(7);
+                            Size chipMeasure = TextRenderer.MeasureText(g, _chipText, _pillFont, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+                            int desiredChipW = chipMeasure.Width + padX * 2;
+                            if (maxChipW >= desiredChipW) chipW = desiredChipW;
+                            else if (maxChipW >= S(44)) chipW = maxChipW;
+                            if (chipW > 0)
                             {
+                                int chipH = S(GetTierPx(20, 22, 24));
+                                chipRect = new Rectangle(rightEdge - chipW, (fillH - chipH) / 2, chipW, chipH);
                                 UiDrawHelper.FillRoundedRect(g, _chipBg, chipRect, S(5));
                                 UiDrawHelper.DrawRoundedRect(g, _chipBd, chipRect, S(5), 1.0f);
-                                TextRenderer.DrawText(g, _chipText, pillFont, chipRect, _chipFg, centerFlags);
+                                TextRenderer.DrawText(g, _chipText, _pillFont, chipRect, _chipFg, centerFlags);
                             }
-                            else
+                        }
+                        else
+                        {
+                            int capMinH = S(GetTierPx(18, 20, 22));
+                            Size capSz = UiDrawHelper.MeasureKeyCap(g, _chipText, _chipFont, S(5), capMinH);
+                            if (maxChipW >= capSz.Width)
                             {
-                                Rectangle txtRect = new Rectangle(chipRect.X + padX, chipRect.Y, Math.Max(S(8), chipRect.Width - padX * 2), chipRect.Height);
-                                TextRenderer.DrawText(g, _chipText, _chipFont, txtRect, pal.Hint, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+                                chipW = capSz.Width;
+                                int chipH = Math.Min(Math.Max(S(16), fillH - S(8)), capSz.Height);
+                                chipRect = new Rectangle(rightEdge - chipW, (fillH - chipH) / 2, chipW, chipH);
+                                UiDrawHelper.DrawKeyCap(g, _chipText, _chipFont, chipRect, pal);
                             }
                         }
                     }

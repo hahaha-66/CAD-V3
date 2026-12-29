@@ -456,6 +456,124 @@ namespace PureCS.Tests
                     {
                         Console.WriteLine("  [SKIP] Live JDPaint window detected; skipped 6b missing-window execution test.");
                     }
+                    // 7. Phase 2b assertions: BarVisualState snapshot diff, collapsed+expanded rendering & 6-combo stability
+                    using (JdpaintFloatingBarForm diffBar = new JdpaintFloatingBarForm(100, 120))
+                    {
+                        int c0 = diffBar.VisualApplyCount;
+                        AssertEqual(0, c0, "Fresh floating bar starts with VisualApplyCount=0");
+
+                        // Identical initial default trigger status must be a no-op
+                        diffBar.SetTriggerStatus(true, false, "Alt");
+                        AssertEqual(0, diffBar.VisualApplyCount, "Identical default SetTriggerStatus intercepted");
+
+                        // Distinct trigger status increments once; repeats stay intercepted
+                        diffBar.SetTriggerStatus(true, true, "Q");
+                        AssertEqual(1, diffBar.VisualApplyCount, "Changed SetTriggerStatus increments VisualApplyCount to 1");
+                        diffBar.SetTriggerStatus(true, true, "Q");
+                        diffBar.SetTriggerStatus(true, true, " Q ");
+                        AssertEqual(1, diffBar.VisualApplyCount, "Repeated identical SetTriggerStatus intercepted");
+
+                        // Choices diff
+                        string[] listA = new string[] { "模板A", "模板B" };
+                        diffBar.SetChoices(listA, "模板A");
+                        AssertEqual(2, diffBar.VisualApplyCount, "Changed SetChoices increments VisualApplyCount to 2");
+                        diffBar.SetChoices(listA, "模板A");
+                        diffBar.SetChoices(new string[] { "模板A", "模板B" }, "模板A");
+                        AssertEqual(2, diffBar.VisualApplyCount, "Repeated identical SetChoices intercepted");
+
+                        // DirectClickMode diff
+                        diffBar.SetTriggerStatus(true, false, "Alt");
+                        AssertEqual(3, diffBar.VisualApplyCount, "Restored SetTriggerStatus increments VisualApplyCount to 3");
+                        diffBar.SetDirectClickMode(true);
+                        AssertEqual(4, diffBar.VisualApplyCount, "Changed SetDirectClickMode(true) increments VisualApplyCount to 4");
+                        diffBar.SetDirectClickMode(true);
+                        AssertEqual(4, diffBar.VisualApplyCount, "Repeated SetDirectClickMode(true) intercepted");
+                        diffBar.SetDirectClickMode(false);
+                        AssertEqual(5, diffBar.VisualApplyCount, "Changed SetDirectClickMode(false) increments VisualApplyCount to 5");
+                        diffBar.SetDirectClickMode(false);
+                        AssertEqual(5, diffBar.VisualApplyCount, "Repeated SetDirectClickMode(false) intercepted");
+
+                        // Verify Light/Dark x 3 font scales for both expanded and collapsed states: exact sizes & non-blank bitmaps
+                        float testDpi = Win32WindowHelper.GetSystemDpiScale();
+                        string origMode = ThemePalette.ActiveMode;
+                        string origScale = ThemePalette.ActiveFontScale;
+                        try
+                        {
+                            string[] modes = new string[] { ThemePalette.MODE_LIGHT, ThemePalette.MODE_DARK };
+                            string[] tiers = new string[] { ThemePalette.FONT_SCALE_STANDARD, ThemePalette.FONT_SCALE_LARGE, ThemePalette.FONT_SCALE_XLARGE };
+                            for (int mi = 0; mi < modes.Length; mi++)
+                            {
+                                ThemePalette pal = ThemePalette.SetActiveMode(modes[mi]);
+                                for (int ti = 0; ti < tiers.Length; ti++)
+                                {
+                                    ThemePalette.SetActiveFontScale(tiers[ti]);
+                                    int wantW = Win32WindowHelper.ScalePx(JdpaintFloatingBarForm.GetTierCardWidth(), testDpi);
+                                    int wantExpH = Win32WindowHelper.ScalePx(JdpaintFloatingBarForm.GetTierExpandedHeight(), testDpi);
+                                    int wantColH = Win32WindowHelper.ScalePx(JdpaintFloatingBarForm.GetTierCollapsedHeight(), testDpi);
+                                    string comboTag = modes[mi] + "/" + tiers[ti];
+
+                                    diffBar.SetCollapsed(false);
+                                    diffBar.ApplyTheme(pal);
+                                    diffBar.CreateControl();
+                                    AssertEqual(wantW, diffBar.Width, "Expanded bar width at " + comboTag);
+                                    AssertEqual(wantExpH, diffBar.Height, "Expanded bar height at " + comboTag);
+                                    AssertBitmapNonBlank(diffBar, "FloatingBarExpanded@" + comboTag);
+
+                                    diffBar.SetCollapsed(true);
+                                    diffBar.ApplyTheme(pal);
+                                    AssertEqual(wantW, diffBar.Width, "Collapsed bar width at " + comboTag);
+                                    AssertEqual(wantColH, diffBar.Height, "Collapsed bar height at " + comboTag);
+                                    AssertBitmapNonBlank(diffBar, "FloatingBarCollapsed@" + comboTag);
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            ThemePalette.SetActiveMode(origMode);
+                            ThemePalette.SetActiveFontScale(origScale);
+                        }
+                    }
+
+                    // 7b. Verify JdpaintHomePanel across all 6 (Light/Dark x 3 font scales) with idempotent SyncFromController
+                    string homeOrigMode = ThemePalette.ActiveMode;
+                    string homeOrigScale = ThemePalette.ActiveFontScale;
+                    try
+                    {
+                        using (JdpaintHomePanel phase2Home = new JdpaintHomePanel(ctrl))
+                        {
+                            phase2Home.CreateControl();
+                            phase2Home.Size = new Size(300, 480);
+                            phase2Home.PerformLayout();
+                            string[] modes = new string[] { ThemePalette.MODE_LIGHT, ThemePalette.MODE_DARK };
+                            string[] tiers = new string[] { ThemePalette.FONT_SCALE_STANDARD, ThemePalette.FONT_SCALE_LARGE, ThemePalette.FONT_SCALE_XLARGE };
+                            for (int mi = 0; mi < modes.Length; mi++)
+                            {
+                                ThemePalette pal = ThemePalette.SetActiveMode(modes[mi]);
+                                for (int ti = 0; ti < tiers.Length; ti++)
+                                {
+                                    ThemePalette.SetActiveFontScale(tiers[ti]);
+                                    phase2Home.ApplyTheme(pal);
+                                    phase2Home.SyncFromController();
+                                    string chip1 = phase2Home.GenerateCardChipText;
+                                    string badge1 = phase2Home.FloatingBarCardBadgeText;
+                                    Size sz1 = phase2Home.Size;
+                                    // Repeated idempotent syncs must be stable and zero-exception
+                                    phase2Home.SyncFromController();
+                                    phase2Home.SyncFromController();
+                                    string comboTag = modes[mi] + "/" + tiers[ti];
+                                    AssertEqual(chip1, phase2Home.GenerateCardChipText, "Idempotent chip text at " + comboTag);
+                                    AssertEqual(badge1, phase2Home.FloatingBarCardBadgeText, "Idempotent badge text at " + comboTag);
+                                    AssertEqual(sz1, phase2Home.Size, "Idempotent size at " + comboTag);
+                                    AssertBitmapNonBlank(phase2Home, "JdpaintHomePanel@" + comboTag);
+                                }
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        ThemePalette.SetActiveMode(homeOrigMode);
+                        ThemePalette.SetActiveFontScale(homeOrigScale);
+                    }
                 }
 
                 Console.WriteLine("PASS: OffscreenJdpaintUiTest completed (" + _passed + " assertions passed).");
@@ -539,6 +657,31 @@ namespace PureCS.Tests
                 {
                     CollectComboBoxes(child, results);
                 }
+            }
+        }
+
+        private static void AssertBitmapNonBlank(Control ctrl, string scopeTag)
+        {
+            AssertTrue(ctrl != null && ctrl.Width > 0 && ctrl.Height > 0, scopeTag + " has positive bounds");
+            using (Bitmap bmp = new Bitmap(ctrl.Width, ctrl.Height))
+            {
+                ctrl.DrawToBitmap(bmp, new Rectangle(0, 0, ctrl.Width, ctrl.Height));
+                Color first = bmp.GetPixel(0, 0);
+                int diffCount = 0;
+                int stepX = Math.Max(1, bmp.Width / 24);
+                int stepY = Math.Max(1, bmp.Height / 16);
+                for (int y = 0; y < bmp.Height; y += stepY)
+                {
+                    for (int x = 0; x < bmp.Width; x += stepX)
+                    {
+                        Color c = bmp.GetPixel(x, y);
+                        if (c.ToArgb() != first.ToArgb())
+                        {
+                            diffCount++;
+                        }
+                    }
+                }
+                AssertTrue(diffCount >= 3, scopeTag + " rendered non-blank bitmap (diffPixels=" + diffCount + ")");
             }
         }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Text;
 using System.Windows.Forms;
 using PureCS.Jdpaint;
 
@@ -78,6 +79,28 @@ namespace PureCS.Ui.Jdpaint
         private ThemePalette _pal;
         private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
 
+        private struct BarVisualState
+        {
+            public bool TriggerEnabled;
+            public bool TriggerPaused;
+            public bool DirectClickActive;
+            public string TriggerKey;
+            public string SelectedTemplate;
+            public string ChoicesSig;
+            public bool Collapsed;
+
+            public bool EqualsState(BarVisualState other)
+            {
+                return TriggerEnabled == other.TriggerEnabled
+                    && TriggerPaused == other.TriggerPaused
+                    && DirectClickActive == other.DirectClickActive
+                    && Collapsed == other.Collapsed
+                    && string.Equals(TriggerKey ?? "", other.TriggerKey ?? "", StringComparison.Ordinal)
+                    && string.Equals(SelectedTemplate ?? "", other.SelectedTemplate ?? "", StringComparison.Ordinal)
+                    && string.Equals(ChoicesSig ?? "", other.ChoicesSig ?? "", StringComparison.Ordinal);
+            }
+        }
+
         private bool _collapsed = false;
         private bool _themeDirty;
         private bool _triggerEnabled = true;
@@ -87,12 +110,21 @@ namespace PureCS.Ui.Jdpaint
         private string _selectedTemplate = "";
         private bool _suppressComboEvent = false;
         private bool _dragging = false;
+        private bool _gripHovered = false;
         private Point _dragStartScreen = Point.Empty;
         private Point _dragStartWindow = Point.Empty;
         private int? _savedX = null;
         private int? _savedY = null;
         private Color _statusDotColor = Color.Green;
         private Color _statusBarBg = Color.Empty;
+        private Color _statusBarBorder = Color.Empty;
+        private string _triggerChipText = "Alt+左键";
+        private Font _keyCapFont;
+        private string _lastChoiceTip = null;
+        private string _lastDirectBtnTip = null;
+        private BarVisualState _lastAppliedState;
+        private bool _hasAppliedState = false;
+        private int _visualApplyCount = 0;
 
         private Panel _headerPanel;
         private Panel _gripIcon;
@@ -151,6 +183,7 @@ namespace PureCS.Ui.Jdpaint
             BuildLayout();
             ApplyTheme(_pal);
             UpdateTriggerVisuals();
+            CommitVisualState(CaptureCurrentState(), false);
 
             ThemePalette.ThemeChanged += OnGlobalThemeChanged;
             ThemePalette.FontScaleChanged += OnGlobalFontScaleChanged;
@@ -184,6 +217,39 @@ namespace PureCS.Ui.Jdpaint
         public string TriggerKey { get { return _triggerKey; } }
         public int? SavedX { get { return _savedX; } }
         public int? SavedY { get { return _savedY; } }
+        public int VisualApplyCount { get { return _visualApplyCount; } }
+
+        private static string BuildChoicesSig(IList<string> choices)
+        {
+            if (choices == null || choices.Count == 0) return "";
+            StringBuilder sb = new StringBuilder(choices.Count * 16);
+            for (int i = 0; i < choices.Count; i++)
+            {
+                if (i > 0) sb.Append('\x1F');
+                sb.Append(choices[i] ?? "");
+            }
+            return sb.ToString();
+        }
+
+        private BarVisualState CaptureCurrentState()
+        {
+            BarVisualState st = new BarVisualState();
+            st.TriggerEnabled = _triggerEnabled;
+            st.TriggerPaused = _triggerPaused;
+            st.DirectClickActive = _directClickActive;
+            st.TriggerKey = _triggerKey ?? "";
+            st.SelectedTemplate = _selectedTemplate ?? "";
+            st.ChoicesSig = BuildChoicesSig(_choices);
+            st.Collapsed = _collapsed;
+            return st;
+        }
+
+        private void CommitVisualState(BarVisualState st, bool countAsApply)
+        {
+            _lastAppliedState = st;
+            _hasAppliedState = true;
+            if (countAsApply) _visualApplyCount++;
+        }
 
         private void BuildLayout()
         {
@@ -194,17 +260,32 @@ namespace PureCS.Ui.Jdpaint
             _headerPanel.Dock = DockStyle.Top;
             _headerPanel.Height = S(GetTierCollapsedHeight() - 6);
             _headerPanel.Cursor = Cursors.SizeAll;
+            _headerPanel.Paint += OnHeaderPanelPaint;
             Win32WindowHelper.EnableDoubleBuffer(_headerPanel);
 
             _gripIcon = new Panel();
             _gripIcon.SetBounds(S(4), S(4), S(16), S(21));
             _gripIcon.Cursor = Cursors.SizeAll;
+            _gripIcon.MouseEnter += delegate { if (!_gripHovered) { _gripHovered = true; _gripIcon.Invalidate(); } };
+            _gripIcon.MouseLeave += delegate { if (_gripHovered) { _gripHovered = false; _gripIcon.Invalidate(); } };
             _gripIcon.Paint += delegate(object s, PaintEventArgs e)
             {
+                Graphics g = e.Graphics;
+                g.Clear(_pal.CardBg);
+                Color gripBg = _pal.CardBg;
+                Color gripFg = _pal.Muted;
+                if (_gripHovered)
+                {
+                    UiDrawHelper.ConfigureHighQuality(g);
+                    gripBg = _pal.CardHover;
+                    gripFg = _pal.Text;
+                    UiDrawHelper.FillRoundedRect(g, gripBg, new Rectangle(0, S(1), Math.Max(1, _gripIcon.Width - 1), Math.Max(1, _gripIcon.Height - S(3))), S(4));
+                }
                 VectorIcons.DrawUiIcon(
-                    e.Graphics, "grip", _gripIcon.Width * 0.5f, _gripIcon.Height * 0.5f,
-                    12.0f * _dpiScale, _pal.Muted, _pal.CardBg, Color.Empty);
+                    g, "grip", _gripIcon.Width * 0.5f, _gripIcon.Height * 0.5f,
+                    12.0f * _dpiScale, gripFg, gripBg, Color.Empty);
             };
+            _toolTip.SetToolTip(_gripIcon, "按住拖动位置（松开自动贴边）");
 
             _titleLabel = new Label();
             _titleLabel.Text = "精雕模板";
@@ -298,7 +379,7 @@ namespace PureCS.Ui.Jdpaint
 
             _statusLabel = new Label();
             _statusLabel.Dock = DockStyle.Left;
-            _statusLabel.Width = S(76);
+            _statusLabel.Width = S(60);
             _statusLabel.Text = "就绪";
             _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
             _statusLabel.Cursor = Cursors.SizeAll;
@@ -307,6 +388,7 @@ namespace PureCS.Ui.Jdpaint
             _triggerLabel.Dock = DockStyle.Fill;
             _triggerLabel.Text = "Alt+左键";
             _triggerLabel.TextAlign = ContentAlignment.MiddleRight;
+            _triggerLabel.Visible = false;
             _triggerLabel.Cursor = Cursors.SizeAll;
 
             _statusBar.Controls.Add(_triggerLabel);
@@ -341,22 +423,65 @@ namespace PureCS.Ui.Jdpaint
             _selectorRow.MouseWheel += OnBarMouseWheel;
         }
 
+        private void OnHeaderPanelPaint(object sender, PaintEventArgs e)
+        {
+            if (!_collapsed) return;
+            Graphics g = e.Graphics;
+            SmoothingMode oldS = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            try
+            {
+                // 6px status indicator dot visible in collapsed header
+                int dotD = S(6);
+                int dotX = S(22);
+                int dotY = (_headerPanel.Height - dotD) / 2;
+                using (SolidBrush db = new SolidBrush(_statusDotColor))
+                {
+                    g.FillEllipse(db, dotX, dotY, dotD, dotD);
+                }
+            }
+            finally
+            {
+                g.SmoothingMode = oldS;
+            }
+        }
+
         private void OnStatusBarPaint(object sender, PaintEventArgs e)
         {
             Graphics g = e.Graphics;
             Color statusBg = !_statusBarBg.IsEmpty
                 ? _statusBarBg
                 : (_pal.IsDark ? _pal.SurfaceAlt : _pal.AccentSoft);
+            Color statusBd = !_statusBarBorder.IsEmpty ? _statusBarBorder : _pal.CardBorder;
             g.Clear(_pal.CardBg);
             UiDrawHelper.ConfigureHighQuality(g);
             Rectangle r = new Rectangle(0, 0, Math.Max(1, _statusBar.Width - 1), Math.Max(1, _statusBar.Height - 1));
             UiDrawHelper.FillRoundedRect(g, statusBg, r, S(6));
+            UiDrawHelper.DrawRoundedRect(g, statusBd, r, S(6), 1.0f);
+
             int dotD = S(6);
             int dotX = S(7);
             int dotY = (_statusBar.Height - dotD) / 2;
             using (SolidBrush db = new SolidBrush(_statusDotColor))
             {
                 g.FillEllipse(db, dotX, dotY, dotD, dotD);
+            }
+
+            // Right-side shortcut KeyCap with strict space check so it never truncates
+            string capTxt = _triggerChipText ?? "";
+            if (capTxt.Length > 0)
+            {
+                Font capFont = _keyCapFont != null ? _keyCapFont : _triggerLabel.Font;
+                int minH = Math.Min(S(18), Math.Max(12, _statusBar.Height - S(6)));
+                Size capSz = UiDrawHelper.MeasureKeyCap(g, capTxt, capFont, S(5), minH);
+                int leftLimit = _statusLabel.Right + S(6);
+                int rightEdge = _statusBar.Width - S(5);
+                if (rightEdge - leftLimit >= capSz.Width)
+                {
+                    int capH = Math.Min(Math.Max(12, _statusBar.Height - S(6)), capSz.Height);
+                    Rectangle capRect = new Rectangle(rightEdge - capSz.Width, (_statusBar.Height - capH) / 2, capSz.Width, capH);
+                    UiDrawHelper.DrawKeyCap(g, capTxt, capFont, capRect, _pal);
+                }
             }
         }
 
@@ -504,11 +629,35 @@ namespace PureCS.Ui.Jdpaint
             _collapsedBadgeLabel.Visible = collapsed;
             _collapsedBadgeLabel.Text = ShortenBadge(_selectedTemplate);
             _collapseBtn.IconName = collapsed ? "chevron_right" : "chevron_down";
+            LayoutHeaderControls();
             Height = collapsed ? S(GetTierCollapsedHeight()) : S(GetTierExpandedHeight());
             Location = ClampToWorkArea(Location.X, Location.Y, GetWorkArea());
+            _headerPanel.Invalidate();
             Invalidate();
+            CommitVisualState(CaptureCurrentState(), true);
             EventHandler h = CollapsedChanged;
             if (h != null) h(this, EventArgs.Empty);
+        }
+
+        private void LayoutHeaderControls()
+        {
+            int targetW = S(GetTierCardWidth());
+            int hdrH = _headerPanel.Height;
+            _gripIcon.SetBounds(S(4), (hdrH - S(21)) / 2, S(16), S(21));
+            _closeBtn.SetBounds(targetW - S(29), (hdrH - S(22)) / 2, S(22), S(22));
+            _collapseBtn.SetBounds(targetW - S(53), (hdrH - S(22)) / 2, S(22), S(22));
+            if (_collapsed)
+            {
+                int titleW = S((ThemePalette.ActiveFontScale == ThemePalette.FONT_SCALE_XLARGE) ? 74 : ((ThemePalette.ActiveFontScale == ThemePalette.FONT_SCALE_STANDARD) ? 60 : 66));
+                _titleLabel.SetBounds(S(31), 0, titleW, hdrH);
+                int badgeX = _titleLabel.Right + S(2);
+                _collapsedBadgeLabel.SetBounds(badgeX, 0, Math.Max(S(24), _collapseBtn.Left - badgeX - S(4)), hdrH);
+            }
+            else
+            {
+                _titleLabel.SetBounds(S(22), 0, S(78), hdrH);
+                _collapsedBadgeLabel.SetBounds(S(100), 0, Math.Max(S(32), _collapseBtn.Left - S(104)), hdrH);
+            }
         }
 
         private static string ShortenBadge(string name)
@@ -537,24 +686,14 @@ namespace PureCS.Ui.Jdpaint
             int nextIdx = nextChoices.IndexOf(want);
             if (nextIdx < 0 && nextChoices.Count > 0) nextIdx = 0;
             string nextSelected = nextIdx >= 0 ? nextChoices[nextIdx] : "";
+            string nextSig = BuildChoicesSig(nextChoices);
 
-            if (nextChoices.Count == _choices.Count &&
-                string.Equals(nextSelected, _selectedTemplate ?? "", StringComparison.Ordinal) &&
-                _templateCombo.SelectedIndex == nextIdx)
+            BarVisualState nextState = CaptureCurrentState();
+            nextState.ChoicesSig = nextSig;
+            nextState.SelectedTemplate = nextSelected;
+            if (_hasAppliedState && _lastAppliedState.EqualsState(nextState) && _templateCombo.SelectedIndex == nextIdx)
             {
-                bool same = true;
-                for (int i = 0; i < nextChoices.Count; i++)
-                {
-                    if (!string.Equals(nextChoices[i], _choices[i], StringComparison.Ordinal))
-                    {
-                        same = false;
-                        break;
-                    }
-                }
-                if (same)
-                {
-                    return;
-                }
+                return;
             }
 
             _choices.Clear();
@@ -583,6 +722,7 @@ namespace PureCS.Ui.Jdpaint
                 _suppressComboEvent = false;
             }
             SyncChoiceControlStates();
+            CommitVisualState(CaptureCurrentState(), true);
         }
 
         public void SelectTemplate(string name)
@@ -610,14 +750,19 @@ namespace PureCS.Ui.Jdpaint
                 _suppressComboEvent = false;
             }
             SyncChoiceControlStates();
+            CommitVisualState(CaptureCurrentState(), true);
         }
 
         private void UpdateChoiceToolTips()
         {
             if (_toolTip == null) return;
             string fullTip = string.IsNullOrEmpty(_selectedTemplate) ? "暂无模板" : _selectedTemplate;
-            _toolTip.SetToolTip(_templateCombo, fullTip);
-            _toolTip.SetToolTip(_collapsedBadgeLabel, fullTip);
+            if (!string.Equals(_lastChoiceTip, fullTip, StringComparison.Ordinal))
+            {
+                _lastChoiceTip = fullTip;
+                _toolTip.SetToolTip(_templateCombo, fullTip);
+                _toolTip.SetToolTip(_collapsedBadgeLabel, fullTip);
+            }
         }
 
         private void SyncChoiceControlStates()
@@ -650,25 +795,47 @@ namespace PureCS.Ui.Jdpaint
             }
             _collapsedBadgeLabel.Text = ShortenBadge(_selectedTemplate);
             UpdateChoiceToolTips();
+            CommitVisualState(CaptureCurrentState(), true);
             RaiseTemplateSelected();
             return true;
         }
 
         public void SetTriggerStatus(bool enabled, bool paused, string triggerKey)
         {
-            _triggerEnabled = enabled;
-            _triggerPaused = enabled && paused;
+            bool normPaused = enabled && paused;
             string cleanKey = (triggerKey ?? "").Trim();
-            _triggerKey = string.IsNullOrEmpty(cleanKey) ? StartpointClick.DEFAULT_TRIGGER_KEY : cleanKey;
+            string normKey = string.IsNullOrEmpty(cleanKey) ? StartpointClick.DEFAULT_TRIGGER_KEY : cleanKey;
+
+            BarVisualState nextState = CaptureCurrentState();
+            nextState.TriggerEnabled = enabled;
+            nextState.TriggerPaused = normPaused;
+            nextState.TriggerKey = normKey;
+            if (_hasAppliedState && _lastAppliedState.EqualsState(nextState))
+            {
+                return;
+            }
+
+            _triggerEnabled = enabled;
+            _triggerPaused = normPaused;
+            _triggerKey = normKey;
             UpdateDirectClickButtonState();
             UpdateTriggerVisuals();
+            CommitVisualState(nextState, true);
         }
 
         public void SetDirectClickMode(bool active)
         {
+            BarVisualState nextState = CaptureCurrentState();
+            nextState.DirectClickActive = active;
+            if (_hasAppliedState && _lastAppliedState.EqualsState(nextState))
+            {
+                return;
+            }
+
             _directClickActive = active;
             UpdateDirectClickButtonState();
             UpdateTriggerVisuals();
+            CommitVisualState(nextState, true);
         }
 
         private bool IsVisualDirectActive()
@@ -692,11 +859,14 @@ namespace PureCS.Ui.Jdpaint
             _directClickBtn.Variant = active ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
             if (_toolTip != null)
             {
-                _toolTip.SetToolTip(
-                    _directClickBtn,
-                    active
-                        ? "左键直点已开启：单击精雕画布即可设起点生成刀路（Esc 或切离精雕自动关闭）"
-                        : "开启后在精雕画布直接左键单击即可设起点生成刀路，无需按住触发键");
+                string nextTip = active
+                    ? "左键直点已开启：单击精雕画布即可设起点生成刀路（Esc 或切离精雕自动关闭）"
+                    : "开启后在精雕画布直接左键单击即可设起点生成刀路，无需按住触发键";
+                if (!string.Equals(_lastDirectBtnTip, nextTip, StringComparison.Ordinal))
+                {
+                    _lastDirectBtnTip = nextTip;
+                    _toolTip.SetToolTip(_directClickBtn, nextTip);
+                }
             }
             _directClickBtn.Invalidate();
         }
@@ -707,30 +877,30 @@ namespace PureCS.Ui.Jdpaint
             Color statusFg;
             string triggerText;
             Color statusBg;
-            Color triggerFg;
+            Color statusBd;
             if (!_triggerEnabled)
             {
                 statusText = "未开启";
                 statusFg = _pal.Muted;
                 triggerText = "仅手动";
                 statusBg = _pal.IsDark ? _pal.SurfaceAlt : _pal.AccentSoft;
-                triggerFg = _pal.IsDark ? _pal.Text : _pal.Accent;
+                statusBd = _pal.CardBorder;
             }
             else if (_triggerPaused)
             {
                 statusText = "已暂停";
                 statusFg = _pal.Warning;
                 triggerText = _triggerKey + "+左键";
-                statusBg = _pal.IsDark ? _pal.SurfaceAlt : _pal.AccentSoft;
-                triggerFg = _pal.IsDark ? _pal.Text : _pal.Accent;
+                statusBg = _pal.IsDark ? _pal.SurfaceAlt : _pal.WarningSoft;
+                statusBd = _pal.WarningBorder;
             }
             else if (IsVisualDirectActive())
             {
                 statusText = "直点中";
-                statusFg = _pal.Accent;
+                statusFg = _pal.BrandBlue;
                 triggerText = "左键直点";
-                statusBg = _pal.AccentSoft;
-                triggerFg = _pal.Accent;
+                statusBg = _pal.BrandBlueSoft;
+                statusBd = _pal.BrandBlueBorder;
             }
             else
             {
@@ -738,18 +908,21 @@ namespace PureCS.Ui.Jdpaint
                 statusFg = _pal.Success;
                 triggerText = _triggerKey + "+左键";
                 statusBg = _pal.IsDark ? _pal.SurfaceAlt : _pal.AccentSoft;
-                triggerFg = _pal.IsDark ? _pal.Text : _pal.Accent;
+                statusBd = _pal.CardBorder;
             }
 
             _statusDotColor = statusFg;
             _statusBarBg = statusBg;
+            _statusBarBorder = statusBd;
+            _triggerChipText = triggerText;
             _statusBar.BackColor = _pal.CardBg;
             _statusLabel.BackColor = statusBg;
             _statusLabel.Text = statusText;
             _statusLabel.ForeColor = statusFg;
             _triggerLabel.BackColor = statusBg;
             _triggerLabel.Text = triggerText;
-            _triggerLabel.ForeColor = triggerFg;
+            _triggerLabel.ForeColor = statusFg;
+            _headerPanel.Invalidate();
             _statusBar.Invalidate();
             Invalidate();
         }
@@ -759,6 +932,7 @@ namespace PureCS.Ui.Jdpaint
             if (_suppressComboEvent || _templateCombo.SelectedItem == null) return;
             _selectedTemplate = Convert.ToString(_templateCombo.SelectedItem);
             SyncChoiceControlStates();
+            CommitVisualState(CaptureCurrentState(), true);
             RaiseTemplateSelected();
         }
 
@@ -805,12 +979,7 @@ namespace PureCS.Ui.Jdpaint
             float basePt = (sMode == ThemePalette.FONT_SCALE_XLARGE) ? 10.2f
                 : ((sMode == ThemePalette.FONT_SCALE_STANDARD) ? 8.6f : 9.4f);
 
-            int hdrH = _headerPanel.Height;
-            _gripIcon.SetBounds(S(4), (hdrH - S(21)) / 2, S(16), S(21));
-            _closeBtn.SetBounds(targetW - S(29), (hdrH - S(22)) / 2, S(22), S(22));
-            _collapseBtn.SetBounds(targetW - S(53), (hdrH - S(22)) / 2, S(22), S(22));
-            _titleLabel.SetBounds(S(22), 0, S(78), hdrH);
-            _collapsedBadgeLabel.SetBounds(S(100), 0, Math.Max(S(32), _collapseBtn.Left - S(104)), hdrH);
+            LayoutHeaderControls();
 
             _titleLabel.BackColor = _pal.CardBg;
             _titleLabel.ForeColor = _pal.Text;
@@ -839,6 +1008,7 @@ namespace PureCS.Ui.Jdpaint
 
             _statusLabel.Font = ThemePalette.CreateSizedFont(basePt - 0.4f, FontStyle.Regular);
             _triggerLabel.Font = ThemePalette.CreateSizedFont(basePt - 0.4f, FontStyle.Bold);
+            _keyCapFont = ThemePalette.CreateSizedFont(Math.Max(7.8f, basePt - 0.8f), FontStyle.Regular);
             UpdateTriggerVisuals();
             Invalidate();
         }

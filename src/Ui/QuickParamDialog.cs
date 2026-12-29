@@ -148,12 +148,12 @@ namespace PureCS.Ui
             }
             else
             {
-                BuildSingleValueEditor();
-                ClientSize = new Size(S(318), S(196));
+                int singleW = BuildSingleValueEditor();
+                ClientSize = new Size(singleW, S(196));
             }
         }
 
-        private void BuildSingleValueEditor()
+        private int BuildSingleValueEditor()
         {
             bool isInset = (_taskId == "inset");
             string titleText = isInset ? "内缩距离（mm，> 0）" : "切割留量（mm，正/负/0）";
@@ -164,8 +164,24 @@ namespace PureCS.Ui
                 ? GetSettingString("inset_dist", SettingsSchema.INSET_DEFAULT_MM)
                 : GetSettingString("cut_over_mm", SettingsSchema.CUT_DEFAULT_OVER_MM);
 
+            Label customLbl = new Label();
+            customLbl.Text = "自定义：";
+            customLbl.TextAlign = ContentAlignment.MiddleLeft;
+            customLbl.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
+            int customW = Math.Max(S(72), TextRenderer.MeasureText(customLbl.Text, customLbl.Font).Width + S(4));
+            customLbl.SetBounds(S(14), S(116), customW, S(30));
+
+            int singleX = S(14) + customW + S(4);
+            int singleW = S(104);
+            int okX = singleX + singleW + S(6);
+            int okW = S(54);
+            int cancelX = okX + okW + S(6);
+            int cancelW = S(54);
+            int contentRight = Math.Max(S(314), cancelX + cancelW);
+            int contentW = contentRight - S(14);
+
             _titleLabel = new Label();
-            _titleLabel.SetBounds(S(14), S(10), S(286), S(22));
+            _titleLabel.SetBounds(S(14), S(10), contentW, S(22));
             _titleLabel.Text = titleText;
             _titleLabel.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null);
             _titleLabel.TextAlign = ContentAlignment.MiddleLeft;
@@ -173,10 +189,10 @@ namespace PureCS.Ui
 
             _presetButtons.Clear();
             int cols = 3;
-            int btnW = S(90);
-            int btnH = S(30);
             int gapX = S(6);
             int gapY = S(6);
+            int btnW = (contentW - gapX * (cols - 1)) / cols;
+            int btnH = S(30);
             for (int i = 0; i < presets.Length; i++)
             {
                 string pval = presets[i];
@@ -193,18 +209,13 @@ namespace PureCS.Ui
                 _innerPanel.Controls.Add(btn);
             }
 
-            Label customLbl = new Label();
-            customLbl.Text = "自定义：";
-            customLbl.SetBounds(S(14), S(116), S(58), S(30));
-            customLbl.TextAlign = ContentAlignment.MiddleLeft;
-            customLbl.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
             _innerPanel.Controls.Add(customLbl);
 
             _singleValueHost = new ModernTextBoxHost();
             _singleValueHost.CornerRadius = S(6);
             _singleValueHost.UnitText = "mm";
             _singleValueHost.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Regular, null);
-            _singleValueHost.SetBounds(S(72), S(116), S(108), S(30));
+            _singleValueHost.SetBounds(singleX, S(116), singleW, S(30));
             _singleValueBox = _singleValueHost.InnerTextBox;
             _singleValueBox.Text = currentVal;
             _singleValueBox.Font = ThemePalette.CreateFont("body", 9.5f, FontStyle.Regular, null);
@@ -216,7 +227,7 @@ namespace PureCS.Ui
             _okButton.Variant = UiButtonVariant.Primary;
             _okButton.CornerRadius = S(6);
             _okButton.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
-            _okButton.SetBounds(S(186), S(116), S(54), S(30));
+            _okButton.SetBounds(okX, S(116), okW, S(30));
             _okButton.Click += delegate { CommitAndClose(); };
             _innerPanel.Controls.Add(_okButton);
 
@@ -225,15 +236,17 @@ namespace PureCS.Ui
             _cancelButton.Variant = UiButtonVariant.Secondary;
             _cancelButton.CornerRadius = S(6);
             _cancelButton.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
-            _cancelButton.SetBounds(S(246), S(116), S(54), S(30));
+            _cancelButton.SetBounds(cancelX, S(116), cancelW, S(30));
             _cancelButton.Click += delegate { CancelAndClose(); };
             _innerPanel.Controls.Add(_cancelButton);
 
             _errorLabel = new Label();
-            _errorLabel.SetBounds(S(14), S(152), S(286), S(32));
+            _errorLabel.SetBounds(S(14), S(152), contentW, S(32));
             _errorLabel.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Regular, null);
             _errorLabel.Visible = false;
             _innerPanel.Controls.Add(_errorLabel);
+
+            return contentRight + S(18);
         }
 
         private void BuildLayoutEditor()

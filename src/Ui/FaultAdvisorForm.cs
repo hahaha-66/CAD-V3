@@ -485,10 +485,11 @@ namespace PureCS.Ui
             row.Padding = new Padding(S(10), S(6), S(10), S(6));
             row.Tag = "item_row";
 
+            RoundedButton locBtn = null;
             if (item.Handles != null && item.Handles.Count > 0)
             {
                 FaultAdviceItem captured = item;
-                RoundedButton locBtn = new RoundedButton();
+                locBtn = new RoundedButton();
                 locBtn.Dock = DockStyle.Right;
                 locBtn.Width = S(96);
                 locBtn.CornerRadius = 6;
@@ -505,11 +506,14 @@ namespace PureCS.Ui
                         handler(this, new LocateHandlesEventArgs(captured, captured.Handles.ToArray()));
                     }
                 };
-                row.Controls.Add(locBtn);
             }
 
             Panel textCol = new Panel();
             textCol.Dock = DockStyle.Fill;
+            if (locBtn != null)
+            {
+                textCol.Padding = new Padding(0, 0, S(8), 0);
+            }
 
             Label lbl = new Label();
             lbl.Dock = DockStyle.Top;
@@ -542,7 +546,12 @@ namespace PureCS.Ui
 
             textCol.Controls.Add(subLbl);
             textCol.Controls.Add(lbl);
+            // Dock order: Fill first, Right second so locBtn reserves right edge without overlapping textCol.
             row.Controls.Add(textCol);
+            if (locBtn != null)
+            {
+                row.Controls.Add(locBtn);
+            }
             return row;
         }
 

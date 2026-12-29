@@ -1,6 +1,6 @@
-# AI_HANDOFF — PureCS V3.0.2 当前交接状态
+# AI_HANDOFF — PureCS V3.0.3 当前交接状态
 
-> **当前版本**：`V3.0.2`（**已封版正式版**）
+> **当前版本**：`V3.0.3`（**开发联调中 / 未封版**）
 > **更新日期**：2026-12-29
 > **独立项目路径**：`C:\Users\HaHa\Desktop\AI\CAD插件`（已与 V2.0 历史仓切割，不再要求同级摆放；旧 V2.0 参考仓永久只读）
 
@@ -9,11 +9,11 @@
 <!-- AUTO_BUILD_INFO:BEGIN -->
 | 产物 | 路径 | 体积 | 校验值 |
 | :--- | :--- | ---: | :--- |
-| 单文件便携版主程序 | `dist\CAD插件_V3.0.2_测试版_20261229.exe` | `1,798,144` 字节 | MD5：`7c57dd53e5eb2ce431868b8b6dd6995c`<br>SHA256：`DEFBB4CAAE7EBCA34EA100EAF51BD9EEEF0A6DE5D54B3071433AD2049F17583D` |
-| 内嵌 CAD 引擎 DLL | `build\PureCS.Engine.dll` | `995,328` 字节 | MD5：`7b6200c4bfa07798cb9ea1ba760bfd80`<br>SHA256：`8B8037EAD7194F5AC49C7F8EE59A67036EFE560BF77C59836ABA7B66005081DC` |
+| 单文件便携版主程序 | `dist\CAD插件_V3.0.3_测试版_20261230.exe` | `1,814,528` 字节 | MD5：`eb0e71141950fb9bf690e252cebb0c07`<br>SHA256：`5862C1A0BEB48D6CD2718544959F788C29213EFCE82D146E19CF7140AA572724` |
+| 内嵌 CAD 引擎 DLL | `build\PureCS.Engine.dll` | `995,328` 字节 | MD5：`f324865543a023f6b302db9675975c46`<br>SHA256：`2CE2B98B639E6CC5106FFB95CEC8C576541E6CAF97219B54623AD6DE954BC19D` |
 
-- 源码规模：191 个 `.cs` 源文件（共 132,508 行），全 `src\` 单文件严格 `≤ 1,200` 行，零超限、零编译警告（`/warn:4 /warnaserror+`）。
-- 构建信息：构建时间（UTC）`2026-12-29T15:57:43Z` · 源码指纹 `40c0b33cae94d7a59cb75708a33688240d490ce98f92baca68225d4a5f861372`
+- 源码规模：192 个 `.cs` 源文件（共 133,810 行），全 `src\` 单文件严格 `≤ 1,200` 行，零超限、零编译警告（`/warn:4 /warnaserror+`）。
+- 构建信息：构建时间（UTC）`2026-12-29T17:28:07Z` · 源码指纹 `4838078cfe3e42a686a716036eaae1ee862c550c4afcf5d6336fa4717f314364`
 <!-- AUTO_BUILD_INFO:END -->
 > 注：同号零重编转正后，正式版 EXE 与上表测试版构建指纹字节级一致；代码定位速查见 [CODE_INDEX.md](docs/CODE_INDEX.md)。
 - 目标环境：Windows XP SP3 · AutoCAD 2007 · JDPaint 5.21 · `.NET Framework 2.0`（x86）。
@@ -27,14 +27,15 @@
 
 ## 3. 当前状态与下一步待办
 
-1. **当前版本状态**：`V3.0.2` 为 **已封版正式版**（已于 `2026-12-29T16:16:22Z` 同号转正封版，WinXP SP3 端到端实测 21/21 与双端双包发布均已完成，并已落地 [`CONSTRAINTS.md`](CONSTRAINTS.md) 事前预防契约）。
+1. **当前版本状态**：`V3.0.3` 处于 **开发联调中 / 未封版**（已完成阶段 1a UI 全矩阵告警 `20 -> 0` 清零、阶段 1b `ThemePalette` 92 语义色键与 `ModernToggleSwitch`/焦点环/键帽基础控件升级，以及阶段 2a/2b `MainForm` + `CadHomeGrid` 全键盘导航与精雕 `BarVisualState` 零闪烁渲染；已完成 `build.ps1` 全量构建）。
 2. **下一步待办**：
-   - 下一轮如修改 `src\` 或 `build.ps1`，须先运行 `tools\bump_version.ps1` 将版本升至 `V3.0.3`；
+   - 继续推进 `V3.0.3` 阶段 3/4 迭代与本机 / Windows XP SP3 全量实测验收；
+   - 未封版联调期继续同号复用 `V3.0.3`；待实测与验收通过后执行 `tools\release.ps1 -Promote -Archive` 同号零重编转正封版；
    - 纯文档/门禁/测试改动禁止升版本号，验通后走 `tools\static_check.ps1` / `tools\gate.ps1 fast` 核验。
 3. **历史已封版**：`V3.0.0`、`V3.0.1`、`V3.0.2` 均已在 `release_history.json` 封版并完成 GitHub `hahaha-66/CAD-V3` 与 Gitee `hahaha1998/cad-v3` 双端双包上传。
 
 ## 4. 风险提醒
 
-- `V3.0.2`（及 `V3.0.0`、`V3.0.1`）已在 `release_history.json` 封版为正式版，严禁覆盖已封版产物；
-- 下一轮若需修改 `src\` 或 `build.ps1`，必须先执行 `tools\bump_version.ps1` 升至 `V3.0.3` 再改码，严禁在已封版版本号上直接修改源码；
+- `V3.0.3` 当前为 **开发联调中 / 未封版**，正式封版前须完成阶段 3/4 与 XP SP3 端到端实测验收，严禁提前标注已封版；
+- 历史已封版版本 `V3.0.0`、`V3.0.1`、`V3.0.2` 已在 `release_history.json` 锁定为正式版，严禁覆盖已封版产物；
 - 本项目已与 V2.0 历史仓独立切割，不再绑定旧 V2 远端；如需查阅旧 V2 参考仓须保持零修改。

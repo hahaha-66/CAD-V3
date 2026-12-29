@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Windows.Forms;
 using PureCS.Contracts;
@@ -86,6 +87,7 @@ namespace PureCS.Ui
             UpdateRowExpandedStates();
             RelayoutRows();
             ScrollExpandedIntoView();
+            FocusInlinePrimaryInput();
         }
 
         public void ToggleInlineEditor(string taskKey)
@@ -111,6 +113,33 @@ namespace PureCS.Ui
             }
             UpdateRowExpandedStates();
             RelayoutRows();
+            if (_runningTaskId == null && IsHandleCreated && Visible)
+            {
+                if (CanFocus)
+                {
+                    Focus();
+                }
+                else
+                {
+                    Form host = FindForm();
+                    if (host != null && !host.IsDisposed && host.CanFocus) host.Focus();
+                }
+            }
+        }
+
+        private void FocusInlinePrimaryInput()
+        {
+            if (_inlinePanel == null || _inlinePanel.IsDisposed || !_inlinePanel.Visible) return;
+            if (!IsHandleCreated || !Visible) return;
+            if (_inlineCustomBox != null && !_inlineCustomBox.IsDisposed && _inlineCustomBox.CanFocus)
+            {
+                _inlineCustomBox.Focus();
+                _inlineCustomBox.SelectAll();
+            }
+            else if (_inlineMatCombo != null && !_inlineMatCombo.IsDisposed && _inlineMatCombo.CanFocus)
+            {
+                _inlineMatCombo.Focus();
+            }
         }
 
         public bool TryCommitCurrentInlineEditor(out string errorMessage)
@@ -154,6 +183,23 @@ namespace PureCS.Ui
                 if (_inlineHasBottomDivider && _inlinePanel.Height > 1)
                 {
                     g.DrawLine(pen, 0, _inlinePanel.Height - 1, _inlinePanel.Width - 1, _inlinePanel.Height - 1);
+                }
+            }
+            int barW = Math.Max(2, S(3));
+            int barPadY = S(6);
+            int barH = _inlinePanel.Height - barPadY * 2;
+            if (barH > 4)
+            {
+                Rectangle barRect = new Rectangle(S(2), barPadY, barW, barH);
+                SmoothingMode oldSmooth = g.SmoothingMode;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                try
+                {
+                    UiDrawHelper.FillRoundedRect(g, _pal.BrandBlue, barRect, 1);
+                }
+                finally
+                {
+                    g.SmoothingMode = oldSmooth;
                 }
             }
         }
@@ -553,7 +599,7 @@ namespace PureCS.Ui
 
             if (_inlineErrorLabel != null && _inlineErrorLabel.Visible)
             {
-                _inlineErrorLabel.SetBounds(padX, y + S(4), innerW, S(20));
+                _inlineErrorLabel.SetBounds(padX, y + S(4), innerW, S(22));
             }
         }
 
@@ -586,21 +632,32 @@ namespace PureCS.Ui
 
         private void ScrollExpandedIntoView()
         {
-            if (_scrollHost == null || _scrollHost.IsDisposed || _inlinePanel == null || _inlinePanel.IsDisposed || !_inlinePanel.Visible) return;
-            Control parentCard = _inlinePanel.Parent;
-            if (parentCard == null) return;
-            int panelTopInHost = parentCard.Top + _inlinePanel.Top;
-            int panelBottomInHost = panelTopInHost + _inlinePanel.Height;
+            if (_inlinePanel == null || _inlinePanel.IsDisposed || !_inlinePanel.Visible) return;
+            ScrollRangeIntoView(_inlinePanel.Parent, _inlinePanel.Top, _inlinePanel.Top + _inlinePanel.Height);
+        }
+
+        private void ScrollRowIntoView(string taskId)
+        {
+            TaskRowControl row;
+            if (string.IsNullOrEmpty(taskId) || !_rowsById.TryGetValue(taskId, out row)) return;
+            ScrollRangeIntoView(row.Parent, row.Top, row.Top + row.Height);
+        }
+
+        private void ScrollRangeIntoView(Control parentCard, int topInCard, int bottomInCard)
+        {
+            if (_scrollHost == null || _scrollHost.IsDisposed || parentCard == null || _maxScrollY <= 0) return;
+            int topInHost = parentCard.Top + topInCard;
+            int bottomInHost = parentCard.Top + bottomInCard;
             int viewH = _scrollHost.ClientSize.Height;
             int padY = S(OUTER_PAD_Y);
             int targetOffset = _scrollOffsetY;
-            if (panelBottomInHost + padY > viewH)
+            if (bottomInHost + padY > viewH)
             {
-                targetOffset += (panelBottomInHost + padY - viewH);
+                targetOffset += (bottomInHost + padY - viewH);
             }
-            else if (panelTopInHost - padY < 0)
+            else if (topInHost - padY < 0)
             {
-                targetOffset += (panelTopInHost - padY);
+                targetOffset += (topInHost - padY);
             }
             if (targetOffset < 0) targetOffset = 0;
             if (targetOffset > _maxScrollY) targetOffset = _maxScrollY;

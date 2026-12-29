@@ -1,5 +1,15 @@
 # CAD插件 PureCS — 变更日志（CHANGELOG.md）
 
+## [V3.0.3] - 2026-12-29（开发联调中 / 未封版）
+
+### 已完成（阶段 1 视觉底座与阶段 2 键盘导航/精雕零闪烁）
+- **阶段 1a（UI 全矩阵防撞清零）**：修复 `FaultAdvisorForm` Dock 顺序重叠、`LogViewerForm` 与 `QuickParamDialog` 大字号标签截断，`test_ui_matrix` 168 视图存量告警从 `20 -> 0` 清零。
+- **阶段 1b（设计系统与基础控件升级）**：`ThemePalette` 扩展至 92 语义色键（新增 `FocusRing*`/`KeyCap*`/`Toggle*`）；`UiDrawHelper` 新增双层焦点环、KeyCap 键帽与左侧选中指示条绘制；升级 `RoundedButton`、`ModernInputs`、`SurfaceCard`；新增 `ModernToggleSwitch` 胶囊开关（`src\Ui\Controls\ModernToggleSwitch.cs`）。
+- **阶段 2a/2b（全键盘导航与精雕状态 diff 渲染）**：`MainForm` + `CadHomeGrid` 补齐 `ProcessCmdKey` 全键盘导航、数字键帽 `1~8`、手风琴左侧引导条与自动焦点流转；`JdpaintHomePanel` 与 `JdpaintFloatingBarForm` 实现 `BarVisualState` 状态快照严格 diff 零闪烁渲染、折叠态状态圆点与键帽提示。
+
+### 下一步待办
+- 完成阶段 3/4 迭代与本机 / Windows XP SP3 全量实测验收后再同号转正封版。
+
 ## [V3.0.2] - 2026-12-29（已封版正式版）
 
 ### 已完成（Phase 0 护栏与 Phase 1 四大统一底座）

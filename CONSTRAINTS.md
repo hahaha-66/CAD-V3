@@ -37,7 +37,7 @@
 | 六层架构与规模 | 跨层违规 `<= 0`、存量单文件 `<= 1200` 行、逻辑类 `<= 5000` 行 | `powershell -NoProfile -ExecutionPolicy Bypass -File tools\arch_rules.ps1` | pre-commit / verify / release |
 | 防走样契约 | `PARITY_CONTRACT.md` 12 条防走样违规 `<= 0` | `powershell -NoProfile -ExecutionPolicy Bypass -File tools\parity_gate.ps1` | pre-commit / verify / release |
 | 离线回归套件 | 全部离线测试套件失败 `<= 0` 且跳过 `<= 0`（总数 `>= 26` 组） | `powershell -NoProfile -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Strict` | verify |
-| UI 全矩阵防撞巡检 | 全窗体×3字号×双主题新增 `OVERLAP`/`CLIP`/`TRUNCATE` 违规 `<= 0`（存量基线 `<= 20`） | `powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_ui_matrix\compile_check.ps1` | verify |
+| UI 全矩阵防撞巡检 | 全窗体×3字号×双主题新增 `OVERLAP`/`CLIP`/`TRUNCATE` 违规 `<= 0`（存量基线 `<= 0`） | `powershell -NoProfile -ExecutionPolicy Bypass -File tools\test_ui_matrix\compile_check.ps1` | verify |
 | 能力棘轮基线 | `tools\capability_baseline.json` 存量总计 `<= 80`（只减不增） | `powershell -NoProfile -ExecutionPolicy Bypass -File tools\arch_rules.ps1` | pre-commit / verify |
 | 真实环境端到端 | 正式封版前 WinXP SP3 端到端通过率 `>= 100%`（21/21） | `powershell -NoProfile -ExecutionPolicy Bypass -File tools\xp_full_suite.ps1` | release |
 
@@ -49,7 +49,7 @@
 | `src\` 超大文件数（`>= 1100` 行） | `24` | must not grow（不得增加） | 触碰高危大文件时优先拆出纯职责类 |
 | 离线零单测覆盖盲区文件数 | `50`（`Tasks: 40`, `Infra\Cad: 7`, `App\Engine: 3`） | must not grow（逐步下降） | 遵循第 2.3 节纯逻辑剥离规范 |
 | 离线自动化测试套件数 | `26` 组（含 `test_floor_guard` 与 `test_ui_matrix`） | must not fall（只增不减） | 修 1 个真实 Bug 至少新增 1 条守门断言 |
-| UI 全矩阵存量布局告警 | `20` 条（`FaultAdvisorForm: 12`, `LogViewerForm: 6`, `QuickParamDialog:inset: 2`） | must not grow（只减不增） | 锁定于 `tools\test_ui_matrix\ui_layout_baseline.tsv`，待 `V3.0.3` 逐一清零 |
+| UI 全矩阵存量布局告警 | `0`条 | must not grow（只减不增） | 锁定于 `tools\test_ui_matrix\ui_layout_baseline.tsv`，`V3.0.3` 阶段 1a 已清零（原 `FaultAdvisorForm: 12`, `LogViewerForm: 6`, `QuickParamDialog:inset: 2`） |
 
 ## 5. 受控豁免表（Exceptions — 必具负责人与过期日）
 

@@ -1103,6 +1103,17 @@ namespace PureCS.Ui
                 kv.Value.Font = (kv.Key == _activeLevel) ? boldBtnFont : btnFont;
             }
             SetLogFontSize(_logFontPt);
+            SyncDynamicLabelWidths();
+        }
+
+        private void SyncDynamicLabelWidths()
+        {
+            Size searchSz = TextRenderer.MeasureText("搜索：", _searchLbl.Font);
+            _searchLbl.Width = Math.Max(S(44), searchSz.Width + S(4));
+            int maxPt = Math.Max(LOG_FONT_MAX, 18);
+            Size zoomMaxSz = TextRenderer.MeasureText(maxPt + "号", _zoomLbl.Font);
+            Size zoomCurSz = TextRenderer.MeasureText(_zoomLbl.Text, _zoomLbl.Font);
+            _zoomLbl.Width = Math.Max(S(34), Math.Max(zoomMaxSz.Width, zoomCurSz.Width) + S(4));
         }
 
         protected override void OnVisibleChanged(EventArgs e)
