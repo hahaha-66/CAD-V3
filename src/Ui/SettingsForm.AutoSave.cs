@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
 using PureCS.Contracts;
@@ -9,6 +10,45 @@ namespace PureCS.Ui
     public sealed partial class SettingsForm
     {
         private const int AUTOSAVE_DEBOUNCE_MS = 180;
+
+        private sealed class PillPanel : Panel
+        {
+            public Color FillColorOverride = Color.Empty;
+            public Color BorderColorOverride = Color.Empty;
+            public int CornerRadius = 11;
+            public ThemePalette Palette;
+
+            public PillPanel()
+            {
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
+                    ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+                DoubleBuffered = true;
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                ThemePalette pal = Palette != null ? Palette : ThemePalette.Current;
+                Color outer = (Parent != null && Parent.BackColor.A == 255) ? Parent.BackColor : pal.HeadBg;
+                using (SolidBrush br = new SolidBrush(outer)) { e.Graphics.FillRectangle(br, ClientRectangle); }
+                if (Width <= 2 || Height <= 2) return;
+                UiDrawHelper.ConfigureHighQuality(e.Graphics);
+                Color fill = FillColorOverride.IsEmpty ? BackColor : FillColorOverride;
+                Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
+                UiDrawHelper.FillRoundedRect(e.Graphics, fill, rect, CornerRadius);
+                if (!BorderColorOverride.IsEmpty && BorderColorOverride.A > 0)
+                {
+                    UiDrawHelper.DrawRoundedRect(e.Graphics, BorderColorOverride, rect, CornerRadius, 1.0f);
+                }
+            }
+        }
+
+        private void PositionAutosavePill()
+        {
+            if (_autosaveWrap == null || _autosavePill == null || _autosavePill.IsDisposed) return;
+            int pillH = S(26);
+            int pillW = Math.Max(S(94), _autosaveWrap.Width - S(4));
+            _autosavePill.SetBounds(Math.Max(0, _autosaveWrap.Width - pillW), (_autosaveWrap.Height - pillH) / 2, pillW, pillH);
+        }
 
         private Timer _autoSaveTimer;
         private bool _autoSavePending = false;
@@ -50,35 +90,42 @@ namespace PureCS.Ui
             _autosaveBadgeState = string.IsNullOrEmpty(state) ? "saved" : state;
             if (_autosaveLabel == null || _autosaveLabel.IsDisposed) return;
             _autosaveLabel.Text = text ?? "";
-            if (_autosaveBadgeState == "warning")
-            {
-                _autosaveLabel.ForeColor = _pal.Warning;
-            }
-            else if (_autosaveBadgeState == "danger")
-            {
-                _autosaveLabel.ForeColor = _pal.Danger;
-            }
-            else
-            {
-                _autosaveLabel.ForeColor = _pal.Success;
-            }
+            RefreshAutoSaveBadgeColor();
             UpdateAutosaveLabelWidth();
         }
 
         private void RefreshAutoSaveBadgeColor()
         {
             if (_autosaveLabel == null || _autosaveLabel.IsDisposed) return;
+            System.Drawing.Color fg;
+            System.Drawing.Color bg;
+            System.Drawing.Color bd;
             if (_autosaveBadgeState == "warning")
             {
-                _autosaveLabel.ForeColor = _pal.Warning;
+                fg = _pal.Warning;
+                bg = _pal.WarningSoft;
+                bd = _pal.WarningBorder;
             }
             else if (_autosaveBadgeState == "danger")
             {
-                _autosaveLabel.ForeColor = _pal.Danger;
+                fg = _pal.Danger;
+                bg = _pal.DangerSoft;
+                bd = _pal.DangerBorder;
             }
             else
             {
-                _autosaveLabel.ForeColor = _pal.Success;
+                fg = _pal.Success;
+                bg = _pal.SuccessSoft;
+                bd = _pal.SuccessBorder;
+            }
+            _autosaveLabel.ForeColor = fg;
+            _autosaveLabel.BackColor = bg;
+            if (_autosavePill != null && !_autosavePill.IsDisposed)
+            {
+                _autosavePill.BackColor = bg;
+                _autosavePill.BorderColorOverride = bd;
+                _autosavePill.FillColorOverride = bg;
+                _autosavePill.Invalidate();
             }
         }
 

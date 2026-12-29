@@ -51,21 +51,23 @@ namespace PureCS.Ui
         private Panel _toolBar;
         private Panel _topToolRow;
         private Panel _searchRow;
-        private Dictionary<string, Button> _levelButtons;
-        private Button _zoomOutBtn;
+        private Dictionary<string, RoundedButton> _levelButtons;
+        private RoundedButton _zoomOutBtn;
         private Label _zoomLbl;
-        private Button _zoomInBtn;
-        private Button _copyLastBtn;
-        private Button _copyAllBtn;
-        private Button _exportBtn;
-        private Button _clearBtn;
-        private Button _closeBtn;
+        private RoundedButton _zoomInBtn;
+        private RoundedButton _copyLastBtn;
+        private RoundedButton _copyAllBtn;
+        private RoundedButton _exportBtn;
+        private RoundedButton _clearBtn;
+        private RoundedButton _closeBtn;
         private Label _searchLbl;
+        private ModernTextBoxHost _searchHost;
         private TextBox _searchBox;
         private Label _searchCountLbl;
-        private Button _clearSearchBtn;
-        private Button _prevErrBtn;
-        private Button _nextErrBtn;
+        private RoundedButton _clearSearchBtn;
+        private RoundedButton _prevErrBtn;
+        private RoundedButton _nextErrBtn;
+        private SurfaceCard _logCard;
         private RichTextBox _logBox;
         private Panel _detailPanel;
         private Label _detailTitle;
@@ -80,7 +82,7 @@ namespace PureCS.Ui
         {
             _pal = ThemePalette.Current;
             _dpiScale = Win32WindowHelper.GetSystemDpiScale();
-            _levelButtons = new Dictionary<string, Button>(StringComparer.Ordinal);
+            _levelButtons = new Dictionary<string, RoundedButton>(StringComparer.Ordinal);
 
             Text = string.IsNullOrEmpty(productTitle) ? "运行日志" : ("运行日志 — " + productTitle);
             AutoScaleMode = AutoScaleMode.None;
@@ -310,12 +312,12 @@ namespace PureCS.Ui
             // Toolbar
             _toolBar = new Panel();
             _toolBar.Dock = DockStyle.Top;
-            _toolBar.Height = S(68);
-            _toolBar.Padding = new Padding(S(10), S(6), S(10), S(4));
+            _toolBar.Height = S(76);
+            _toolBar.Padding = new Padding(S(10), S(6), S(10), S(6));
 
             _topToolRow = new Panel();
             _topToolRow.Dock = DockStyle.Top;
-            _topToolRow.Height = S(28);
+            _topToolRow.Height = S(30);
 
             string[] levels = new string[] { LEVEL_ALL, LEVEL_NORMAL, LEVEL_WARNING, LEVEL_DANGER };
             string[] levelNames = new string[] { "全部", "正常", "警告", "异常" };
@@ -323,7 +325,7 @@ namespace PureCS.Ui
             for (int i = 0; i < levels.Length; i++)
             {
                 string lk = levels[i];
-                Button lb = MakeFlatButton(levelNames[i], 48, 25);
+                RoundedButton lb = MakeActionButton(levelNames[i], 48, 26, UiButtonVariant.Ghost);
                 lb.Location = new Point(S(lx), S(1));
                 lb.Click += delegate { SetLevelFilter(lk); };
                 _levelButtons[lk] = lb;
@@ -340,24 +342,24 @@ namespace PureCS.Ui
             rightActions.Margin = new Padding(0);
             rightActions.Padding = new Padding(0);
 
-            _closeBtn = MakeFlatButton("关闭", 52, 25);
+            _closeBtn = MakeActionButton("关闭", 52, 26, UiButtonVariant.Secondary);
             _closeBtn.Click += delegate { Hide(); };
-            _clearBtn = MakeFlatButton("清空日志", 74, 25);
+            _clearBtn = MakeActionButton("清空日志", 74, 26, UiButtonVariant.Secondary);
             _clearBtn.Click += OnClearButtonClick;
-            _exportBtn = MakeFlatButton("导出日志", 74, 25);
+            _exportBtn = MakeActionButton("导出日志", 74, 26, UiButtonVariant.Soft);
             _exportBtn.Click += OnExportClick;
-            _copyAllBtn = MakeFlatButton("复制全部", 70, 25);
+            _copyAllBtn = MakeActionButton("复制全部", 70, 26, UiButtonVariant.Secondary);
             _copyAllBtn.Click += OnCopyAllClick;
-            _copyLastBtn = MakeFlatButton("复制本次", 70, 25);
+            _copyLastBtn = MakeActionButton("复制本次", 70, 26, UiButtonVariant.Secondary);
             _copyLastBtn.Click += OnCopyLastClick;
-            _zoomInBtn = MakeFlatButton("A+", 34, 25);
+            _zoomInBtn = MakeActionButton("A+", 34, 26, UiButtonVariant.Ghost);
             _zoomInBtn.Click += delegate { SetLogFontSize(_logFontPt + 1); };
             _zoomLbl = new Label();
             _zoomLbl.Width = S(34);
-            _zoomLbl.Height = S(25);
+            _zoomLbl.Height = S(26);
             _zoomLbl.TextAlign = ContentAlignment.MiddleCenter;
             _zoomLbl.Text = _logFontPt + "号";
-            _zoomOutBtn = MakeFlatButton("A-", 34, 25);
+            _zoomOutBtn = MakeActionButton("A-", 34, 26, UiButtonVariant.Ghost);
             _zoomOutBtn.Click += delegate { SetLogFontSize(_logFontPt - 1); };
 
             rightActions.Controls.Add(_closeBtn);
@@ -373,7 +375,7 @@ namespace PureCS.Ui
             // Search row
             _searchRow = new Panel();
             _searchRow.Dock = DockStyle.Bottom;
-            _searchRow.Height = S(28);
+            _searchRow.Height = S(30);
 
             _searchLbl = new Label();
             _searchLbl.Dock = DockStyle.Left;
@@ -381,36 +383,38 @@ namespace PureCS.Ui
             _searchLbl.Text = "搜索：";
             _searchLbl.TextAlign = ContentAlignment.MiddleLeft;
 
-            _searchBox = new TextBox();
-            _searchBox.Dock = DockStyle.Fill;
-            _searchBox.BorderStyle = BorderStyle.FixedSingle;
+            _searchHost = new ModernTextBoxHost();
+            _searchHost.Dock = DockStyle.Fill;
+            _searchHost.CornerRadius = 7;
+            _searchHost.Padding = new Padding(S(8), S(5), S(8), S(4));
+            _searchBox = _searchHost.InnerTextBox;
             _searchBox.TextChanged += delegate { RunSearch(); };
             _searchBox.KeyDown += OnSearchKeyDown;
 
             Panel searchRight = new Panel();
             searchRight.Dock = DockStyle.Right;
-            searchRight.Width = S(280);
+            searchRight.Width = S(286);
 
             _searchCountLbl = new Label();
-            _searchCountLbl.Location = new Point(S(4), S(2));
-            _searchCountLbl.Size = new Size(S(92), S(22));
+            _searchCountLbl.Location = new Point(S(8), S(3));
+            _searchCountLbl.Size = new Size(S(92), S(24));
             _searchCountLbl.TextAlign = ContentAlignment.MiddleLeft;
             _searchCountLbl.Text = "共 0 条";
 
-            _clearSearchBtn = MakeFlatButton("清空", 46, 23);
-            _clearSearchBtn.Location = new Point(S(98), S(1));
+            _clearSearchBtn = MakeActionButton("清空", 46, 26, UiButtonVariant.Ghost);
+            _clearSearchBtn.Location = new Point(S(102), S(2));
             _clearSearchBtn.Click += delegate
             {
                 _searchBox.Text = "";
                 _searchBox.Focus();
             };
 
-            _prevErrBtn = MakeFlatButton("上一异常", 66, 23);
-            _prevErrBtn.Location = new Point(S(148), S(1));
+            _prevErrBtn = MakeActionButton("上一异常", 66, 26, UiButtonVariant.Secondary);
+            _prevErrBtn.Location = new Point(S(152), S(2));
             _prevErrBtn.Click += delegate { GotoDanger(-1); };
 
-            _nextErrBtn = MakeFlatButton("下一异常", 66, 23);
-            _nextErrBtn.Location = new Point(S(216), S(1));
+            _nextErrBtn = MakeActionButton("下一异常", 66, 26, UiButtonVariant.Secondary);
+            _nextErrBtn.Location = new Point(S(220), S(2));
             _nextErrBtn.Click += delegate { GotoDanger(1); };
 
             searchRight.Controls.Add(_searchCountLbl);
@@ -418,7 +422,7 @@ namespace PureCS.Ui
             searchRight.Controls.Add(_prevErrBtn);
             searchRight.Controls.Add(_nextErrBtn);
 
-            _searchRow.Controls.Add(_searchBox);
+            _searchRow.Controls.Add(_searchHost);
             _searchRow.Controls.Add(_searchLbl);
             _searchRow.Controls.Add(searchRight);
 
@@ -466,20 +470,27 @@ namespace PureCS.Ui
             _detailPanel.Controls.Add(_detailText);
             _detailPanel.Controls.Add(_detailTitle);
 
-            // Main log box
+            // Main log box wrapped in rounded SurfaceCard
             Panel logHolder = new Panel();
             logHolder.Dock = DockStyle.Fill;
             logHolder.Padding = new Padding(S(10), S(4), S(10), S(6));
 
+            _logCard = new SurfaceCard();
+            _logCard.Dock = DockStyle.Fill;
+            _logCard.ShowShadow = false;
+            _logCard.CornerRadius = 8;
+            _logCard.Padding = new Padding(S(6), S(5), S(6), S(5));
+
             _logBox = new RichTextBox();
             _logBox.Dock = DockStyle.Fill;
             _logBox.ReadOnly = true;
-            _logBox.BorderStyle = BorderStyle.FixedSingle;
+            _logBox.BorderStyle = BorderStyle.None;
             _logBox.WordWrap = true;
             _logBox.HideSelection = false;
             _logBox.ScrollBars = RichTextBoxScrollBars.Vertical;
             _logBox.SelectionChanged += delegate { SyncDetailStrip(); };
-            logHolder.Controls.Add(_logBox);
+            _logCard.Controls.Add(_logBox);
+            logHolder.Controls.Add(_logCard);
 
             // Dock order: Fill first, then Bottom/Top
             _cardContainer.Controls.Add(logHolder);
@@ -492,15 +503,14 @@ namespace PureCS.Ui
             Controls.Add(_cardContainer);
         }
 
-        private Button MakeFlatButton(string text, int width, int height)
+        private RoundedButton MakeActionButton(string text, int width, int height, UiButtonVariant variant)
         {
-            Button btn = new Button();
+            RoundedButton btn = new RoundedButton();
             btn.Text = text;
+            btn.Variant = variant;
+            btn.CornerRadius = 6;
             btn.Size = new Size(S(width), S(height));
             btn.Margin = new Padding(S(4), S(1), 0, S(1));
-            btn.FlatStyle = FlatStyle.Flat;
-            btn.FlatAppearance.BorderSize = 1;
-            btn.Cursor = Cursors.Hand;
             return btn;
         }
 
@@ -788,9 +798,8 @@ namespace PureCS.Ui
             }
             _clearArmed = true;
             _clearBtn.Text = "确认清空?";
-            _clearBtn.BackColor = _pal.DangerSoft;
-            _clearBtn.ForeColor = _pal.Danger;
-            _clearBtn.FlatAppearance.BorderColor = _pal.DangerBorder;
+            _clearBtn.Variant = UiButtonVariant.Danger;
+            _clearBtn.ApplyTheme(_pal);
             _clearConfirmTimer.Stop();
             _clearConfirmTimer.Start();
         }
@@ -805,7 +814,8 @@ namespace PureCS.Ui
             _clearConfirmTimer.Stop();
             _clearArmed = false;
             _clearBtn.Text = "清空日志";
-            StyleNeutralButton(_clearBtn, _pal.Muted);
+            _clearBtn.Variant = UiButtonVariant.Secondary;
+            _clearBtn.ApplyTheme(_pal);
         }
 
         private void OnCopyAllClick(object sender, EventArgs e)
@@ -946,14 +956,14 @@ namespace PureCS.Ui
                     _topToolRow.BackColor = _pal.CardBg;
                     _searchRow.BackColor = _pal.CardBg;
                     _searchLbl.ForeColor = _pal.Muted;
-                    _searchBox.BackColor = _pal.InputBg;
-                    _searchBox.ForeColor = _pal.InputFg;
+                    _searchHost.ApplyTheme(_pal);
                     _searchCountLbl.ForeColor = _pal.Muted;
                     _zoomLbl.ForeColor = _pal.Muted;
 
+                    _logCard.Parent.BackColor = _pal.CardBg;
+                    _logCard.ApplyTheme(_pal);
                     _logBox.BackColor = _pal.LogBg;
                     _logBox.ForeColor = _pal.LogFg;
-                    _logBox.Parent.BackColor = _pal.CardBg;
 
                     _detailPanel.BackColor = _pal.CardBg;
                     _detailTitle.ForeColor = _pal.BrandBlue;
@@ -963,20 +973,17 @@ namespace PureCS.Ui
                     _statusLeft.ForeColor = _pal.Muted;
                     _statusRight.ForeColor = _pal.BrandBlue;
 
-                    StyleNeutralButton(_closeBtn, _pal.TextSecondary);
-                    if (!_clearArmed) StyleNeutralButton(_clearBtn, _pal.Muted);
-                    StyleNeutralButton(_copyAllBtn, _pal.Text);
-                    StyleNeutralButton(_copyLastBtn, _pal.Text);
-                    StyleNeutralButton(_zoomInBtn, _pal.TextSecondary);
-                    StyleNeutralButton(_zoomOutBtn, _pal.TextSecondary);
-                    StyleNeutralButton(_clearSearchBtn, _pal.TextSecondary);
-                    StyleNeutralButton(_prevErrBtn, _pal.TextSecondary);
-                    StyleNeutralButton(_nextErrBtn, _pal.TextSecondary);
-
-                    _exportBtn.BackColor = _pal.BrandBlueSoft;
-                    _exportBtn.ForeColor = _pal.BrandBlue;
-                    _exportBtn.FlatAppearance.BorderColor = _pal.BrandBlueBorder;
-                    _exportBtn.FlatAppearance.MouseOverBackColor = _pal.SurfaceHover;
+                    _closeBtn.ApplyTheme(_pal);
+                    _clearBtn.Variant = _clearArmed ? UiButtonVariant.Danger : UiButtonVariant.Secondary;
+                    _clearBtn.ApplyTheme(_pal);
+                    _copyAllBtn.ApplyTheme(_pal);
+                    _copyLastBtn.ApplyTheme(_pal);
+                    _zoomInBtn.ApplyTheme(_pal);
+                    _zoomOutBtn.ApplyTheme(_pal);
+                    _clearSearchBtn.ApplyTheme(_pal);
+                    _prevErrBtn.ApplyTheme(_pal);
+                    _nextErrBtn.ApplyTheme(_pal);
+                    _exportBtn.ApplyTheme(_pal);
 
                     SyncLevelButtons();
                     if (fontChanged)
@@ -992,48 +999,25 @@ namespace PureCS.Ui
             }
         }
 
-        private void StyleNeutralButton(Button btn, Color fg)
-        {
-            btn.BackColor = _pal.IsDark ? _pal.SurfaceAlt : _pal.CardBg;
-            btn.ForeColor = fg;
-            btn.FlatAppearance.BorderColor = _pal.BorderStrong;
-            btn.FlatAppearance.MouseOverBackColor = _pal.SurfaceHover;
-        }
-
         private void SyncLevelButtons()
         {
-            foreach (KeyValuePair<string, Button> kv in _levelButtons)
+            foreach (KeyValuePair<string, RoundedButton> kv in _levelButtons)
             {
                 bool active = (kv.Key == _activeLevel);
-                Button btn = kv.Value;
+                RoundedButton btn = kv.Value;
                 if (!active)
                 {
-                    StyleNeutralButton(btn, _pal.TextSecondary);
+                    btn.Variant = UiButtonVariant.Ghost;
                 }
-                else if (kv.Key == LEVEL_DANGER)
+                else if (kv.Key == LEVEL_ALL)
                 {
-                    btn.BackColor = _pal.DangerSoft;
-                    btn.ForeColor = _pal.Danger;
-                    btn.FlatAppearance.BorderColor = _pal.DangerBorder;
-                }
-                else if (kv.Key == LEVEL_WARNING)
-                {
-                    btn.BackColor = _pal.WarningSoft;
-                    btn.ForeColor = _pal.Warning;
-                    btn.FlatAppearance.BorderColor = _pal.WarningBorder;
-                }
-                else if (kv.Key == LEVEL_NORMAL)
-                {
-                    btn.BackColor = _pal.SuccessSoft;
-                    btn.ForeColor = _pal.Success;
-                    btn.FlatAppearance.BorderColor = _pal.SuccessBorder;
+                    btn.Variant = UiButtonVariant.Primary;
                 }
                 else
                 {
-                    btn.BackColor = _pal.Accent;
-                    btn.ForeColor = _pal.BadgeOnAccentFg;
-                    btn.FlatAppearance.BorderColor = _pal.Accent;
+                    btn.Variant = UiButtonVariant.Soft;
                 }
+                btn.ApplyTheme(_pal);
             }
         }
 
@@ -1044,7 +1028,9 @@ namespace PureCS.Ui
             _headTitle.Font = ThemePalette.CreateFont("section", 10.5f, FontStyle.Bold, null);
             _headHint.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Regular, null);
             _searchLbl.Font = ThemePalette.CreateFont("body", 9.5f, FontStyle.Regular, null);
-            _searchBox.Font = ThemePalette.CreateFont("body", 9.5f, FontStyle.Regular, null);
+            Font searchFont = ThemePalette.CreateFont("body", 9.5f, FontStyle.Regular, null);
+            _searchHost.Font = searchFont;
+            _searchBox.Font = searchFont;
             _searchCountLbl.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Regular, null);
             _zoomLbl.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Regular, null);
             _detailTitle.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
@@ -1064,7 +1050,7 @@ namespace PureCS.Ui
             _clearSearchBtn.Font = btnFont;
             _prevErrBtn.Font = btnFont;
             _nextErrBtn.Font = btnFont;
-            foreach (KeyValuePair<string, Button> kv in _levelButtons)
+            foreach (KeyValuePair<string, RoundedButton> kv in _levelButtons)
             {
                 kv.Value.Font = (kv.Key == _activeLevel) ? boldBtnFont : btnFont;
             }

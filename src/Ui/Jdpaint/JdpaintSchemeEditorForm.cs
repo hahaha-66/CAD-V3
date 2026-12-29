@@ -21,6 +21,7 @@ namespace PureCS.Ui.Jdpaint
         private readonly JdpaintWorkspaceController _controller;
         private readonly float _dpiScale;
         private ThemePalette _pal;
+        private string _lastAppliedFontScale = null;
         private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
         private bool _allowRealClose = false;
         private bool _suppressSchemeCombo = false;
@@ -28,16 +29,16 @@ namespace PureCS.Ui.Jdpaint
         private volatile bool _syncInProgress = false;
 
         private Panel _topBar;
-        private ComboBox _schemeCombo;
+        private ModernComboBox _schemeCombo;
         private TextBox _schemeNameBox;
-        private Button _newBtn;
-        private Button _saveBtn;
-        private Button _deleteBtn;
-        private Button _defaultBtn;
-        private Button _syncBtn;
+        private RoundedButton _newBtn;
+        private RoundedButton _saveBtn;
+        private RoundedButton _deleteBtn;
+        private RoundedButton _defaultBtn;
+        private RoundedButton _syncBtn;
         private Label _statusBanner;
 
-        private TabControl _tabs;
+        private ModernTabControl _tabs;
         private TabPage _pageContour;
         private TabPage _pageTool;
         private TabPage _pageCutting;
@@ -45,21 +46,21 @@ namespace PureCS.Ui.Jdpaint
         private TabPage _pageVerify;
 
         // Page 1: Contour
-        private ComboBox _radiusCompCombo;
+        private ModernComboBox _radiusCompCombo;
         private TextBox _surfaceHeightBox;
         private TextBox _machiningDepthBox;
         private TextBox _sideAngleBox;
         private TextBox _allowanceBox;
 
         // Page 2: Tool
-        private ComboBox _toolGroupCombo;
-        private ComboBox _toolNameCombo;
-        private Button _applyToolDefaultsBtn;
+        private ModernComboBox _toolGroupCombo;
+        private ModernComboBox _toolNameCombo;
+        private RoundedButton _applyToolDefaultsBtn;
         private Label _toolGeometryLabel;
-        private ComboBox _approachMethodCombo;
+        private ModernComboBox _approachMethodCombo;
         private TextBox _machiningPrecisionBox;
-        private ComboBox _cuttingDirectionCombo;
-        private ComboBox _machiningOrderCombo;
+        private ModernComboBox _cuttingDirectionCombo;
+        private ModernComboBox _machiningOrderCombo;
 
         // Page 3: Cutting
         private TextBox _spindleSpeedBox;
@@ -68,28 +69,29 @@ namespace PureCS.Ui.Jdpaint
         private TextBox _slotDepthBox;
         private TextBox _pathSpacingBox;
         private TextBox _rampingAngleBox;
-        private ComboBox _rampingModeCombo;
+        private ModernComboBox _rampingModeCombo;
 
         // Page 4: Path
-        private ComboBox _pathRadiusCompCombo;
-        private CheckBox _defineCompCheck;
+        private ModernComboBox _pathRadiusCompCombo;
+        private ModernCheckBox _defineCompCheck;
         private TextBox _compValueBox;
-        private CheckBox _retainCurveHeightCheck;
-        private CheckBox _cutFromBottomCheck;
-        private ComboBox _approachStyleCombo;
+        private ModernCheckBox _retainCurveHeightCheck;
+        private ModernCheckBox _cutFromBottomCheck;
+        private ModernComboBox _approachStyleCombo;
         private TextBox _approachLineLenBox;
         private TextBox _approachArcRadiusBox;
         private TextBox _approachArcAngleBox;
-        private ComboBox _approachFailureCombo;
-        private ComboBox _approachPositionCombo;
+        private ModernComboBox _approachFailureCombo;
+        private ModernComboBox _approachPositionCombo;
 
         // Page 5: Verify preview
         private Label _verifyTitleLabel;
         private Label _verifyNoteLabel;
+        private SurfaceCard _verifyCard;
         private TextBox _verifyBox;
 
         private Panel _footerBar;
-        private Button _closeBtn;
+        private RoundedButton _closeBtn;
 
         public event EventHandler SchemesUpdated;
 
@@ -147,28 +149,28 @@ namespace PureCS.Ui.Jdpaint
         {
             _topBar = new Panel();
             _topBar.Dock = DockStyle.Top;
-            _topBar.Height = S(76);
+            _topBar.Height = S(80);
             _topBar.Padding = new Padding(S(12), S(8), S(12), S(6));
 
-            Label pickLbl = MakeLabel("已存方案", 12, 10, 66, 24);
-            _schemeCombo = new ComboBox();
-            _schemeCombo.SetBounds(S(82), S(10), S(170), S(24));
+            Label pickLbl = MakeLabel("已存方案", 12, 10, 66, 26);
+            _schemeCombo = new ModernComboBox();
+            _schemeCombo.ItemHeight = S(20);
+            _schemeCombo.SetBounds(S(82), S(10), S(170), S(26));
             _schemeCombo.DropDownStyle = ComboBoxStyle.DropDownList;
             _schemeCombo.SelectedIndexChanged += OnSchemeComboChanged;
 
-            Label nameLbl = MakeLabel("方案名称", 264, 10, 66, 24);
-            _schemeNameBox = new TextBox();
-            _schemeNameBox.SetBounds(S(334), S(10), S(180), S(24));
+            Label nameLbl = MakeLabel("方案名称", 264, 10, 66, 26);
+            _schemeNameBox = AddText(_topBar, "", 334, 10, 180);
 
-            _newBtn = MakeButton("新建", 524, 9, 54, 25, OnNewSchemeClicked);
-            _saveBtn = MakeButton("保存", 584, 9, 54, 25, OnSaveSchemeClicked);
-            _deleteBtn = MakeButton("删除", 644, 9, 54, 25, OnDeleteSchemeClicked);
+            _newBtn = MakeButton("新建", 524, 10, 54, 26, UiButtonVariant.Secondary, OnNewSchemeClicked);
+            _saveBtn = MakeButton("保存", 584, 10, 54, 26, UiButtonVariant.Primary, OnSaveSchemeClicked);
+            _deleteBtn = MakeButton("删除", 644, 10, 54, 26, UiButtonVariant.Danger, OnDeleteSchemeClicked);
 
-            _defaultBtn = MakeButton("载入默认", 12, 42, 82, 24, OnLoadDefaultClicked);
-            _syncBtn = MakeButton("同步到精雕模板", 102, 42, 130, 24, OnSyncToJdpaintClicked);
+            _defaultBtn = MakeButton("载入默认", 12, 44, 82, 26, UiButtonVariant.Secondary, OnLoadDefaultClicked);
+            _syncBtn = MakeButton("同步到精雕模板", 102, 44, 130, 26, UiButtonVariant.Soft, OnSyncToJdpaintClicked);
 
             _statusBanner = new Label();
-            _statusBanner.SetBounds(S(244), S(42), S(490), S(24));
+            _statusBanner.SetBounds(S(244), S(44), S(490), S(26));
             _statusBanner.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             _statusBanner.TextAlign = ContentAlignment.MiddleLeft;
             _statusBanner.AutoEllipsis = true;
@@ -177,7 +179,6 @@ namespace PureCS.Ui.Jdpaint
             _topBar.Controls.Add(pickLbl);
             _topBar.Controls.Add(_schemeCombo);
             _topBar.Controls.Add(nameLbl);
-            _topBar.Controls.Add(_schemeNameBox);
             _topBar.Controls.Add(_newBtn);
             _topBar.Controls.Add(_saveBtn);
             _topBar.Controls.Add(_deleteBtn);
@@ -185,9 +186,10 @@ namespace PureCS.Ui.Jdpaint
             _topBar.Controls.Add(_syncBtn);
             _topBar.Controls.Add(_statusBanner);
 
-            _tabs = new TabControl();
+            _tabs = new ModernTabControl();
             _tabs.Dock = DockStyle.Fill;
-            _tabs.Padding = new Point(S(10), S(4));
+            _tabs.Padding = new Point(S(14), S(6));
+            _tabs.ItemSize = new Size(0, S(32));
 
             _pageContour = new TabPage("1 轮廓切割");
             _pageTool = new TabPage("2 刀具参数");
@@ -216,7 +218,7 @@ namespace PureCS.Ui.Jdpaint
 
             _footerBar = new Panel();
             _footerBar.Dock = DockStyle.Bottom;
-            _footerBar.Height = S(42);
+            _footerBar.Height = S(44);
             _footerBar.Padding = new Padding(S(12), S(8), S(12), S(8));
 
             Label footerHint = new Label();
@@ -224,13 +226,12 @@ namespace PureCS.Ui.Jdpaint
             footerHint.TextAlign = ContentAlignment.MiddleLeft;
             footerHint.Text = "方案自动原子保存至 schemes.json（含 .bak 备份与损坏隔离）；不会改动 AutoCAD 图纸。";
 
-            _closeBtn = new Button();
+            _closeBtn = new RoundedButton();
             _closeBtn.Text = "关闭";
+            _closeBtn.Variant = UiButtonVariant.Secondary;
+            _closeBtn.CornerRadius = 6;
             _closeBtn.Dock = DockStyle.Right;
             _closeBtn.Width = S(78);
-            _closeBtn.FlatStyle = FlatStyle.Flat;
-            _closeBtn.FlatAppearance.BorderSize = 1;
-            _closeBtn.Cursor = Cursors.Hand;
             _closeBtn.Click += delegate { Close(); };
 
             _footerBar.Controls.Add(footerHint);
@@ -273,21 +274,23 @@ namespace PureCS.Ui.Jdpaint
         {
             int y = 18;
             AddRowLabel(page, "刀具组", 20, y);
-            _toolGroupCombo = new ComboBox();
-            _toolGroupCombo.SetBounds(S(130), S(y), S(220), S(24));
+            _toolGroupCombo = new ModernComboBox();
+            _toolGroupCombo.ItemHeight = S(20);
+            _toolGroupCombo.SetBounds(S(130), S(y), S(220), S(26));
             _toolGroupCombo.DropDownStyle = ComboBoxStyle.DropDown;
             _toolGroupCombo.SelectedIndexChanged += OnToolGroupChanged;
             page.Controls.Add(_toolGroupCombo);
 
-            y += 34;
+            y += 36;
             AddRowLabel(page, "刀具名称", 20, y);
-            _toolNameCombo = new ComboBox();
-            _toolNameCombo.SetBounds(S(130), S(y), S(220), S(24));
+            _toolNameCombo = new ModernComboBox();
+            _toolNameCombo.ItemHeight = S(20);
+            _toolNameCombo.SetBounds(S(130), S(y), S(220), S(26));
             _toolNameCombo.DropDownStyle = ComboBoxStyle.DropDown;
             _toolNameCombo.SelectedIndexChanged += OnToolChanged;
             page.Controls.Add(_toolNameCombo);
 
-            _applyToolDefaultsBtn = MakeButton("应用刀具默认转速/进给", 366, y - 1, 176, 25, OnApplyToolDefaultsClicked);
+            _applyToolDefaultsBtn = MakeButton("应用刀具默认转速/进给", 366, y, 176, 26, UiButtonVariant.Secondary, OnApplyToolDefaultsClicked);
             page.Controls.Add(_applyToolDefaultsBtn);
 
             y += 34;
@@ -302,7 +305,7 @@ namespace PureCS.Ui.Jdpaint
             AddRowLabel(page, "加工精度 (mm)", 320, y);
             _machiningPrecisionBox = AddText(page, "0.01", 430, y, 140);
 
-            y += 36;
+            y += 38;
             AddRowLabel(page, "走刀方向", 20, y);
             _cuttingDirectionCombo = AddDropDown(page, CuttingDirection.Values, 130, y, 160);
 
@@ -351,23 +354,23 @@ namespace PureCS.Ui.Jdpaint
             _pathRadiusCompCombo = AddDropDown(page, RadiusCompensation.Values, 130, y, 160);
             _pathRadiusCompCombo.SelectedIndexChanged += delegate { OnPathRadiusCompChanged(); };
 
-            _defineCompCheck = new CheckBox();
+            _defineCompCheck = new ModernCheckBox();
             _defineCompCheck.Text = "定义补偿值";
-            _defineCompCheck.SetBounds(S(320), S(y), S(106), S(24));
+            _defineCompCheck.SetBounds(S(320), S(y), S(106), S(26));
             _defineCompCheck.CheckedChanged += delegate { OnDefineCompChanged(); };
             page.Controls.Add(_defineCompCheck);
 
             _compValueBox = AddText(page, "0", 430, y, 130);
 
-            y += 36;
-            _retainCurveHeightCheck = new CheckBox();
+            y += 38;
+            _retainCurveHeightCheck = new ModernCheckBox();
             _retainCurveHeightCheck.Text = "保留曲线高度";
-            _retainCurveHeightCheck.SetBounds(S(130), S(y), S(150), S(24));
+            _retainCurveHeightCheck.SetBounds(S(130), S(y), S(150), S(26));
             page.Controls.Add(_retainCurveHeightCheck);
 
-            _cutFromBottomCheck = new CheckBox();
+            _cutFromBottomCheck = new ModernCheckBox();
             _cutFromBottomCheck.Text = "从下向上切割";
-            _cutFromBottomCheck.SetBounds(S(320), S(y), S(150), S(24));
+            _cutFromBottomCheck.SetBounds(S(320), S(y), S(150), S(26));
             page.Controls.Add(_cutFromBottomCheck);
 
             y += 38;
@@ -378,14 +381,14 @@ namespace PureCS.Ui.Jdpaint
             AddRowLabel(page, "直线长度 (mm)", 320, y);
             _approachLineLenBox = AddText(page, "2", 430, y, 130);
 
-            y += 36;
+            y += 38;
             AddRowLabel(page, "圆弧半径 (mm)", 20, y);
             _approachArcRadiusBox = AddText(page, "3", 130, y, 160);
 
             AddRowLabel(page, "圆弧角度 (度)", 320, y);
             _approachArcAngleBox = AddText(page, "90", 430, y, 130);
 
-            y += 36;
+            y += 38;
             AddRowLabel(page, "计算失败时", 20, y);
             _approachFailureCombo = AddDropDown(page, ApproachFailure.Values, 130, y, 160);
 
@@ -404,16 +407,24 @@ namespace PureCS.Ui.Jdpaint
             _verifyNoteLabel = MakeLabel("", 16, 36, 660, 22);
             _verifyNoteLabel.Tag = "muted";
 
+            _verifyCard = new SurfaceCard();
+            _verifyCard.ShowShadow = false;
+            _verifyCard.CornerRadius = 8;
+            _verifyCard.Padding = new Padding(S(8), S(6), S(8), S(6));
+            _verifyCard.SetBounds(S(16), S(64), Math.Max(S(420), page.ClientSize.Width - S(32)), Math.Max(S(220), page.ClientSize.Height - S(80)));
+            _verifyCard.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+
             _verifyBox = new TextBox();
             _verifyBox.Multiline = true;
             _verifyBox.ReadOnly = true;
+            _verifyBox.BorderStyle = BorderStyle.None;
             _verifyBox.ScrollBars = ScrollBars.Vertical;
-            _verifyBox.SetBounds(S(16), S(64), Math.Max(S(420), page.ClientSize.Width - S(32)), Math.Max(S(220), page.ClientSize.Height - S(80)));
-            _verifyBox.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            _verifyBox.Dock = DockStyle.Fill;
+            _verifyCard.Controls.Add(_verifyBox);
 
             page.Controls.Add(_verifyTitleLabel);
             page.Controls.Add(_verifyNoteLabel);
-            page.Controls.Add(_verifyBox);
+            page.Controls.Add(_verifyCard);
         }
 
         private Label MakeLabel(string text, int x, int y, int w, int h)
@@ -427,22 +438,33 @@ namespace PureCS.Ui.Jdpaint
 
         private void AddRowLabel(Control parent, string text, int x, int y)
         {
-            parent.Controls.Add(MakeLabel(text, x, y, 110, 24));
+            parent.Controls.Add(MakeLabel(text, x, y, 110, 26));
         }
 
         private TextBox AddText(Control parent, string text, int x, int y, int w)
         {
-            TextBox tb = new TextBox();
-            tb.Text = text;
-            tb.SetBounds(S(x), S(y), S(w), S(24));
-            parent.Controls.Add(tb);
-            return tb;
+            ModernTextBoxHost host = new ModernTextBoxHost();
+            host.CornerRadius = 6;
+            host.Padding = new Padding(S(7), S(4), S(7), S(3));
+            host.SetBounds(S(x), S(y), S(w), S(26));
+            host.InnerTextBox.Text = text;
+            parent.Controls.Add(host);
+            return host.InnerTextBox;
         }
 
-        private ComboBox AddDropDown(Control parent, string[] values, int x, int y, int w)
+        private static void SetInputEnabled(TextBox tb, bool enabled)
         {
-            ComboBox cb = new ComboBox();
-            cb.SetBounds(S(x), S(y), S(w), S(24));
+            if (tb == null) return;
+            ModernTextBoxHost host = tb.Parent as ModernTextBoxHost;
+            if (host != null) host.Enabled = enabled;
+            else tb.Enabled = enabled;
+        }
+
+        private ModernComboBox AddDropDown(Control parent, string[] values, int x, int y, int w)
+        {
+            ModernComboBox cb = new ModernComboBox();
+            cb.ItemHeight = S(20);
+            cb.SetBounds(S(x), S(y), S(w), S(26));
             cb.DropDownStyle = ComboBoxStyle.DropDownList;
             if (values != null)
             {
@@ -453,14 +475,13 @@ namespace PureCS.Ui.Jdpaint
             return cb;
         }
 
-        private Button MakeButton(string text, int x, int y, int w, int h, EventHandler onClick)
+        private RoundedButton MakeButton(string text, int x, int y, int w, int h, UiButtonVariant variant, EventHandler onClick)
         {
-            Button btn = new Button();
+            RoundedButton btn = new RoundedButton();
             btn.Text = text;
+            btn.Variant = variant;
+            btn.CornerRadius = 6;
             btn.SetBounds(S(x), S(y), S(w), S(h));
-            btn.FlatStyle = FlatStyle.Flat;
-            btn.FlatAppearance.BorderSize = 1;
-            btn.Cursor = Cursors.Hand;
             btn.Click += onClick;
             return btn;
         }
@@ -707,8 +728,8 @@ namespace PureCS.Ui.Jdpaint
         private void OnRadiusCompChanged()
         {
             bool closed = (_radiusCompCombo.Text == "关闭");
-            _sideAngleBox.Enabled = !closed;
-            _allowanceBox.Enabled = !closed;
+            SetInputEnabled(_sideAngleBox, !closed);
+            SetInputEnabled(_allowanceBox, !closed);
             if (closed)
             {
                 _sideAngleBox.Text = "0";
@@ -727,15 +748,15 @@ namespace PureCS.Ui.Jdpaint
 
         private void OnDefineCompChanged()
         {
-            _compValueBox.Enabled = _defineCompCheck.Checked;
+            SetInputEnabled(_compValueBox, _defineCompCheck.Checked);
         }
 
         private void OnApproachStyleChanged()
         {
             string st = _approachStyleCombo.Text;
-            _approachLineLenBox.Enabled = (st == "直线连接" || st == "直线相切");
-            _approachArcRadiusBox.Enabled = (st == "圆弧相切");
-            _approachArcAngleBox.Enabled = (st == "圆弧相切");
+            SetInputEnabled(_approachLineLenBox, (st == "直线连接" || st == "直线相切"));
+            SetInputEnabled(_approachArcRadiusBox, (st == "圆弧相切"));
+            SetInputEnabled(_approachArcAngleBox, (st == "圆弧相切"));
             _approachFailureCombo.Enabled = (st != "关闭");
         }
 
@@ -1016,38 +1037,56 @@ namespace PureCS.Ui.Jdpaint
         {
             if (IsDisposed) return;
             _pal = palette != null ? palette : ThemePalette.Current;
-            BackColor = _pal.Bg;
-            _topBar.BackColor = _pal.HeadBg;
-            _footerBar.BackColor = _pal.StatusBg;
-            _statusBanner.ForeColor = _pal.Muted;
-            _statusBanner.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Regular, null);
+            string curFontScale = ThemePalette.ActiveFontScale;
+            bool fontChanged = (_lastAppliedFontScale == null || _lastAppliedFontScale != curFontScale);
 
-            Button[] btns = new Button[] { _newBtn, _saveBtn, _deleteBtn, _defaultBtn, _syncBtn, _closeBtn, _applyToolDefaultsBtn };
-            for (int i = 0; i < btns.Length; i++)
+            using (Win32WindowHelper.FreezeRedraw(this))
             {
-                if (btns[i] == null) continue;
-                btns[i].BackColor = (btns[i] == _saveBtn || btns[i] == _syncBtn) ? _pal.BrandBlueSoft : _pal.SurfaceAlt;
-                btns[i].ForeColor = (btns[i] == _saveBtn || btns[i] == _syncBtn) ? _pal.BrandBlue : _pal.TextSecondary;
-                btns[i].FlatAppearance.BorderColor = (btns[i] == _saveBtn || btns[i] == _syncBtn) ? _pal.BrandBlueBorder : _pal.CardBorder;
-                btns[i].Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Bold, null);
-            }
+                SuspendLayout();
+                try
+                {
+                    BackColor = _pal.Bg;
+                    _topBar.BackColor = _pal.HeadBg;
+                    _footerBar.BackColor = _pal.StatusBg;
+                    _statusBanner.ForeColor = _pal.Muted;
+                    _tabs.ApplyTheme(_pal);
 
-            TabPage[] pages = new TabPage[] { _pageContour, _pageTool, _pageCutting, _pagePath, _pageVerify };
-            for (int i = 0; i < pages.Length; i++)
-            {
-                pages[i].BackColor = _pal.CardBg;
-                StyleChildControls(pages[i]);
+                    StyleChildControls(_topBar, fontChanged);
+                    StyleChildControls(_footerBar, fontChanged);
+
+                    TabPage[] pages = new TabPage[] { _pageContour, _pageTool, _pageCutting, _pagePath, _pageVerify };
+                    for (int i = 0; i < pages.Length; i++)
+                    {
+                        pages[i].BackColor = _pal.CardBg;
+                        StyleChildControls(pages[i], fontChanged);
+                    }
+
+                    _verifyCard.ApplyTheme(_pal);
+                    _verifyBox.BackColor = _pal.CardBg;
+                    _verifyBox.ForeColor = _pal.LogFg;
+
+                    if (fontChanged)
+                    {
+                        _lastAppliedFontScale = curFontScale;
+                        _statusBanner.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Regular, null);
+                        _tabs.Font = ThemePalette.CreateFont("body", 9.0f, FontStyle.Bold, null);
+                        _verifyBox.Font = ThemePalette.CreateFont("body", 9.0f, FontStyle.Regular, null);
+                    }
+                    Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
+                }
+                finally
+                {
+                    ResumeLayout(false);
+                }
             }
-            StyleChildControls(_topBar);
-            StyleChildControls(_footerBar);
-            _verifyBox.BackColor = _pal.LogBg;
-            _verifyBox.ForeColor = _pal.LogFg;
-            _verifyBox.Font = ThemePalette.CreateFont("body", 9.0f, FontStyle.Regular, null);
-            Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
         }
 
-        private void StyleChildControls(Control container)
+        private void StyleChildControls(Control container, bool fontChanged)
         {
+            Font bodyFont = fontChanged ? ThemePalette.CreateFont("body", 9.0f, FontStyle.Regular, null) : null;
+            Font titleFont = fontChanged ? ThemePalette.CreateFont("body", 10.0f, FontStyle.Bold, null) : null;
+            Font btnFont = fontChanged ? ThemePalette.CreateFont("small", 8.6f, FontStyle.Bold, null) : null;
+
             for (int i = 0; i < container.Controls.Count; i++)
             {
                 Control c = container.Controls[i];
@@ -1056,21 +1095,45 @@ namespace PureCS.Ui.Jdpaint
                     if (c == _statusBanner) continue;
                     string tag = c.Tag as string;
                     c.ForeColor = (tag == "muted") ? _pal.Muted : _pal.Text;
-                    c.Font = ThemePalette.CreateFont("body", tag == "title" ? 10.0f : 9.0f, tag == "title" ? FontStyle.Bold : FontStyle.Regular, null);
+                    if (fontChanged) c.Font = (tag == "title") ? titleFont : bodyFont;
                 }
-                else if (c is TextBox && c != _verifyBox)
+                else if (c is RoundedButton)
                 {
-                    c.BackColor = _pal.InputBg;
-                    c.ForeColor = _pal.InputFg;
+                    RoundedButton b = (RoundedButton)c;
+                    b.ApplyTheme(_pal);
+                    if (fontChanged) b.Font = btnFont;
                 }
-                else if (c is ComboBox)
+                else if (c is ModernTextBoxHost)
                 {
-                    c.BackColor = _pal.InputBg;
-                    c.ForeColor = _pal.InputFg;
+                    ModernTextBoxHost host = (ModernTextBoxHost)c;
+                    host.ApplyTheme(_pal);
+                    if (fontChanged)
+                    {
+                        host.Font = bodyFont;
+                        host.InnerTextBox.Font = bodyFont;
+                    }
                 }
-                else if (c is CheckBox)
+                else if (c is ModernComboBox)
                 {
-                    c.ForeColor = _pal.Text;
+                    ModernComboBox cb = (ModernComboBox)c;
+                    cb.ApplyTheme(_pal);
+                    if (fontChanged) cb.Font = bodyFont;
+                }
+                else if (c is ModernCheckBox)
+                {
+                    ModernCheckBox ck = (ModernCheckBox)c;
+                    ck.ApplyTheme(_pal);
+                    if (fontChanged) ck.Font = bodyFont;
+                }
+                else if (c is ModernRadioButton)
+                {
+                    ModernRadioButton rb = (ModernRadioButton)c;
+                    rb.ApplyTheme(_pal);
+                    if (fontChanged) rb.Font = bodyFont;
+                }
+                else if (c is SurfaceCard)
+                {
+                    ((SurfaceCard)c).ApplyTheme(_pal);
                 }
             }
         }

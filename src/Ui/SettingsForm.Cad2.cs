@@ -10,34 +10,34 @@ namespace PureCS.Ui
     public sealed partial class SettingsForm
     {
         // Page 5: Task 5 Layout
-        private ComboBox _layoutMaterialCombo;
-        private ComboBox _layoutQuantityCombo;
-        private ComboBox _layoutCustomerCombo;
+        private ModernComboBox _layoutMaterialCombo;
+        private ModernComboBox _layoutQuantityCombo;
+        private ModernComboBox _layoutCustomerCombo;
         private Label _layoutMetaCountLabel;
         private readonly Dictionary<string, TextBox> _layoutParamBoxes = new Dictionary<string, TextBox>(StringComparer.Ordinal);
-        private readonly List<RadioButton> _layoutPackRadios = new List<RadioButton>();
+        private readonly List<ModernRadioButton> _layoutPackRadios = new List<ModernRadioButton>();
         private TextBox _layoutPianFeaturesBox;
         private TextBox _layoutLayerBox;
         private TextBox _frameLayerBox;
 
         // Page 6: Task 6 Dimension
-        private ComboBox _dimColorCombo;
+        private ModernComboBox _dimColorCombo;
         private TextBox _dimHeightBox;
-        private ComboBox _dimDecimalsCombo;
+        private ModernComboBox _dimDecimalsCombo;
         private TextBox _dimOffsetBox;
-        private readonly List<RadioButton> _dimModeRadios = new List<RadioButton>();
+        private readonly List<ModernRadioButton> _dimModeRadios = new List<ModernRadioButton>();
         private TextBox _dimLayerBox;
 
         // Page 7: Task 7 Overlap
-        private CheckBox _overlapConfirmCheck;
+        private ModernCheckBox _overlapConfirmCheck;
 
         // Page 8: Task 8 Clean Impurity
         private TextBox _cleanLayerBox;
-        private ComboBox _cleanColorCombo;
-        private CheckBox _cleanPromptDeleteCheck;
+        private ModernComboBox _cleanColorCombo;
+        private ModernCheckBox _cleanPromptDeleteCheck;
         private TextBox _cleanHotkeyBox;
-        private Button _cleanHotkeyCaptureBtn;
-        private Button _cleanHotkeyDisableBtn;
+        private RoundedButton _cleanHotkeyCaptureBtn;
+        private RoundedButton _cleanHotkeyDisableBtn;
         private Label _cleanHotkeyStatusLbl;
         private string _cleanHotkeyStatusText = "● 未初始化";
         private string _cleanHotkeyStatusLevel = "muted";
@@ -50,134 +50,228 @@ namespace PureCS.Ui
             CreatePageHeader(
                 host,
                 "2.5 排版对齐（任务 5）",
-                "直接手动框选本次要排版的图形区域（只排框选对象），回车/空格确认执行；编号放在图形内部下方，板框下方居中显示材质/数量/客户。",
-                4);
+                "手动框选要排版的图形区域并回车确认；编号置图形内下方，板框下方居中显示材质 / 数量 / 客户。",
+                2);
 
-            // Group 1: Meta presets
-            Panel g0 = CreateGroupPanel(host, "一、板下显示参数词库（材质 / 数量 / 客户）", 4, 66, w, 162);
-            int addBtnW = MeasurePresetButtonWidth("+ 添加", 68);
-            int delBtnW = MeasurePresetButtonWidth("- 删除", 68);
-            AddLabel(g0, "材质", 14, 40, 56, 24, null);
-            _layoutMaterialCombo = AddCombo(g0, null, "", 72, 40, 180, false);
-            AddPresetButton(g0, "+ 添加", 260, 40, addBtnW, 25, delegate { AddLayoutMetaItem("material"); });
-            AddPresetButton(g0, "- 删除", 260 + addBtnW + 6, 40, delBtnW, 25, delegate { DeleteLayoutMetaItem("material"); });
+            _layoutParamBoxes.Clear();
 
-            AddLabel(g0, "数量", 14, 70, 56, 24, null);
-            _layoutQuantityCombo = AddCombo(g0, null, "", 72, 70, 180, false);
-            AddPresetButton(g0, "+ 添加", 260, 70, addBtnW, 25, delegate { AddLayoutMetaItem("quantity"); });
-            AddPresetButton(g0, "- 删除", 260 + addBtnW + 6, 70, delBtnW, 25, delegate { DeleteLayoutMetaItem("quantity"); });
-
-            AddLabel(g0, "客户", 14, 100, 56, 24, null);
-            _layoutCustomerCombo = AddCombo(g0, null, "", 72, 100, 180, false);
-            AddPresetButton(g0, "+ 添加", 260, 100, addBtnW, 25, delegate { AddLayoutMetaItem("customer"); });
-            AddPresetButton(g0, "- 删除", 260 + addBtnW + 6, 100, delBtnW, 25, delegate { DeleteLayoutMetaItem("customer"); });
-
-            int resetMetaW = MeasurePresetButtonWidth("恢复默认词库", 114);
-            AddPresetButton(g0, "恢复默认词库", 14, 130, resetMetaW, 25, delegate { RestoreLayoutMetaDefaults(); });
-            _layoutMetaCountLabel = AddLabel(g0, "", 14 + resetMetaW + 12, 130, Math.Max(180, w - resetMetaW - 44), 24, "muted");
-            RefreshLayoutMetaCombos();
-
-            // Group 2: Board dimensions & margins
+            // Group 1: Board specification (presets + board_w / board_h)
+            SurfaceCard gBoard = CreateGroupPanel(host, "① 板材规格（mm）", 4, 56, w, 118);
+            Label presetLbl = AddLabel(gBoard, "常用板材", GRID_PAD_X, 40, GRID_LABEL_W, 26, "muted");
             string[,] boardPresets = new string[,]
             {
                 { "1220", "2400" }, { "1220", "1830" }, { "1220", "2440" },
                 { "1500", "3000" }, { "2000", "3000" },
             };
-            int presetStartX = 92;
-            int px = presetStartX;
-            int py = 38;
-            int presetRows = 1;
-            int[] presetXs = new int[5];
-            int[] presetYs = new int[5];
+            RoundedButton[] presetBtns = new RoundedButton[5];
             int[] presetWs = new int[5];
-            for (int i = 0; i < 5; i++)
-            {
-                string cap = boardPresets[i, 0] + "×" + boardPresets[i, 1];
-                int bw = MeasurePresetButtonWidth(cap, 92);
-                if (i > 0 && px + bw > w - 14)
-                {
-                    px = presetStartX;
-                    py += 30;
-                    presetRows++;
-                }
-                presetXs[i] = px;
-                presetYs[i] = py;
-                presetWs[i] = bw;
-                px += bw + 6;
-            }
-            int extraPresetH = (presetRows - 1) * 30;
-            int g1Height = 252 + extraPresetH;
-            Panel g1 = CreateGroupPanel(host, "二、板材尺寸与边距间距（mm）", 4, 238, w, g1Height);
-            AddLabel(g1, "常用板材：", 14, 38, 76, 25, "muted");
             for (int i = 0; i < 5; i++)
             {
                 string bwText = boardPresets[i, 0];
                 string bhText = boardPresets[i, 1];
-                AddPresetButton(g1, bwText + "×" + bhText, presetXs[i], presetYs[i], presetWs[i], 25, delegate
+                string cap = bwText + "×" + bhText;
+                presetWs[i] = MeasurePresetButtonWidth(cap, 80);
+                presetBtns[i] = AddPresetButton(gBoard, cap, GRID_CTRL_X + i * 86, 40, presetWs[i], 25, delegate
                 {
                     SetLayoutParamText("board_w", bwText);
                     SetLayoutParamText("board_h", bhText);
                 });
             }
+            Label bwLbl = AddLabel(gBoard, "板宽", GRID_PAD_X, 74, GRID_LABEL_W, GRID_ROW_H, null);
+            TextBox bwBox = AddNumericBox(gBoard, GetStr("board_w", "1220"), GRID_CTRL_X, 74, GRID_NUM_W, "mm");
+            Label bhLbl = AddLabel(gBoard, "板高", 290, 74, GRID_LABEL_W, GRID_ROW_H, null);
+            TextBox bhBox = AddNumericBox(gBoard, GetStr("board_h", "2400"), 390, 74, GRID_NUM_W, "mm");
+            _layoutParamBoxes["board_w"] = bwBox;
+            _layoutParamBoxes["board_h"] = bhBox;
 
-            _layoutParamBoxes.Clear();
-            int paramTop = 72 + extraPresetH;
-            for (int i = 0; i < SettingsSchema.LAYOUT_PARAMS.Length; i++)
+            // Group 2: Four margins (4-column compact, 2x2 narrow)
+            SurfaceCard gMargin = CreateGroupPanel(host, "② 四边留白 · 板框内边距（mm）", 4, 184, w, 84);
+            string[] mKeys = new string[] { "left_margin", "right_margin", "top_margin", "bottom_margin" };
+            string[] mLbls = new string[] { "左距离", "右距离", "上距离", "下距离" };
+            string[] mDefs = new string[] { "15", "15", "40", "7" };
+            Label[] marginLabels = new Label[4];
+            ModernTextBoxHost[] marginHosts = new ModernTextBoxHost[4];
+            for (int i = 0; i < 4; i++)
             {
-                SettingSpecTriple sp = SettingsSchema.LAYOUT_PARAMS[i];
-                int col = i % 2;
-                int row = i / 2;
-                int bx = col == 0 ? 14 : Math.Max(238, w / 2 + 4);
-                int by = paramTop + row * 28;
-                AddLabel(g1, sp.Label, bx, by, 86, 23, null);
-                TextBox tb = AddTextBox(g1, GetStr(sp.Key, sp.DefaultValue), bx + 88, by, 84);
-                AddLabel(g1, "mm", bx + 176, by, 40, 23, "muted");
-                _layoutParamBoxes[sp.Key] = tb;
+                marginLabels[i] = AddLabel(gMargin, mLbls[i], GRID_PAD_X, 41, 48, GRID_ROW_H, null);
+                TextBox tb = AddNumericBox(gMargin, GetStr(mKeys[i], mDefs[i]), GRID_PAD_X + 52, 41, 82, "mm");
+                marginHosts[i] = FindTextHost(tb);
+                _layoutParamBoxes[mKeys[i]] = tb;
             }
 
-            // Group 3: 3 strategies, copy features & layers
-            int g2Top = 238 + g1Height + 10;
-            Panel g2 = CreateGroupPanel(host, "三、排版策略、复制特征与输出图层", 4, g2Top, w, 286);
-            AddLabel(g2, "排版策略", 14, 38, 86, 22, null);
+            // Group 3: Part & label gaps (2 columns x 3 rows)
+            SurfaceCard gGap = CreateGroupPanel(host, "③ 排件与编号间距（mm）", 4, 278, w, 150);
+            string[] gpKeys = new string[]
+            {
+                "piece_gap", "board_gap",
+                "label_gap", "board_offset_x",
+                "label_col_gap", "label_row_gap",
+            };
+            string[] gpLbls = new string[]
+            {
+                "件间距", "板间距",
+                "编号间距", "板起点偏移",
+                "编号列距", "编号行距",
+            };
+            string[] gpDefs = new string[] { "15", "600", "15", "1500", "35", "15" };
+            Label[] gapLabels = new Label[6];
+            ModernTextBoxHost[] gapHosts = new ModernTextBoxHost[6];
+            for (int i = 0; i < 6; i++)
+            {
+                gapLabels[i] = AddLabel(gGap, gpLbls[i], GRID_PAD_X, 40, GRID_LABEL_W, GRID_ROW_H, null);
+                TextBox tb = AddNumericBox(gGap, GetStr(gpKeys[i], gpDefs[i]), GRID_CTRL_X, 40, GRID_NUM_W, "mm");
+                gapHosts[i] = FindTextHost(tb);
+                _layoutParamBoxes[gpKeys[i]] = tb;
+            }
+
+            // Group 4: Strategies, copy features & output layers
+            SurfaceCard gMode = CreateGroupPanel(host, "④ 排版策略、复制特征与输出图层", 4, 438, w, 200);
+            AddLabel(gMode, "排版策略", GRID_PAD_X, 40, GRID_LABEL_W, 24, null);
             string curPackMode = SettingsSchema.NormalizeLayoutPackMode(
                 GetStr("layout_pack_mode", SettingsSchema.LAYOUT_PACK_MODE_DEFAULT));
             _layoutPackRadios.Clear();
             for (int i = 0; i < SettingsSchema.LAYOUT_PACK_MODES.Length; i++)
             {
                 StringPair sp = SettingsSchema.LAYOUT_PACK_MODES[i];
-                RadioButton rb = AddRadio(
-                    g2, sp.Label, sp.Key, sp.Key == curPackMode,
-                    104, 38 + i * 24, Math.Max(280, w - 120), 22);
+                ModernRadioButton rb = AddRadio(
+                    gMode, sp.Label, sp.Key, sp.Key == curPackMode,
+                    GRID_CTRL_X, 40 + i * 24, Math.Max(280, w - GRID_CTRL_X - 20), 23);
                 _layoutPackRadios.Add(rb);
             }
-
-            AddLabel(g2, "复制特征", 14, 118, 86, 24, null);
+            Label featLbl = AddLabel(gMode, "复制特征", GRID_PAD_X, 118, GRID_LABEL_W, GRID_ROW_H, null);
             _layoutPianFeaturesBox = AddTextBox(
-                g2, GetStr("layout_pian_features", SettingsSchema.LAYOUT_PIAN_DEFAULT_FEATURES),
-                104, 118, 130);
-            AddLabel(g2, "默认 P  ·  留空 = 关闭复制识别", 242, 118, 220, 24, "muted");
+                gMode, GetStr("layout_pian_features", SettingsSchema.LAYOUT_PIAN_DEFAULT_FEATURES),
+                GRID_CTRL_X, 118, GRID_NUM_W);
+            Label featHint = AddLabel(gMode, "默认 P · 留空关闭（如 A1-4P 生成 4 份）", GRID_CTRL_X + GRID_NUM_W + 10, 118, 280, GRID_ROW_H, "muted");
+            Label lyrLbl = AddLabel(gMode, "图形输出图层", GRID_PAD_X, 154, GRID_LABEL_W, GRID_ROW_H, null);
+            _layoutLayerBox = AddTextBox(gMode, GetStr("layout_layer", SettingsSchema.LAYOUT_DEFAULT_LAYER), GRID_CTRL_X, 154, 170);
+            Label frmLbl = AddLabel(gMode, "板框输出图层", 310, 154, GRID_LABEL_W, GRID_ROW_H, null);
+            _frameLayerBox = AddTextBox(gMode, GetStr("frame_layer", SettingsSchema.FRAME_DEFAULT_LAYER), 410, 154, 170);
 
-            string helpText =
-                "标签末尾写成 -数字+特征（如 A1-4P 表示生成 4 份，A1-1FZ 表示单份独立图框，大小写不敏感）。\r\n" +
-                "多个特征用 , ， ; ； 空格 / | 分隔；留空关闭识别，填回 P 恢复。带复制特征图形独立开框，100% 重合复制框自动合并显示重复套数。";
-            Panel helpBox = CreateNoteBanner(g2, helpText, false, 148, 48);
-            helpBox.Left = S(14);
-            helpBox.Width = Math.Max(S(240), S(w - 28));
-            AdjustNoteHeight(helpBox, helpBox.Width);
+            // Group 5: Meta presets moved to bottom
+            SurfaceCard gMeta = CreateGroupPanel(host, "⑤ 板下显示参数词库（材质 / 数量 / 客户）", 4, 648, w, 178);
+            int addBtnW = MeasurePresetButtonWidth("+ 添加", 68);
+            int delBtnW = MeasurePresetButtonWidth("- 删除", 68);
+            AddLabel(gMeta, "材质", GRID_PAD_X, 40, GRID_LABEL_W, GRID_ROW_H, null);
+            _layoutMaterialCombo = AddCombo(gMeta, null, "", GRID_CTRL_X, 40, GRID_STD_W, false);
+            AddPresetButton(gMeta, "+ 添加", GRID_CTRL_X + GRID_STD_W + 8, 42, addBtnW, 25, delegate { AddLayoutMetaItem("material"); });
+            AddSecondaryButton(gMeta, "- 删除", GRID_CTRL_X + GRID_STD_W + 14 + addBtnW, 42, delBtnW, 25, delegate { DeleteLayoutMetaItem("material"); });
 
-            int layerRowY = Math.Max(224, L(helpBox.Bottom) + 8);
-            int g2H = Math.Max(286, layerRowY + 38);
-            g2.Height = S(g2H);
+            AddLabel(gMeta, "数量", GRID_PAD_X, 74, GRID_LABEL_W, GRID_ROW_H, null);
+            _layoutQuantityCombo = AddCombo(gMeta, null, "", GRID_CTRL_X, 74, GRID_STD_W, false);
+            AddPresetButton(gMeta, "+ 添加", GRID_CTRL_X + GRID_STD_W + 8, 76, addBtnW, 25, delegate { AddLayoutMetaItem("quantity"); });
+            AddSecondaryButton(gMeta, "- 删除", GRID_CTRL_X + GRID_STD_W + 14 + addBtnW, 76, delBtnW, 25, delegate { DeleteLayoutMetaItem("quantity"); });
 
-            AddLabel(g2, "图形输出图层", 14, layerRowY, 96, 24, null);
-            _layoutLayerBox = AddTextBox(g2, GetStr("layout_layer", SettingsSchema.LAYOUT_DEFAULT_LAYER), 114, layerRowY, 150);
-            AddLabel(g2, "板框输出图层", 280, layerRowY, 96, 24, null);
-            _frameLayerBox = AddTextBox(g2, GetStr("frame_layer", SettingsSchema.FRAME_DEFAULT_LAYER), 380, layerRowY, Math.Max(100, w - 398));
+            AddLabel(gMeta, "客户", GRID_PAD_X, 108, GRID_LABEL_W, GRID_ROW_H, null);
+            _layoutCustomerCombo = AddCombo(gMeta, null, "", GRID_CTRL_X, 108, GRID_STD_W, false);
+            AddPresetButton(gMeta, "+ 添加", GRID_CTRL_X + GRID_STD_W + 8, 110, addBtnW, 25, delegate { AddLayoutMetaItem("customer"); });
+            AddSecondaryButton(gMeta, "- 删除", GRID_CTRL_X + GRID_STD_W + 14 + addBtnW, 110, delBtnW, 25, delegate { DeleteLayoutMetaItem("customer"); });
 
-            CreateNoteBanner(
-                host,
-                "板下参数按“材质 -> 数量 -> 客户”白色居中显示（留空项不绘制）；全部 3 种策略严格遵循仅排框选图形原则，默认零漏件。",
-                false, g2Top + g2H + 10, 46);
+            int resetMetaW = MeasurePresetButtonWidth("恢复默认词库", 112);
+            AddSecondaryButton(gMeta, "恢复默认词库", GRID_PAD_X, 144, resetMetaW, 25, delegate { RestoreLayoutMetaDefaults(); });
+            _layoutMetaCountLabel = AddLabel(gMeta, "", GRID_PAD_X + resetMetaW + 12, 144, Math.Max(180, w - resetMetaW - 50), 25, "muted");
+            RefreshLayoutMetaCombos();
+
+            ModernTextBoxHost bwHost = FindTextHost(bwBox);
+            ModernTextBoxHost bhHost = FindTextHost(bhBox);
+            ModernTextBoxHost featHost = FindTextHost(_layoutPianFeaturesBox);
+            ModernTextBoxHost lyrHost = FindTextHost(_layoutLayerBox);
+            ModernTextBoxHost frmHost = FindTextHost(_frameLayerBox);
+
+            _pageRelayouts[host] = delegate
+            {
+                int cw = Math.Max(420, L(gBoard.Width));
+                int innerW = cw - GRID_PAD_X * 2;
+                int twoColGap = 24;
+                int halfW = (innerW - twoColGap) / 2;
+                int col2X = GRID_PAD_X + halfW + twoColGap;
+                int boxW2 = Math.Max(100, halfW - (GRID_CTRL_X - GRID_PAD_X));
+                int boxW2Right = Math.Max(100, (cw - GRID_PAD_X) - (col2X + GRID_LABEL_W - 2));
+
+                // Group 1: Preset pills wrap cleanly
+                presetLbl.SetBounds(S(GRID_PAD_X), S(40), S(GRID_LABEL_W), S(26));
+                int px = GRID_CTRL_X;
+                int py = 40;
+                for (int i = 0; i < 5; i++)
+                {
+                    if (i > 0 && px + presetWs[i] > cw - GRID_PAD_X)
+                    {
+                        px = GRID_CTRL_X;
+                        py += 30;
+                    }
+                    presetBtns[i].SetBounds(S(px), S(py), S(presetWs[i]), S(25));
+                    px += presetWs[i] + 6;
+                }
+                int bRowY = py + 32;
+                bwLbl.SetBounds(S(GRID_PAD_X), S(bRowY), S(GRID_LABEL_W), S(GRID_ROW_H));
+                if (bwHost != null) bwHost.SetBounds(S(GRID_CTRL_X), S(bRowY), S(boxW2), S(GRID_ROW_H));
+                bhLbl.SetBounds(S(col2X), S(bRowY), S(GRID_LABEL_W), S(GRID_ROW_H));
+                if (bhHost != null) bhHost.SetBounds(S(col2X + GRID_LABEL_W - 2), S(bRowY), S(boxW2Right), S(GRID_ROW_H));
+                gBoard.Height = S(bRowY + GRID_ROW_H + 10);
+
+                // Group 2: 4-col margins (folds to 2x2 when narrow)
+                gMargin.Top = gBoard.Bottom + S(7);
+                if (innerW >= 580)
+                {
+                    int colW4 = (innerW - 12 * 3) / 4;
+                    int lw4 = 48;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        int x = GRID_PAD_X + i * (colW4 + 12);
+                        marginLabels[i].SetBounds(S(x), S(39), S(lw4), S(GRID_ROW_H));
+                        int mw = (i == 3) ? (cw - GRID_PAD_X - (x + lw4 + 2)) : Math.Max(70, colW4 - lw4 - 2);
+                        marginHosts[i].SetBounds(S(x + lw4 + 2), S(39), S(Math.Max(70, mw)), S(GRID_ROW_H));
+                    }
+                    gMargin.Height = S(39 + GRID_ROW_H + 10);
+                }
+                else
+                {
+                    for (int i = 0; i < 4; i++)
+                    {
+                        int col = i % 2;
+                        int row = i / 2;
+                        int x = col == 0 ? GRID_PAD_X : col2X;
+                        int y = 39 + row * 33;
+                        marginLabels[i].SetBounds(S(x), S(y), S(GRID_LABEL_W), S(GRID_ROW_H));
+                        marginHosts[i].SetBounds(S(col == 0 ? GRID_CTRL_X : x + GRID_LABEL_W - 2), S(y), S(col == 0 ? boxW2 : boxW2Right), S(GRID_ROW_H));
+                    }
+                    gMargin.Height = S(39 + 33 + GRID_ROW_H + 10);
+                }
+
+                // Group 3: 2x3 gaps
+                gGap.Top = gMargin.Bottom + S(7);
+                for (int i = 0; i < 6; i++)
+                {
+                    int col = i % 2;
+                    int row = i / 2;
+                    int x = col == 0 ? GRID_PAD_X : col2X;
+                    int y = 39 + row * 33;
+                    gapLabels[i].SetBounds(S(x), S(y), S(GRID_LABEL_W), S(GRID_ROW_H));
+                    gapHosts[i].SetBounds(S(col == 0 ? GRID_CTRL_X : x + GRID_LABEL_W - 2), S(y), S(col == 0 ? boxW2 : boxW2Right), S(GRID_ROW_H));
+                }
+                gGap.Height = S(39 + 66 + GRID_ROW_H + 10);
+
+                // Group 4: Strategies + copy feature + 2-col layers
+                gMode.Top = gGap.Bottom + S(7);
+                for (int i = 0; i < _layoutPackRadios.Count; i++)
+                {
+                    _layoutPackRadios[i].Width = S(Math.Max(260, cw - GRID_CTRL_X - GRID_PAD_X));
+                }
+                featLbl.SetBounds(S(GRID_PAD_X), S(116), S(GRID_LABEL_W), S(GRID_ROW_H));
+                if (featHost != null) featHost.SetBounds(S(GRID_CTRL_X), S(116), S(GRID_NUM_W), S(GRID_ROW_H));
+                int hintX = GRID_CTRL_X + GRID_NUM_W + 10;
+                featHint.SetBounds(S(hintX), S(116), S(Math.Max(100, cw - hintX - GRID_PAD_X)), S(GRID_ROW_H));
+                int lyrY = 152;
+                lyrLbl.SetBounds(S(GRID_PAD_X), S(lyrY), S(GRID_LABEL_W), S(GRID_ROW_H));
+                if (lyrHost != null) lyrHost.SetBounds(S(GRID_CTRL_X), S(lyrY), S(boxW2), S(GRID_ROW_H));
+                frmLbl.SetBounds(S(col2X), S(lyrY), S(GRID_LABEL_W), S(GRID_ROW_H));
+                if (frmHost != null) frmHost.SetBounds(S(col2X + GRID_LABEL_W - 2), S(lyrY), S(boxW2Right), S(GRID_ROW_H));
+                gMode.Height = S(lyrY + GRID_ROW_H + 12);
+
+                // Group 5: Meta dict
+                gMeta.Top = gMode.Bottom + S(7);
+                _layoutMetaCountLabel.Width = S(Math.Max(140, cw - (GRID_PAD_X + resetMetaW + 12) - GRID_PAD_X));
+            };
         }
 
         private void SetLayoutParamText(string key, string val)
@@ -347,57 +441,55 @@ namespace PureCS.Ui
             CreatePageHeader(
                 host,
                 "2.6 一键标注尺寸（任务 6）",
-                "先点选颜色基准（分段模式再点选参考切割线），再手动框选处理区域（只处理框选区域），每步选图均须回车/空格确认执行。",
-                4);
+                "先点选颜色基准（分段模式再点参考切割线），再手动框选处理区域并回车确认。",
+                2);
 
-            Panel g1 = CreateGroupPanel(host, "一、标注样式与精度", 4, 66, w, 198);
-            AddLabel(g1, "标注颜色", 14, 40, 96, 24, null);
+            SurfaceCard g1 = CreateGroupPanel(host, "一、标注样式与精度", 4, 58, w, 224);
+            AddLabel(g1, "标注颜色", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
             _dimColorCombo = AddColorComboWithSwatch(
                 g1, SettingsSchema.DIMENSION_COLORS,
                 GetStr("dimension_color", SettingsSchema.DIMENSION_LABEL_BY_COLOR[SettingsSchema.DIMENSION_DEFAULT_COLOR]),
-                114, 40, 210);
+                GRID_CTRL_X, CARD_BODY_Y, GRID_STD_W);
 
-            AddLabel(g1, "字体高度", 14, 72, 96, 24, null);
-            _dimHeightBox = AddTextBox(g1, GetStr("dimension_text_height", SettingsSchema.DIMENSION_DEFAULT_TEXT_HEIGHT), 114, 72, 100);
-            AddLabel(g1, "mm", 218, 72, 40, 24, "muted");
+            AddLabel(g1, "字体高度", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP, GRID_LABEL_W, GRID_ROW_H, null);
+            _dimHeightBox = AddNumericBox(g1, GetStr("dimension_text_height", SettingsSchema.DIMENSION_DEFAULT_TEXT_HEIGHT), GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP, GRID_NUM_W, "mm");
 
-            AddLabel(g1, "常用字高：", 14, 102, 96, 24, "muted");
+            AddLabel(g1, "常用字高", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 2, GRID_LABEL_W, 26, "muted");
             string[] heights = new string[] { "50", "80", "100", "150", "200" };
-            int hx = 114;
+            int hx = GRID_CTRL_X;
             for (int i = 0; i < heights.Length; i++)
             {
                 string hv = heights[i];
-                int bw = MeasurePresetButtonWidth(hv, 54);
-                AddPresetButton(g1, hv, hx, 102, bw, 25, delegate { _dimHeightBox.Text = hv; });
+                int bw = MeasurePresetButtonWidth(hv, 52);
+                AddPresetButton(g1, hv, hx, CARD_BODY_Y + GRID_ROW_STEP * 2 + 1, bw, 25, delegate { _dimHeightBox.Text = hv; });
                 hx += bw + 6;
             }
 
-            AddLabel(g1, "小数位数", 14, 134, 96, 24, null);
+            AddLabel(g1, "小数位数", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 3, GRID_LABEL_W, GRID_ROW_H, null);
             _dimDecimalsCombo = AddCombo(
                 g1, SettingsSchema.DIMENSION_DECIMALS,
                 GetStr("dimension_decimals", SettingsSchema.DIMENSION_DEFAULT_DECIMALS),
-                114, 134, 90, true);
+                GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP * 3, GRID_NUM_W, true);
 
-            AddLabel(g1, "标注距离", 14, 166, 96, 24, null);
-            _dimOffsetBox = AddTextBox(g1, GetStr("dimension_offset", SettingsSchema.DIMENSION_DEFAULT_OFFSET_MM), 114, 166, 100);
-            AddLabel(g1, "mm（图形边线到尺寸线距离）", 218, 166, 240, 24, "muted");
+            AddLabel(g1, "标注距离", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 4, GRID_LABEL_W, GRID_ROW_H, null);
+            _dimOffsetBox = AddNumericBox(g1, GetStr("dimension_offset", SettingsSchema.DIMENSION_DEFAULT_OFFSET_MM), GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP * 4, GRID_NUM_W, "mm");
+            AddLabel(g1, "图形边线到尺寸线距离", GRID_CTRL_X + GRID_NUM_W + 10, CARD_BODY_Y + GRID_ROW_STEP * 4, 200, GRID_ROW_H, "muted");
 
-            Panel g2 = CreateGroupPanel(host, "二、标注方式与输出图层", 4, 274, w, 130);
-            AddLabel(g2, "标注方式", 14, 38, 96, 24, null);
+            SurfaceCard g2 = CreateGroupPanel(host, "二、标注方式与输出图层", 4, 292, w, 140);
+            AddLabel(g2, "标注方式", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, 24, null);
             string curMode = SettingsSchema.NormalizeDimensionMode(
                 GetStr("dimension_mode", SettingsSchema.DIMENSION_MODE_CUTLINE));
             _dimModeRadios.Clear();
             for (int i = 0; i < SettingsSchema.DIMENSION_MODES.Length; i++)
             {
                 StringPair sp = SettingsSchema.DIMENSION_MODES[i];
-                RadioButton rb = AddRadio(
+                ModernRadioButton rb = AddRadio(
                     g2, sp.Label, sp.Key, sp.Key == curMode,
-                    114, 38 + i * 24, Math.Max(260, w - 130), 22);
+                    GRID_CTRL_X, CARD_BODY_Y + i * 25, Math.Max(260, w - GRID_CTRL_X - 20), 23);
                 _dimModeRadios.Add(rb);
             }
-
-            AddLabel(g2, "输出图层名", 14, 94, 96, 24, null);
-            _dimLayerBox = AddTextBox(g2, GetStr("dimension_layer", SettingsSchema.DIMENSION_DEFAULT_LAYER), 114, 94, 210);
+            AddLabel(g2, "输出图层名", GRID_PAD_X, CARD_BODY_Y + 56, GRID_LABEL_W, GRID_ROW_H, null);
+            _dimLayerBox = AddTextBox(g2, GetStr("dimension_layer", SettingsSchema.DIMENSION_DEFAULT_LAYER), GRID_CTRL_X, CARD_BODY_Y + 56, GRID_STD_W);
         }
 
         private void SyncPageDimension()
@@ -444,28 +536,28 @@ namespace PureCS.Ui
             CreatePageHeader(
                 host,
                 "2.7 删除重叠线/图形（任务 7）",
-                "直接手动框选检查区域（只处理框选区域），回车/空格确认执行；按几何轮廓 + 图层 + 显示颜色去重，仅保留 1 个。",
-                4);
+                "手动框选检查区域并回车确认；按几何轮廓 + 图层 + 显示颜色完全一致去重。",
+                2);
 
-            Panel gInfo = CreateGroupPanel(host, "一、去重规则与安全边界", 4, 66, w, 136);
-            AddLabel(gInfo, "适用对象：", 14, 38, 90, 24, "muted");
-            AddLabel(gInfo, "LINE（直线）、CIRCLE（圆）、ARC（圆弧）、LWPOLYLINE（多段线）", 108, 38, Math.Max(320, w - 124), 24, null);
-            AddLabel(gInfo, "去重判定：", 14, 68, 90, 24, "muted");
-            AddLabel(gInfo, "几何轮廓 + 图层 + 显示颜色完全一致才删重，默认不删被包含的独立轮廓", 108, 68, Math.Max(320, w - 124), 24, null);
-            AddLabel(gInfo, "安全保护：", 14, 98, 90, 24, "muted");
-            AddLabel(gInfo, "自动跳过关闭、冻结、锁定与杂质隔离层；单 Undo 组支持 Ctrl+Z 撤销", 108, 98, Math.Max(320, w - 124), 24, null);
+            SurfaceCard gInfo = CreateGroupPanel(host, "一、去重规则与安全边界", 4, 58, w, 134);
+            AddLabel(gInfo, "适用对象", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, 24, "muted");
+            AddLabel(gInfo, "LINE（直线）、CIRCLE（圆）、ARC（圆弧）、LWPOLYLINE（多段线）", GRID_CTRL_X, CARD_BODY_Y, Math.Max(300, w - GRID_CTRL_X - 20), 24, null);
+            AddLabel(gInfo, "去重判定", GRID_PAD_X, CARD_BODY_Y + 28, GRID_LABEL_W, 24, "muted");
+            AddLabel(gInfo, "几何轮廓 + 图层 + 显示颜色一致才删重，默认不删被包含的独立轮廓", GRID_CTRL_X, CARD_BODY_Y + 28, Math.Max(300, w - GRID_CTRL_X - 20), 24, null);
+            AddLabel(gInfo, "安全保护", GRID_PAD_X, CARD_BODY_Y + 56, GRID_LABEL_W, 24, "muted");
+            AddLabel(gInfo, "自动跳过关闭、冻结、锁定与杂质隔离层；单 Undo 组支持 Ctrl+Z 撤销", GRID_CTRL_X, CARD_BODY_Y + 56, Math.Max(300, w - GRID_CTRL_X - 20), 24, null);
 
-            Panel gOpt = CreateGroupPanel(host, "二、执行交互设置", 4, 212, w, 78);
+            SurfaceCard gOpt = CreateGroupPanel(host, "二、执行交互设置", 4, 202, w, 80);
             _overlapConfirmCheck = AddCheckBox(
                 gOpt,
-                "执行前弹出安全确认弹窗（建议开启，关闭后点击任务卡直接进入框选去重）",
+                "执行前弹出安全确认弹窗（建议开启，关闭后直接进入框选去重）",
                 GetBool("overlap_confirm", true),
-                14, 40, Math.Max(300, w - 28), 24);
+                GRID_PAD_X, CARD_BODY_Y, Math.Max(300, w - 36), 24);
 
             CreateNoteBanner(
                 host,
-                "执行后不自动保存图纸；操作包在单个 Undo 组内，可随时 Ctrl+Z 完整回退。",
-                true, 300, 44);
+                "删除重叠属于不可逆改图操作（执行后不自动保存图纸）；整次操作包在单个 Undo 组内，可随时 Ctrl+Z 完整回退。",
+                true, 294, 44);
         }
 
         private void SyncPageOverlap()
@@ -485,86 +577,75 @@ namespace PureCS.Ui
             CreatePageHeader(
                 host,
                 "2.8 一键净图隔离（任务 8）",
-                "先选特征样本（回车确认），再框选区域自动选出匹配图形，左键点击自由增减选，回车保留已选于原图层，杂质变灰置底锁定。",
-                4);
+                "先选特征样本并框选区域，左键自由增减选，回车保留已选于原图层，杂质变灰置底锁定。",
+                2);
 
-            Panel g1 = CreateGroupPanel(host, "一、隔离图层与确认开关", 4, 66, w, 138);
-            AddLabel(g1, "隔离图层名", 14, 40, 100, 24, null);
-            _cleanLayerBox = AddTextBox(g1, GetStr("clean_layer", SettingsSchema.CLEAN_DEFAULT_LAYER), 120, 40, 210);
+            SurfaceCard g1 = CreateGroupPanel(host, "一、隔离图层与确认开关", 4, 58, w, 152);
+            AddLabel(g1, "隔离图层名", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
+            _cleanLayerBox = AddTextBox(g1, GetStr("clean_layer", SettingsSchema.CLEAN_DEFAULT_LAYER), GRID_CTRL_X, CARD_BODY_Y, GRID_STD_W);
 
-            AddLabel(g1, "隔离后颜色", 14, 72, 100, 24, null);
+            AddLabel(g1, "隔离后颜色", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP, GRID_LABEL_W, GRID_ROW_H, null);
             _cleanColorCombo = AddColorComboWithSwatch(
                 g1, SettingsSchema.CLEAN_COLORS,
                 SettingsSchema.NormalizeCleanColorLabel(GetStr("clean_color", "")),
-                120, 72, 210);
+                GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP, GRID_STD_W);
 
             _cleanPromptDeleteCheck = AddCheckBox(
                 g1, "隔离完成后在 CAD 命令行询问是否删除杂质（默认开启）",
                 GetBool("clean_prompt_delete", true),
-                14, 104, Math.Max(300, w - 28), 24);
+                GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 2, Math.Max(300, w - 36), 24);
 
-            Panel g2 = CreateGroupPanel(host, "二、全局快捷键与误隔离恢复", 4, 214, w, 138);
-            AddLabel(g2, "全局快捷键", 14, 40, 100, 24, null);
+            SurfaceCard g2 = CreateGroupPanel(host, "二、全局快捷键与误隔离恢复", 4, 220, w, 148);
+            AddLabel(g2, "全局快捷键", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
             _cleanHotkeyBox = AddTextBox(
                 g2,
                 SettingsSchema.NormalizeCleanImpurityHotkey(GetStr("clean_impurity_hotkey", SettingsSchema.CLEAN_IMPURITY_DEFAULT_HOTKEY)),
-                120, 40, 100);
+                GRID_CTRL_X, CARD_BODY_Y, GRID_NUM_W);
             _cleanHotkeyBox.KeyDown += OnCleanHotkeyBoxKeyDown;
             int capBtnW = MeasurePresetButtonWidth("录入快捷键", 92);
-            _cleanHotkeyCaptureBtn = AddPresetButton(g2, "录入快捷键", 228, 40, capBtnW, 25, delegate
+            _cleanHotkeyCaptureBtn = AddPresetButton(g2, "录入快捷键", GRID_CTRL_X + GRID_NUM_W + 8, CARD_BODY_Y + 1, capBtnW, 27, delegate
             {
                 _capturingCleanHotkey = !_capturingCleanHotkey;
                 _cleanHotkeyCaptureBtn.Text = _capturingCleanHotkey ? "请按键..." : "录入快捷键";
                 if (_capturingCleanHotkey) _cleanHotkeyBox.Focus();
             });
-            int disBtnW = MeasurePresetButtonWidth("停用", 54);
-            _cleanHotkeyDisableBtn = AddPresetButton(g2, "停用", L(_cleanHotkeyCaptureBtn.Right) + 6, 40, disBtnW, 25, delegate
+            int disBtnW = MeasurePresetButtonWidth("停用", 56);
+            _cleanHotkeyDisableBtn = AddSecondaryButton(g2, "停用", L(_cleanHotkeyCaptureBtn.Right) + 6, CARD_BODY_Y + 1, disBtnW, 27, delegate
             {
                 _capturingCleanHotkey = false;
                 if (_cleanHotkeyCaptureBtn != null) _cleanHotkeyCaptureBtn.Text = "录入快捷键";
                 _cleanHotkeyBox.Text = "";
                 ScheduleAutoSave(true);
             });
-            AddLabel(g2, "默认 Alt+Q", L(_cleanHotkeyDisableBtn.Right) + 10, 40, 96, 24, "muted");
+            Label defHint = AddLabel(g2, "默认 Alt+Q", L(_cleanHotkeyDisableBtn.Right) + 10, CARD_BODY_Y, 90, GRID_ROW_H, "muted");
 
             _cleanHotkeyStatusLbl = AddLabel(
-                g2,
-                _cleanHotkeyStatusText,
-                120, 69, Math.Max(260, w - 134), 22, "hotkey_status");
+                g2, _cleanHotkeyStatusText,
+                GRID_CTRL_X, CARD_BODY_Y + 32, Math.Max(260, w - GRID_CTRL_X - 20), 22, "hotkey_status");
             _cleanHotkeyStatusLbl.AutoEllipsis = true;
             ApplyCleanHotkeyStatusVisuals();
 
-            int restoreBtnW = MeasurePresetButtonWidth("手动选择恢复被隔离对象…", 216);
-            AddPresetButton(g2, "手动选择恢复被隔离对象…", 14, 98, restoreBtnW, 28, delegate
+            int restoreBtnW = MeasurePresetButtonWidth("手动选择恢复被隔离对象…", 214);
+            AddSecondaryButton(g2, "手动选择恢复被隔离对象…", GRID_PAD_X, CARD_BODY_Y + 62, restoreBtnW, 28, delegate
             {
                 EventHandler handler = RestoreImpurityRequested;
                 if (handler != null) handler(this, EventArgs.Empty);
             });
-            string restoreHint = "存盘重开后也可还原原图层与原颜色";
-            Font restoreHintFont = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
-            int restoreHintX = 14 + restoreBtnW + 10;
-            int restoreHintAvail = w - restoreHintX - 14;
-            int restoreHintNeed = (int)Math.Ceiling(TextRenderer.MeasureText(restoreHint, restoreHintFont).Width / _dpiScale) + 6;
-            int g2H = 138;
-            if (restoreHintAvail >= restoreHintNeed)
-            {
-                AddLabel(g2, restoreHint, restoreHintX, 100, restoreHintAvail, 24, "muted");
-            }
-            else
-            {
-                int wrapW = Math.Max(180, w - 28);
-                int wrapH = (int)Math.Ceiling(TextRenderer.MeasureText(
-                    restoreHint, restoreHintFont, new Size(S(wrapW), int.MaxValue), TextFormatFlags.WordBreak).Height / _dpiScale) + 4;
-                int hintY = 132;
-                AddLabel(g2, restoreHint, 14, hintY, wrapW, Math.Max(22, wrapH), "muted");
-                g2H = Math.Max(138, hintY + Math.Max(22, wrapH) + 10);
-            }
-            g2.Height = S(g2H);
+            Label restoreHint = AddLabel(g2, "存盘重开后也可还原原图层与原颜色", GRID_PAD_X + restoreBtnW + 12, CARD_BODY_Y + 64, 220, 24, "muted");
 
-            CreateNoteBanner(
+            SurfaceCard warn = CreateNoteBanner(
                 host,
                 "移入隔离图层（默认“" + SettingsSchema.CLEAN_DEFAULT_LAYER + "”）的杂质改为灰色、置底并锁定，任务 1～8 通过锁定层 + 隔离层名 + XDATA 三重防线自动跳过。",
-                true, 214 + g2H + 10, 52);
+                true, 378, 48);
+
+            _pageRelayouts[host] = delegate
+            {
+                int cw = Math.Max(420, L(g2.Width));
+                defHint.Visible = (cw >= L(_cleanHotkeyDisableBtn.Right) + 84);
+                restoreHint.Visible = (cw >= GRID_PAD_X + restoreBtnW + 180);
+                _cleanHotkeyStatusLbl.Width = S(Math.Max(200, cw - GRID_CTRL_X - GRID_PAD_X));
+                warn.Top = g2.Bottom + S(CARD_GAP_Y);
+            };
         }
 
         private void ApplyCleanHotkeyStatusVisuals()
@@ -573,38 +654,17 @@ namespace PureCS.Ui
             _cleanHotkeyStatusLbl.Text = string.IsNullOrEmpty(_cleanHotkeyStatusText)
                 ? "● 未初始化"
                 : _cleanHotkeyStatusText;
-            if (_cleanHotkeyStatusLevel == "ok")
-            {
-                _cleanHotkeyStatusLbl.ForeColor = _pal.Success;
-            }
-            else if (_cleanHotkeyStatusLevel == "danger")
-            {
-                _cleanHotkeyStatusLbl.ForeColor = _pal.Danger;
-            }
-            else
-            {
-                _cleanHotkeyStatusLbl.ForeColor = _pal.Muted;
-            }
+            if (_cleanHotkeyStatusLevel == "ok") _cleanHotkeyStatusLbl.ForeColor = _pal.Success;
+            else if (_cleanHotkeyStatusLevel == "danger") _cleanHotkeyStatusLbl.ForeColor = _pal.Danger;
+            else _cleanHotkeyStatusLbl.ForeColor = _pal.Muted;
         }
 
         private static string MapCleanHotkeyKeyName(Keys keyCode)
         {
-            if (keyCode >= Keys.D0 && keyCode <= Keys.D9)
-            {
-                return ((int)(keyCode - Keys.D0)).ToString();
-            }
-            if (keyCode >= Keys.NumPad0 && keyCode <= Keys.NumPad9)
-            {
-                return ((int)(keyCode - Keys.NumPad0)).ToString();
-            }
-            if (keyCode >= Keys.F1 && keyCode <= Keys.F12)
-            {
-                return keyCode.ToString();
-            }
-            if (keyCode >= Keys.A && keyCode <= Keys.Z)
-            {
-                return keyCode.ToString();
-            }
+            if (keyCode >= Keys.D0 && keyCode <= Keys.D9) return ((int)(keyCode - Keys.D0)).ToString();
+            if (keyCode >= Keys.NumPad0 && keyCode <= Keys.NumPad9) return ((int)(keyCode - Keys.NumPad0)).ToString();
+            if (keyCode >= Keys.F1 && keyCode <= Keys.F12) return keyCode.ToString();
+            if (keyCode >= Keys.A && keyCode <= Keys.Z) return keyCode.ToString();
             switch (keyCode)
             {
                 case Keys.Oemtilde: return "`";

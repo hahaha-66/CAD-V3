@@ -9,28 +9,39 @@ namespace PureCS.Ui
 {
     public sealed partial class SettingsForm
     {
+        private const int GRID_PAD_X = 16;
+        private const int GRID_LABEL_W = 100;
+        private const int GRID_CTRL_X = 114;
+        private const int GRID_NUM_W = 108;
+        private const int GRID_STD_W = 220;
+        private const int GRID_ROW_H = 29;
+        private const int GRID_ROW_STEP = 36;
+        private const int CARD_DIVIDER_Y = 33;
+        private const int CARD_BODY_Y = 42;
+        private const int CARD_GAP_Y = 10;
+
         private float _dpiScale = 1.0f;
 
         private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
         private int L(int physicalPx) { return _dpiScale > 0.0f ? (int)Math.Ceiling(physicalPx / _dpiScale) : physicalPx; }
 
         // Page 0: General
-        private ComboBox _pickHlModeCombo;
-        private ComboBox _pickHlColorCombo;
-        private Button _fontStdBtn;
-        private Button _fontLargeBtn;
-        private Button _fontXLargeBtn;
-        private Button _themeLightBtn;
-        private Button _themeDarkBtn;
+        private ModernComboBox _pickHlModeCombo;
+        private ModernComboBox _pickHlColorCombo;
+        private RoundedButton _fontStdBtn;
+        private RoundedButton _fontLargeBtn;
+        private RoundedButton _fontXLargeBtn;
+        private RoundedButton _themeLightBtn;
+        private RoundedButton _themeDarkBtn;
 
         // Page 1: Task 1 BH
-        private ComboBox _bhScopeCombo;
-        private ComboBox _bhColorCombo;
+        private ModernComboBox _bhScopeCombo;
+        private ModernComboBox _bhColorCombo;
 
         // Page 2: Task 2 Inset
-        private RadioButton _insetScopeRadio;
+        private ModernRadioButton _insetScopeRadio;
         private TextBox _insetDistBox;
-        private ComboBox _insetColorCombo;
+        private ModernComboBox _insetColorCombo;
         private TextBox _insetLayerBox;
 
         // Page 3: Task 3 Cut
@@ -40,10 +51,10 @@ namespace PureCS.Ui
         // Page 4: Task 4 Align
         private readonly Dictionary<string, TextBox> _alignParamBoxes = new Dictionary<string, TextBox>(StringComparer.Ordinal);
         private TextBox _alignLayerBox;
-        private readonly List<RadioButton> _alignUnlabeledRadios = new List<RadioButton>();
-        private ComboBox _alignAutoColorCombo;
+        private readonly List<ModernRadioButton> _alignUnlabeledRadios = new List<ModernRadioButton>();
+        private ModernComboBox _alignAutoColorCombo;
         private TextBox _alignAutoPrefixBox;
-        private CheckBox _alignExpandQtyCheck;
+        private ModernCheckBox _alignExpandQtyCheck;
         private TextBox _alignQtyUnitsBox;
 
         // ==================== Page 0: 1 通用设置 ====================
@@ -53,11 +64,11 @@ namespace PureCS.Ui
             CreatePageHeader(
                 host,
                 "1 通用设置",
-                "选图反馈、界面字号与主题对全部任务统一生效。",
-                4);
+                "选图反馈、界面字号与主题对轮廓切割与精雕全部窗口即时生效。",
+                2);
 
-            Panel g1 = CreateGroupPanel(host, "1.1 选图反馈与临时变色", 4, 66, w, 108);
-            AddLabel(g1, "选图反馈", 14, 40, 100, 24, null);
+            SurfaceCard g1 = CreateGroupPanel(host, "1.1 选图反馈与临时变色", 4, 58, w, 122);
+            AddLabel(g1, "选图反馈", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
             List<string> hlModes = new List<string>();
             for (int i = 0; i < SettingsSchema.PICK_HIGHLIGHT_MODES.Length; i++)
             {
@@ -66,50 +77,55 @@ namespace PureCS.Ui
             _pickHlModeCombo = AddCombo(
                 g1, hlModes,
                 SettingsSchema.PickHighlightModeLabel(GetStr("pick_highlight_mode", SettingsSchema.PICK_HIGHLIGHT_DEFAULT_MODE)),
-                120, 40, 210, true);
+                GRID_CTRL_X, CARD_BODY_Y, GRID_STD_W, true);
             _pickHlModeCombo.SelectedIndexChanged += delegate { SyncPickHighlightColorEnabled(); };
+            AddLabel(g1, "默认虚线高亮保留原色，Esc 自动还原", GRID_CTRL_X + GRID_STD_W + 12, CARD_BODY_Y, 260, GRID_ROW_H, "muted");
 
-            AddLabel(g1, "临时变色", 14, 72, 100, 24, null);
+            AddLabel(g1, "临时变色", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP, GRID_LABEL_W, GRID_ROW_H, null);
             _pickHlColorCombo = AddColorComboWithSwatch(
                 g1, SettingsSchema.PICK_HIGHLIGHT_COLORS,
                 SettingsSchema.NormalizePickHighlightColorLabel(GetStr("pick_highlight_color", "")),
-                120, 72, 210);
+                GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP, GRID_STD_W);
             SyncPickHighlightColorEnabled();
 
-            Panel g2 = CreateGroupPanel(host, "1.2 界面字号（轮廓切割与精雕联动）", 4, 184, w, 82);
-            AddLabel(g2, "字号档位", 14, 42, 100, 26, null);
-            _fontStdBtn = AddPresetButton(g2, "标准", 120, 42, MeasurePresetButtonWidth("标准", 68), 28, delegate
+            SurfaceCard g2 = CreateGroupPanel(host, "1.2 界面字号", 4, 190, w, 86);
+            AddLabel(g2, "字号档位", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
+            _fontStdBtn = AddPresetButton(g2, "标准", GRID_CTRL_X, CARD_BODY_Y, MeasurePresetButtonWidth("标准", 72), GRID_ROW_H, delegate
             {
                 SetFontScaleOption(ThemePalette.FONT_SCALE_STANDARD);
             });
-            _fontLargeBtn = AddPresetButton(g2, "舒适大字", L(_fontStdBtn.Right) + 6, 42, MeasurePresetButtonWidth("舒适大字", 82), 28, delegate
+            _fontLargeBtn = AddPresetButton(g2, "舒适大字", L(_fontStdBtn.Right) + 8, CARD_BODY_Y, MeasurePresetButtonWidth("舒适大字", 88), GRID_ROW_H, delegate
             {
                 SetFontScaleOption(ThemePalette.FONT_SCALE_LARGE);
             });
-            _fontXLargeBtn = AddPresetButton(g2, "超大护眼", L(_fontLargeBtn.Right) + 6, 42, MeasurePresetButtonWidth("超大护眼", 82), 28, delegate
+            _fontXLargeBtn = AddPresetButton(g2, "超大护眼", L(_fontLargeBtn.Right) + 8, CARD_BODY_Y, MeasurePresetButtonWidth("超大护眼", 88), GRID_ROW_H, delegate
             {
                 SetFontScaleOption(ThemePalette.FONT_SCALE_XLARGE);
             });
-            AddLabel(g2, "即时生效", L(_fontXLargeBtn.Right) + 8, 42, 72, 26, "muted");
+            AddLabel(g2, "轮廓切割与精雕联动 · 即时生效", L(_fontXLargeBtn.Right) + 12, CARD_BODY_Y, 210, GRID_ROW_H, "muted");
 
-            Panel g3 = CreateGroupPanel(host, "1.3 界面主题（全程序统一浅色 / 深色）", 4, 276, w, 82);
-            AddLabel(g3, "外观主题", 14, 42, 100, 26, null);
-            _themeLightBtn = AddPresetButton(g3, "浅色工程", 120, 42, MeasurePresetButtonWidth("浅色工程", 90), 28, delegate
+            SurfaceCard g3 = CreateGroupPanel(host, "1.3 界面主题", 4, 286, w, 86);
+            AddLabel(g3, "外观主题", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
+            _themeLightBtn = AddPresetButton(g3, "浅色工程", GRID_CTRL_X, CARD_BODY_Y, MeasurePresetButtonWidth("浅色工程", 92), GRID_ROW_H, delegate
             {
                 SetThemeOption(ThemePalette.MODE_LIGHT);
             });
-            _themeDarkBtn = AddPresetButton(g3, "深色护眼", L(_themeLightBtn.Right) + 8, 42, MeasurePresetButtonWidth("深色护眼", 90), 28, delegate
+            _themeDarkBtn = AddPresetButton(g3, "深色护眼", L(_themeLightBtn.Right) + 8, CARD_BODY_Y, MeasurePresetButtonWidth("深色护眼", 92), GRID_ROW_H, delegate
             {
                 SetThemeOption(ThemePalette.MODE_DARK);
             });
-            AddLabel(g3, "即时生效", L(_themeDarkBtn.Right) + 12, 42, 100, 26, "muted");
+            AddLabel(g3, "全程序统一浅色 / 深色 · 即时生效", L(_themeDarkBtn.Right) + 12, CARD_BODY_Y, 220, GRID_ROW_H, "muted");
 
             SyncGeneralSegButtons();
-
-            CreateNoteBanner(
-                host,
-                "选图反馈默认使用 AutoCAD 原生虚线高亮，保留对象原色零撞色；如切换为“虚线 + 临时变色”，结束或按 Esc 后自动还原。主题与字号统一收口于本页，立即对轮廓切割、精雕与设置窗口生效。",
-                false, 370, 58);
+            _pageRelayouts[host] = delegate
+            {
+                int cw = L(g1.Width);
+                if (g1.Controls.Count > 2)
+                {
+                    Control hint = g1.Controls[5];
+                    hint.Visible = (cw >= GRID_CTRL_X + GRID_STD_W + 170);
+                }
+            };
         }
 
         private void SyncPickHighlightColorEnabled()
@@ -117,6 +133,7 @@ namespace PureCS.Ui
             if (_pickHlModeCombo == null || _pickHlColorCombo == null) return;
             string key = SettingsSchema.NormalizePickHighlightMode(_pickHlModeCombo.Text);
             _pickHlColorCombo.Enabled = (key == SettingsSchema.PICK_HIGHLIGHT_MODE_DASH_COLOR);
+            _pickHlColorCombo.Invalidate();
         }
 
         private void SetFontScaleOption(string scaleMode)
@@ -156,21 +173,13 @@ namespace PureCS.Ui
             StyleSegButton(_themeDarkBtn, _pal);
         }
 
-        private static void StyleSegButton(Button btn, ThemePalette pal)
+        private static void StyleSegButton(RoundedButton btn, ThemePalette pal)
         {
             if (btn == null || btn.IsDisposed || pal == null) return;
-            if ((btn.Tag as string) == "active_seg_btn")
-            {
-                btn.BackColor = pal.Accent;
-                btn.ForeColor = pal.BadgeOnAccentFg;
-                btn.FlatAppearance.BorderColor = pal.Accent;
-            }
-            else
-            {
-                btn.BackColor = pal.AccentSoft;
-                btn.ForeColor = pal.InfoFg;
-                btn.FlatAppearance.BorderColor = pal.InfoBorder;
-            }
+            btn.Variant = ((btn.Tag as string) == "active_seg_btn")
+                ? UiButtonVariant.Primary
+                : UiButtonVariant.Soft;
+            btn.ApplyTheme(pal);
         }
 
         private void SyncPageGeneral()
@@ -195,30 +204,29 @@ namespace PureCS.Ui
         private void BuildPageBh(Panel host)
         {
             int w = GetPageContentWidth(host);
-            CreatePageHeader(
+            CreatePageHeaderWithBadge(
                 host,
                 "2.1 闭合多段线（任务 1）",
-                "先点选基准图形确定颜色（回车/空格确认），再手动框选处理区域（只处理框选区域），每步选图均须回车/空格确认执行（模糊距离 8 mm）。",
-                4);
+                "先点选颜色基准，再框选处理区域（每步回车/空格确认）。",
+                "模糊距离 8 mm · 自动保凸度清洗",
+                2);
 
-            Panel g1 = CreateGroupPanel(host, "一、合并范围与颜色", 4, 66, w, 110);
-            AddLabel(g1, "处理范围", 14, 40, 100, 24, null);
+            SurfaceCard g1 = CreateGroupPanel(host, "一、闭合颜色与范围", 4, 62, w, 146);
+            AddLabel(g1, "处理范围", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
             _bhScopeCombo = AddCombo(
                 g1,
                 new string[] { SettingsSchema.BH_SCOPE_COLOR_LABEL },
                 SettingsSchema.BH_SCOPE_COLOR_LABEL,
-                120, 40, 260, true);
+                GRID_CTRL_X, CARD_BODY_Y, GRID_STD_W + 40, true);
+            _bhScopeCombo.Enabled = false;
 
-            AddLabel(g1, "闭合后颜色", 14, 72, 100, 24, null);
+            AddLabel(g1, "闭合后颜色", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP, GRID_LABEL_W, GRID_ROW_H, null);
             _bhColorCombo = AddColorComboWithSwatch(
                 g1, SettingsSchema.BH_COLORS,
                 GetStr("bh_closed_color", SettingsSchema.BH_LABEL_BY_COLOR[SettingsSchema.BH_DEFAULT_COLOR]),
-                120, 72, 220);
+                GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP, GRID_STD_W);
 
-            CreateNoteBanner(
-                host,
-                "闭合后默认改为绿色（ACI 3）以便核对，也可选“保持原色”；自动执行保凸度多段线清洗、Z 轴归零、样条/椭圆转换与多阶段 PEDIT 合并。",
-                true, 188, 52);
+            AddLabel(g1, "自动执行 Z 轴归零、样条/椭圆转换与多阶段 PEDIT 合并。", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 2, Math.Max(260, w - 36), 24, "muted");
         }
 
         private void SyncPageBh()
@@ -242,46 +250,46 @@ namespace PureCS.Ui
         private void BuildPageInset(Panel host)
         {
             int w = GetPageContentWidth(host);
-            CreatePageHeader(
+            CreatePageHeaderWithBadge(
                 host,
                 "2.2 图形内缩（任务 2）",
-                "先点选基准图形取颜色（回车/空格确认），再手动框选处理范围（仅内缩范围内同色闭合图形，细笔画自动预跳过）。",
-                4);
+                "先点选颜色基准，再手动框选范围（细笔画自动预跳过）。",
+                "范围：同色闭合图形",
+                2);
 
-            Panel g0 = CreateGroupPanel(host, "一、内缩范围", 4, 66, w, 74);
-            AddLabel(g0, "处理范围", 14, 38, 100, 24, null);
-            _insetScopeRadio = AddRadio(
-                g0, SettingsSchema.INSET_SCOPES[0].Label, SettingsSchema.INSET_SCOPE_SELECTED,
-                true, 120, 38, Math.Max(220, w - 140), 24);
+            SurfaceCard g1 = CreateGroupPanel(host, "一、内缩尺寸与输出样式", 4, 62, w, 212);
+            AddLabel(g1, "内缩量", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
+            _insetDistBox = AddNumericBox(g1, GetStr("inset_dist", SettingsSchema.INSET_DEFAULT_MM), GRID_CTRL_X, CARD_BODY_Y, GRID_NUM_W, "mm");
+            AddLabel(g1, "须大于 0", GRID_CTRL_X + GRID_NUM_W + 10, CARD_BODY_Y, 80, GRID_ROW_H, "muted");
 
-            Panel g1 = CreateGroupPanel(host, "二、内缩尺寸（mm）", 4, 150, w, 108);
-            AddLabel(g1, "内缩量", 14, 40, 100, 24, null);
-            _insetDistBox = AddTextBox(g1, GetStr("inset_dist", SettingsSchema.INSET_DEFAULT_MM), 120, 40, 110);
-            AddLabel(g1, "mm（> 0）", 236, 40, 110, 24, "muted");
-
-            AddLabel(g1, "常用值：", 14, 72, 100, 24, "muted");
+            AddLabel(g1, "常用值", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP, GRID_LABEL_W, GRID_ROW_H, "muted");
             string[] presets = new string[] { "2.0", "2.5", "3.0", "3.5", "4.0" };
-            int px = 120;
+            int px = GRID_CTRL_X;
             for (int i = 0; i < presets.Length; i++)
             {
                 string v = presets[i];
                 int bw = MeasurePresetButtonWidth(v, 54);
-                AddPresetButton(g1, v, px, 72, bw, 25, delegate
+                AddPresetButton(g1, v, px, CARD_BODY_Y + GRID_ROW_STEP + 1, bw, 26, delegate
                 {
                     _insetDistBox.Text = v;
                 });
                 px += bw + 6;
             }
 
-            Panel g2 = CreateGroupPanel(host, "三、输出样式与图层", 4, 268, w, 108);
-            AddLabel(g2, "内缩后颜色", 14, 40, 100, 24, null);
+            AddLabel(g1, "内缩后颜色", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 2, GRID_LABEL_W, GRID_ROW_H, null);
             _insetColorCombo = AddColorComboWithSwatch(
-                g2, SettingsSchema.DIMENSION_COLORS,
+                g1, SettingsSchema.DIMENSION_COLORS,
                 GetStr("inset_color", SettingsSchema.DIMENSION_LABEL_BY_COLOR[SettingsSchema.INSET_DEFAULT_COLOR]),
-                120, 40, 210);
+                GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP * 2, GRID_STD_W);
 
-            AddLabel(g2, "输出图层名", 14, 72, 100, 24, null);
-            _insetLayerBox = AddTextBox(g2, GetStr("inset_layer", SettingsSchema.INSET_DEFAULT_LAYER), 120, 72, 210);
+            AddLabel(g1, "输出图层名", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 3, GRID_LABEL_W, GRID_ROW_H, null);
+            _insetLayerBox = AddTextBox(g1, GetStr("inset_layer", SettingsSchema.INSET_DEFAULT_LAYER), GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP * 3, GRID_STD_W);
+
+            AddLabel(g1, "处理范围", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 4, GRID_LABEL_W, 24, "muted");
+            _insetScopeRadio = AddRadio(
+                g1, SettingsSchema.INSET_SCOPES[0].Label, SettingsSchema.INSET_SCOPE_SELECTED,
+                true, GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP * 4, Math.Max(220, w - GRID_CTRL_X - 20), 24);
+            _insetScopeRadio.Enabled = false;
         }
 
         private void SyncPageInset()
@@ -312,36 +320,33 @@ namespace PureCS.Ui
             CreatePageHeader(
                 host,
                 "2.3 手动选图切割（任务 3）",
-                "先点选颜色基准，再点选参考切割线，最后手动框选目标区域（只处理框选区域），每步选图均须回车/空格确认执行。",
-                4);
+                "先点选颜色基准与参考切割线，再手动框选目标区域并回车确认执行。",
+                2);
 
-            Panel g1 = CreateGroupPanel(host, "一、切割留量与输出图层", 4, 66, w, 144);
-            AddLabel(g1, "切割留量", 14, 40, 100, 24, null);
-            _cutOverBox = AddTextBox(g1, GetStr("cut_over_mm", SettingsSchema.CUT_DEFAULT_OVER_MM), 120, 40, 110);
-            AddLabel(g1, "mm（支持正数 / 负数 / 小数 / 0）", 236, 40, 240, 24, "muted");
+            SurfaceCard g1 = CreateGroupPanel(host, "一、切割留量与输出图层", 4, 58, w, 184);
+            AddLabel(g1, "切割留量", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
+            _cutOverBox = AddNumericBox(g1, GetStr("cut_over_mm", SettingsSchema.CUT_DEFAULT_OVER_MM), GRID_CTRL_X, CARD_BODY_Y, GRID_NUM_W, "mm");
+            AddLabel(g1, "支持正数 / 负数 / 小数 / 0", GRID_CTRL_X + GRID_NUM_W + 10, CARD_BODY_Y, 200, GRID_ROW_H, "muted");
 
-            AddLabel(g1, "常用留量：", 14, 72, 100, 24, "muted");
+            AddLabel(g1, "常用留量", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP, GRID_LABEL_W, GRID_ROW_H, "muted");
             string[] presets = new string[] { "0", "1.5", "3", "5" };
-            int cx = 120;
+            int cx = GRID_CTRL_X;
             for (int i = 0; i < presets.Length; i++)
             {
                 string v = presets[i];
                 string cap = v + " mm";
-                int bw = MeasurePresetButtonWidth(cap, 68);
-                AddPresetButton(g1, cap, cx, 72, bw, 25, delegate
+                int bw = MeasurePresetButtonWidth(cap, 66);
+                AddPresetButton(g1, cap, cx, CARD_BODY_Y + GRID_ROW_STEP + 1, bw, 26, delegate
                 {
                     _cutOverBox.Text = v;
                 });
                 cx += bw + 6;
             }
 
-            AddLabel(g1, "输出图层名", 14, 106, 100, 24, null);
-            _cutLayerBox = AddTextBox(g1, GetStr("cut_layer", SettingsSchema.CUT_DEFAULT_LAYER), 120, 106, 220);
+            AddLabel(g1, "输出图层名", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 2, GRID_LABEL_W, GRID_ROW_H, null);
+            _cutLayerBox = AddTextBox(g1, GetStr("cut_layer", SettingsSchema.CUT_DEFAULT_LAYER), GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP * 2, GRID_STD_W);
 
-            CreateNoteBanner(
-                host,
-                "整次多块切割包在 Undo 组内支持 Ctrl+Z 一步撤销；支持弧线 ARC 切割与多连通平面图重构，不自动保存图纸。",
-                false, 222, 48);
+            AddLabel(g1, "支持弧线 ARC 切割与多连通重构；包在单个 Undo 组内支持 Ctrl+Z 撤销，不自动保存图纸。", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 3, Math.Max(280, w - 36), 24, "muted");
         }
 
         private void SyncPageCut()
@@ -363,65 +368,100 @@ namespace PureCS.Ui
             CreatePageHeader(
                 host,
                 "2.4 水平对齐（任务 4）",
-                "先点选颜色基准与参考编号，再手动框选目标区域（只处理框选区域），输出白色水平对齐副本（自动补号仅写入对齐图层）。",
-                4);
+                "先点选颜色基准与参考编号，再框选目标区域输出白色水平对齐副本。",
+                2);
 
-            Panel g1 = CreateGroupPanel(host, "一、位置偏移与输出图层", 4, 66, w, 134);
+            SurfaceCard g1 = CreateGroupPanel(host, "一、位置偏移与输出图层", 4, 58, w, 152);
             _alignParamBoxes.Clear();
+            Label[] alignLabels = new Label[SettingsSchema.ALIGN_PARAMS.Length];
+            ModernTextBoxHost[] alignHosts = new ModernTextBoxHost[SettingsSchema.ALIGN_PARAMS.Length];
+            string[] shortLabels = new string[] { "上距离", "下距离", "左距离", "右距离" };
             for (int i = 0; i < SettingsSchema.ALIGN_PARAMS.Length; i++)
             {
                 SettingSpecTriple sp = SettingsSchema.ALIGN_PARAMS[i];
-                int col = i % 2;
-                int row = i / 2;
-                int bx = col == 0 ? 14 : Math.Max(272, w / 2 + 4);
-                int by = 38 + row * 30;
-                AddLabel(g1, sp.Label, bx, by, 128, 24, null);
-                TextBox tb = AddTextBox(g1, GetStr(sp.Key, sp.DefaultValue), bx + 130, by, 76);
-                AddLabel(g1, "mm", bx + 210, by, 40, 24, "muted");
+                string disp = i < shortLabels.Length ? shortLabels[i] : sp.Label;
+                alignLabels[i] = AddLabel(g1, disp, GRID_PAD_X, CARD_BODY_Y, 64, GRID_ROW_H, null);
+                TextBox tb = AddNumericBox(g1, GetStr(sp.Key, sp.DefaultValue), GRID_PAD_X + 68, CARD_BODY_Y, 84, "mm");
+                alignHosts[i] = FindTextHost(tb);
                 _alignParamBoxes[sp.Key] = tb;
             }
-            AddLabel(g1, "输出图层名", 14, 100, 128, 24, null);
-            _alignLayerBox = AddTextBox(g1, GetStr("align_layer", SettingsSchema.ALIGN_DEFAULT_LAYER), 144, 100, 180);
+            Label layerLbl = AddLabel(g1, "输出图层名", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 2, GRID_LABEL_W, GRID_ROW_H, null);
+            _alignLayerBox = AddTextBox(g1, GetStr("align_layer", SettingsSchema.ALIGN_DEFAULT_LAYER), GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP * 2, GRID_STD_W);
+            ModernTextBoxHost alignLayerHost = FindTextHost(_alignLayerBox);
 
-            Panel g2 = CreateGroupPanel(host, "二、无编号自动补号", 4, 210, w, 138);
-            AddLabel(g2, "无编号模式", 14, 38, 104, 24, null);
+            SurfaceCard g2 = CreateGroupPanel(host, "二、无编号自动补号", 4, 220, w, 156);
+            AddLabel(g2, "无编号模式", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, 24, null);
             string curUnlabeled = SettingsSchema.NormalizeAlignUnlabeledMode(
                 GetStr("align_unlabeled_mode", SettingsSchema.ALIGN_UNLABELED_MODE_AUTO));
             _alignUnlabeledRadios.Clear();
             for (int i = 0; i < SettingsSchema.ALIGN_UNLABELED_MODES.Length; i++)
             {
                 StringPair sp = SettingsSchema.ALIGN_UNLABELED_MODES[i];
-                RadioButton rb = AddRadio(g2, sp.Label, sp.Key, sp.Key == curUnlabeled, 124 + i * 192, 38, 188, 24);
+                ModernRadioButton rb = AddRadio(g2, sp.Label, sp.Key, sp.Key == curUnlabeled, GRID_CTRL_X + i * 196, CARD_BODY_Y, 190, 24);
                 _alignUnlabeledRadios.Add(rb);
             }
 
-            AddLabel(g2, "自动编号颜色", 14, 70, 104, 24, null);
+            AddLabel(g2, "自动编号颜色", GRID_PAD_X, CARD_BODY_Y + 34, GRID_LABEL_W, GRID_ROW_H, null);
             _alignAutoColorCombo = AddColorComboWithSwatch(
                 g2, SettingsSchema.ALIGN_AUTO_LABEL_COLORS,
                 SettingsSchema.NormalizeAlignAutoLabelColorLabel(GetStr("align_auto_label_color", "")),
-                124, 70, 196);
+                GRID_CTRL_X, CARD_BODY_Y + 34, GRID_STD_W);
 
-            AddLabel(g2, "编号规则前缀", 14, 102, 104, 24, null);
+            AddLabel(g2, "编号规则前缀", GRID_PAD_X, CARD_BODY_Y + 34 + GRID_ROW_STEP, GRID_LABEL_W, GRID_ROW_H, null);
             _alignAutoPrefixBox = AddTextBox(
                 g2, GetStr("align_auto_label_prefix", SettingsSchema.ALIGN_AUTO_LABEL_DEFAULT_PREFIX),
-                124, 102, 110);
-            AddLabel(g2, "如 BH -> BH1、BH2", 242, 102, 180, 24, "muted");
+                GRID_CTRL_X, CARD_BODY_Y + 34 + GRID_ROW_STEP, GRID_NUM_W);
+            AddLabel(g2, "如 BH -> BH1、BH2（仅写入对齐图层）", GRID_CTRL_X + GRID_NUM_W + 10, CARD_BODY_Y + 34 + GRID_ROW_STEP, 240, GRID_ROW_H, "muted");
 
-            Panel g3 = CreateGroupPanel(host, "三、数量后缀自动复制", 4, 358, w, 104);
+            SurfaceCard g3 = CreateGroupPanel(host, "三、数量后缀自动复制", 4, 386, w, 114);
             _alignExpandQtyCheck = AddCheckBox(
                 g3, "按编号末尾自动复制（如 4-4GE、A1-3个，默认关闭）",
                 GetBool("align_expand_quantity", false),
-                14, 38, Math.Max(300, w - 30), 24);
-            AddLabel(g3, "数量后缀单位", 14, 68, 104, 24, null);
+                GRID_PAD_X, CARD_BODY_Y, Math.Max(300, w - 36), 24);
+            AddLabel(g3, "数量后缀单位", GRID_PAD_X, CARD_BODY_Y + 32, GRID_LABEL_W, GRID_ROW_H, null);
             _alignQtyUnitsBox = AddTextBox(
                 g3, GetStr("align_quantity_units", SettingsSchema.ALIGN_QUANTITY_DEFAULT_UNITS),
-                124, 68, 160);
-            AddLabel(g3, "如 GE,个,件,套", 292, 68, 150, 24, "muted");
+                GRID_CTRL_X, CARD_BODY_Y + 32, GRID_STD_W);
+            AddLabel(g3, "如 GE,个,件,套", GRID_CTRL_X + GRID_STD_W + 10, CARD_BODY_Y + 32, 140, GRID_ROW_H, "muted");
 
-            CreateNoteBanner(
-                host,
-                "支持单行/多行文字与块属性编号（如 A1、C6-7、BH1、1#），自动补号仅写入水平对齐输出图层，不写回源图层。",
-                false, 472, 46);
+            _pageRelayouts[host] = delegate
+            {
+                int cw = Math.Max(420, L(g1.Width));
+                int innerW = cw - GRID_PAD_X * 2;
+                int layerY;
+                if (innerW >= 620)
+                {
+                    int colW = (innerW - 12 * 3) / 4;
+                    int lw = 52;
+                    for (int i = 0; i < alignLabels.Length; i++)
+                    {
+                        int x = GRID_PAD_X + i * (colW + 12);
+                        alignLabels[i].SetBounds(S(x), S(CARD_BODY_Y), S(lw), S(GRID_ROW_H));
+                        alignHosts[i].SetBounds(S(x + lw + 4), S(CARD_BODY_Y), S(Math.Max(78, colW - lw - 4)), S(GRID_ROW_H));
+                    }
+                    layerY = CARD_BODY_Y + GRID_ROW_STEP + 2;
+                }
+                else
+                {
+                    int colW = (innerW - 20) / 2;
+                    for (int i = 0; i < alignLabels.Length; i++)
+                    {
+                        int col = i % 2;
+                        int row = i / 2;
+                        int x = GRID_PAD_X + col * (colW + 20);
+                        int y = CARD_BODY_Y + row * GRID_ROW_STEP;
+                        alignLabels[i].SetBounds(S(x), S(y), S(GRID_LABEL_W), S(GRID_ROW_H));
+                        alignHosts[i].SetBounds(S(x + GRID_LABEL_W + 4), S(y), S(Math.Max(88, Math.Min(132, colW - GRID_LABEL_W - 4))), S(GRID_ROW_H));
+                    }
+                    layerY = CARD_BODY_Y + GRID_ROW_STEP * 2 + 2;
+                }
+                layerLbl.SetBounds(S(GRID_PAD_X), S(layerY), S(GRID_LABEL_W), S(GRID_ROW_H));
+                if (alignLayerHost != null) alignLayerHost.SetBounds(S(GRID_CTRL_X), S(layerY), S(GRID_STD_W), S(GRID_ROW_H));
+                g1.Height = S(layerY + GRID_ROW_H + 14);
+                g2.Top = g1.Bottom + S(CARD_GAP_Y);
+                g3.Top = g2.Bottom + S(CARD_GAP_Y);
+                _alignExpandQtyCheck.Width = S(Math.Max(260, innerW));
+            };
         }
 
         private void SyncPageAlign()
@@ -470,7 +510,7 @@ namespace PureCS.Ui
             dst["align_quantity_units"] = _alignQtyUnitsBox.Text.Trim();
         }
 
-        // ---- Shared section & control helpers for partial files ----
+        // ---- Shared section & modern control helpers for partial files ----
 
         private int GetPageContentWidth(Panel host)
         {
@@ -495,22 +535,32 @@ namespace PureCS.Ui
         {
             if (_autosaveLabel == null || _autosaveLabel.IsDisposed) return;
             Size sz = TextRenderer.MeasureText(_autosaveLabel.Text ?? "", _autosaveLabel.Font);
-            _autosaveLabel.Width = Math.Max(S(180), sz.Width + S(18));
+            int pillW = Math.Max(S(98), sz.Width + S(28));
+            if (_autosaveWrap != null && !_autosaveWrap.IsDisposed)
+            {
+                _autosaveWrap.Width = pillW + S(4);
+                PositionAutosavePill();
+            }
         }
 
         private int MeasurePresetButtonWidth(string text, int minWidth)
         {
             Font f = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
             Size sz = TextRenderer.MeasureText(text ?? "", f);
-            int logicalMeasured = (int)Math.Ceiling((sz.Width + S(20)) / _dpiScale);
+            int logicalMeasured = (int)Math.Ceiling((sz.Width + S(22)) / _dpiScale);
             return Math.Max(minWidth, logicalMeasured);
+        }
+
+        private static ModernTextBoxHost FindTextHost(TextBox tb)
+        {
+            return tb != null ? (tb.Parent as ModernTextBoxHost) : null;
         }
 
         private void LayoutPageControls(Panel host)
         {
             if (host == null || host.IsDisposed || host.Controls.Count == 0) return;
             if (host.ClientSize.Width < S(200)) return;
-            int availW = Math.Max(S(420), host.ClientSize.Width - S(24));
+            int availW = Math.Max(S(420), host.ClientSize.Width - S(14));
 
             int headerDelta = 0;
             Control headerRef = null;
@@ -524,24 +574,35 @@ namespace PureCS.Ui
                     int oldH = sec.Height;
                     sec.Left = S(4);
                     sec.Width = availW;
+                    Control badgeRef = null;
+                    for (int j = 0; j < sec.Controls.Count; j++)
+                    {
+                        if ((sec.Controls[j].Tag as string) == "header_badge") badgeRef = sec.Controls[j];
+                    }
+                    int rightReserve = S(12);
+                    if (badgeRef != null)
+                    {
+                        badgeRef.Left = Math.Max(S(200), availW - badgeRef.Width - S(2));
+                        rightReserve = badgeRef.Width + S(14);
+                    }
                     for (int j = 0; j < sec.Controls.Count; j++)
                     {
                         Control child = sec.Controls[j];
                         string cTag = child.Tag as string;
                         if (cTag == "title")
                         {
-                            child.Width = Math.Max(S(120), availW - S(14));
+                            child.Width = Math.Max(S(140), availW - S(12) - rightReserve);
                         }
                         else if (cTag == "muted")
                         {
-                            int dw = Math.Max(S(120), availW - S(14));
+                            int dw = Math.Max(S(140), availW - S(14));
                             child.Width = dw;
                             Size ds = TextRenderer.MeasureText(
                                 child.Text ?? "", child.Font,
                                 new Size(dw, int.MaxValue),
                                 TextFormatFlags.WordBreak);
-                            child.Height = Math.Max(S(22), ds.Height + S(4));
-                            sec.Height = Math.Max(S(54), child.Top + child.Height + S(4));
+                            child.Height = Math.Max(S(20), ds.Height + S(2));
+                            sec.Height = Math.Max(S(48), child.Top + child.Height + S(4));
                         }
                     }
                     headerDelta = sec.Height - oldH;
@@ -556,15 +617,19 @@ namespace PureCS.Ui
                         string cTag = child.Tag as string;
                         if (cTag == "title")
                         {
-                            child.Width = Math.Max(S(120), availW - S(30));
+                            child.Width = Math.Max(S(120), availW - S(36));
+                        }
+                        else if (cTag == "card_header_right")
+                        {
+                            child.Left = Math.Max(S(180), availW - child.Width - S(12));
                         }
                         else if (cTag == "divider")
                         {
-                            child.Width = Math.Max(S(120), availW - S(20));
+                            child.Width = Math.Max(S(120), availW - S(GRID_PAD_X * 2));
                         }
                         else if (cTag == "note_info" || cTag == "note_warn")
                         {
-                            int nw = Math.Max(S(240), availW - S(28));
+                            int nw = Math.Max(S(240), availW - S(GRID_PAD_X * 2));
                             child.Width = nw;
                             AdjustNoteHeight(child, nw);
                         }
@@ -588,6 +653,11 @@ namespace PureCS.Ui
                     }
                 }
             }
+            MethodInvoker relayout;
+            if (_pageRelayouts.TryGetValue(host, out relayout) && relayout != null)
+            {
+                relayout();
+            }
         }
 
         private void AdjustNoteHeight(Control notePanel, int width)
@@ -596,12 +666,12 @@ namespace PureCS.Ui
             {
                 Label lbl = notePanel.Controls[i] as Label;
                 if (lbl == null) continue;
-                int lw = Math.Max(S(100), width - S(3) - lbl.Padding.Horizontal);
+                int lw = Math.Max(S(100), width - lbl.Padding.Horizontal - S(8));
                 Size ms = TextRenderer.MeasureText(
                     lbl.Text ?? "", lbl.Font,
                     new Size(lw, int.MaxValue),
                     TextFormatFlags.WordBreak);
-                int needH = ms.Height + lbl.Padding.Vertical + S(4);
+                int needH = ms.Height + lbl.Padding.Vertical + S(6);
                 if (needH > notePanel.Height)
                 {
                     notePanel.Height = needH;
@@ -611,6 +681,11 @@ namespace PureCS.Ui
 
         private Panel CreatePageHeader(Control parent, string title, string description, int y)
         {
+            return CreatePageHeaderWithBadge(parent, title, description, null, y);
+        }
+
+        private Panel CreatePageHeaderWithBadge(Control parent, string title, string description, string badgeText, int y)
+        {
             int w = S(GetPageContentWidth(parent as Panel));
             Panel p = new Panel();
             p.Tag = "card_header";
@@ -618,83 +693,99 @@ namespace PureCS.Ui
 
             Panel bar = new Panel();
             bar.Tag = "accent_bar";
-            bar.SetBounds(0, S(4), S(3), S(20));
+            bar.SetBounds(0, S(4), S(3), S(18));
 
             Label tLbl = new Label();
             tLbl.Text = title;
             tLbl.Tag = "title";
-            tLbl.SetBounds(S(10), 0, Math.Max(S(120), w - S(14)), S(24));
-            tLbl.Font = ThemePalette.CreateFont("dialog_card_title", 11.0f, FontStyle.Bold, null);
+            tLbl.SetBounds(S(10), 0, Math.Max(S(140), w - S(16)), S(24));
+            tLbl.Font = ThemePalette.CreateFont("dialog_card_title", 11.2f, FontStyle.Bold, null);
+
+            p.Controls.Add(bar);
+            p.Controls.Add(tLbl);
+
+            if (!string.IsNullOrEmpty(badgeText))
+            {
+                PillPanel badge = new PillPanel();
+                badge.Tag = "header_badge";
+                badge.CornerRadius = S(10);
+                badge.Palette = _pal;
+                Font bf = ThemePalette.CreateFont("small", 8.0f, FontStyle.Bold, null);
+                Size bs = TextRenderer.MeasureText(badgeText, bf);
+                int bw = bs.Width + S(18);
+                int bh = S(22);
+                badge.SetBounds(Math.Max(S(200), w - bw - S(2)), S(2), bw, bh);
+                Label bLbl = new Label();
+                bLbl.Tag = "header_badge_text";
+                bLbl.Text = badgeText;
+                bLbl.Font = bf;
+                bLbl.Dock = DockStyle.Fill;
+                bLbl.TextAlign = ContentAlignment.MiddleCenter;
+                badge.Controls.Add(bLbl);
+                p.Controls.Add(badge);
+            }
 
             Label dLbl = new Label();
             dLbl.Text = description;
             dLbl.Tag = "muted";
-            int dw = Math.Max(S(120), w - S(14));
-            dLbl.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
+            int dw = Math.Max(S(140), w - S(14));
+            dLbl.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Regular, null);
             Size ds = TextRenderer.MeasureText(description ?? "", dLbl.Font, new Size(dw, int.MaxValue), TextFormatFlags.WordBreak);
-            int dh = Math.Max(S(22), ds.Height + S(4));
-            dLbl.SetBounds(S(10), S(26), dw, dh);
+            int dh = Math.Max(S(19), ds.Height + S(2));
+            dLbl.SetBounds(S(10), S(24), dw, dh);
 
-            p.SetBounds(S(4), S(y), w, Math.Max(S(54), S(26) + dh + S(4)));
-            p.Controls.Add(bar);
-            p.Controls.Add(tLbl);
+            p.SetBounds(S(4), S(y), w, Math.Max(S(48), S(24) + dh + S(4)));
             p.Controls.Add(dLbl);
             parent.Controls.Add(p);
             return p;
         }
 
-        private Panel CreateGroupPanel(Control parent, string title, int x, int y, int width, int height)
+        private SurfaceCard CreateGroupPanel(Control parent, string title, int x, int y, int width, int height)
         {
             int pw = S(width);
-            Panel outer = new Panel();
+            SurfaceCard outer = new SurfaceCard();
             outer.Tag = "group_box";
+            outer.CornerRadius = S(8);
+            outer.ShowShadow = true;
             outer.SetBounds(S(x), S(y), pw, S(height));
             outer.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-            outer.Padding = new Padding(S(12), S(8), S(12), S(8));
-
-            Panel stripe = new Panel();
-            stripe.Tag = "accent_bar";
-            stripe.SetBounds(S(10), S(10), S(3), S(14));
 
             Label lbl = new Label();
             lbl.Text = title;
             lbl.Tag = "title";
-            lbl.SetBounds(S(18), S(7), Math.Max(S(120), pw - S(30)), S(20));
+            lbl.SetBounds(S(GRID_PAD_X), S(8), Math.Max(S(120), pw - S(36)), S(20));
+            lbl.TextAlign = ContentAlignment.MiddleLeft;
             lbl.Font = ThemePalette.CreateFont("small", 9.2f, FontStyle.Bold, null);
 
             Panel div = new Panel();
             div.Tag = "divider";
-            div.SetBounds(S(10), S(30), Math.Max(S(120), pw - S(20)), 1);
+            div.SetBounds(S(GRID_PAD_X), S(CARD_DIVIDER_Y), Math.Max(S(120), pw - S(GRID_PAD_X * 2)), 1);
 
-            outer.Controls.Add(stripe);
             outer.Controls.Add(lbl);
             outer.Controls.Add(div);
             parent.Controls.Add(outer);
             return outer;
         }
 
-        private Panel CreateNoteBanner(Control parent, string text, bool isWarning, int y, int height)
+        private SurfaceCard CreateNoteBanner(Control parent, string text, bool isWarning, int y, int height)
         {
             int w = S(GetPageContentWidth(parent as Panel));
-            Panel box = new Panel();
+            SurfaceCard box = new SurfaceCard();
             box.Tag = isWarning ? "note_warn" : "note_info";
+            box.CornerRadius = S(6);
+            box.ShowShadow = false;
             box.SetBounds(S(4), S(y), w, S(height));
             box.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-
-            Panel bar = new Panel();
-            bar.Tag = isWarning ? "warn_bar" : "accent_bar";
-            bar.Dock = DockStyle.Left;
-            bar.Width = S(3);
+            box.AccentStripeColor = isWarning ? _pal.Warning : _pal.Accent;
 
             Label lbl = new Label();
             lbl.Text = text;
             lbl.Tag = isWarning ? "note_warn_text" : "note_info_text";
             lbl.Dock = DockStyle.Fill;
-            lbl.Padding = new Padding(S(10), S(6), S(8), S(6));
-            lbl.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Regular, null);
+            lbl.Padding = new Padding(S(13), S(6), S(10), S(6));
+            lbl.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Regular, null);
 
             box.Controls.Add(lbl);
-            box.Controls.Add(bar);
             AdjustNoteHeight(box, w);
             parent.Controls.Add(box);
             return box;
@@ -707,28 +798,42 @@ namespace PureCS.Ui
             lbl.Tag = tag;
             lbl.SetBounds(S(x), S(y), S(w), S(h));
             lbl.TextAlign = ContentAlignment.MiddleLeft;
-            lbl.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
+            lbl.Font = ThemePalette.CreateFont("small", 8.9f, FontStyle.Regular, null);
             parent.Controls.Add(lbl);
             return lbl;
         }
 
         private TextBox AddTextBox(Control parent, string text, int x, int y, int w)
         {
-            TextBox tb = new TextBox();
-            tb.Text = text ?? "";
-            tb.SetBounds(S(x), S(y), S(w), S(24));
-            tb.Font = ThemePalette.CreateFont("small", 9.2f, FontStyle.Regular, null);
-            tb.TextChanged += delegate { ScheduleAutoSave(false); };
-            parent.Controls.Add(tb);
-            return tb;
+            return AddNumericBox(parent, text, x, y, w, "");
         }
 
-        private ComboBox AddCombo(Control parent, IList items, string selected, int x, int y, int w, bool readOnly)
+        private TextBox AddNumericBox(Control parent, string text, int x, int y, int w, string unit)
         {
-            ComboBox cb = new ComboBox();
+            ModernTextBoxHost host = new ModernTextBoxHost();
+            host.Tag = "modern_text_host";
+            host.CornerRadius = S(6);
+            host.Padding = new Padding(S(8), S(5), S(unit.Length > 0 ? 7 : 8), S(5));
+            host.SetBounds(S(x), S(y), S(w), S(GRID_ROW_H));
+            host.UnitText = unit ?? "";
+            host.InnerTextBox.Text = text ?? "";
+            host.InnerTextBox.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
+            host.InnerTextBox.TextChanged += delegate { ScheduleAutoSave(false); };
+            if (host.Controls.Count > 1 && host.Controls[1] is Label)
+            {
+                host.Controls[1].Font = ThemePalette.CreateFont("small", 8.2f, FontStyle.Regular, null);
+            }
+            parent.Controls.Add(host);
+            return host.InnerTextBox;
+        }
+
+        private ModernComboBox AddCombo(Control parent, IList items, string selected, int x, int y, int w, bool readOnly)
+        {
+            ModernComboBox cb = new ModernComboBox();
             cb.DropDownStyle = readOnly ? ComboBoxStyle.DropDownList : ComboBoxStyle.DropDown;
-            cb.SetBounds(S(x), S(y), S(w), S(24));
-            cb.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
+            cb.ItemHeight = S(22);
+            cb.SetBounds(S(x), S(y), S(w), S(GRID_ROW_H));
+            cb.Font = ThemePalette.CreateFont("small", 8.9f, FontStyle.Regular, null);
             if (items != null)
             {
                 for (int i = 0; i < items.Count; i++) cb.Items.Add(items[i]);
@@ -750,16 +855,17 @@ namespace PureCS.Ui
             return cb;
         }
 
-        private ComboBox AddColorComboWithSwatch(Control parent, StringIntPair[] pairs, string selected, int x, int y, int w)
+        private ModernComboBox AddColorComboWithSwatch(Control parent, StringIntPair[] pairs, string selected, int x, int y, int w)
         {
             List<string> labels = new List<string>(pairs.Length);
             for (int i = 0; i < pairs.Length; i++) labels.Add(pairs[i].Label);
-            ComboBox cb = AddCombo(parent, labels, selected, x, y, w, true);
+            ModernComboBox cb = AddCombo(parent, labels, selected, x, y, w, true);
 
-            Panel swatch = new Panel();
+            PillPanel swatch = new PillPanel();
             swatch.Tag = "aci_swatch";
-            swatch.SetBounds(S(x + w + 8), S(y + 1), S(28), S(22));
-            swatch.BorderStyle = BorderStyle.FixedSingle;
+            swatch.CornerRadius = S(5);
+            swatch.Palette = _pal;
+            swatch.SetBounds(S(x + w + 8), S(y + 2), S(28), S(24));
 
             Label st = new Label();
             st.Tag = "aci_swatch_text";
@@ -780,73 +886,76 @@ namespace PureCS.Ui
             return cb;
         }
 
-        private CheckBox AddCheckBox(Control parent, string text, bool isChecked, int x, int y, int w, int h)
+        private ModernCheckBox AddCheckBox(Control parent, string text, bool isChecked, int x, int y, int w, int h)
         {
-            CheckBox cb = new CheckBox();
+            ModernCheckBox cb = new ModernCheckBox();
             cb.Text = text;
             cb.Checked = isChecked;
             cb.SetBounds(S(x), S(y), S(w), S(h));
-            cb.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
+            cb.Font = ThemePalette.CreateFont("small", 8.9f, FontStyle.Regular, null);
             cb.CheckedChanged += delegate { ScheduleAutoSave(true); };
             parent.Controls.Add(cb);
             return cb;
         }
 
-        private RadioButton AddRadio(Control parent, string text, string tagKey, bool isChecked, int x, int y, int w, int h)
+        private ModernRadioButton AddRadio(Control parent, string text, string tagKey, bool isChecked, int x, int y, int w, int h)
         {
-            RadioButton rb = new RadioButton();
+            ModernRadioButton rb = new ModernRadioButton();
             rb.Text = text;
             rb.Tag = tagKey;
             rb.Checked = isChecked;
             rb.SetBounds(S(x), S(y), S(w), S(h));
-            rb.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
+            rb.Font = ThemePalette.CreateFont("small", 8.9f, FontStyle.Regular, null);
             rb.CheckedChanged += delegate { if (rb.Checked) ScheduleAutoSave(true); };
             parent.Controls.Add(rb);
             return rb;
         }
 
-        private Button AddPresetButton(Control parent, string text, int x, int y, int w, int h, EventHandler onClick)
+        private RoundedButton AddPresetButton(Control parent, string text, int x, int y, int w, int h, EventHandler onClick)
         {
-            Button btn = new Button();
+            return AddVariantButton(parent, text, UiButtonVariant.Soft, "preset_btn", x, y, w, h, onClick);
+        }
+
+        private RoundedButton AddSecondaryButton(Control parent, string text, int x, int y, int w, int h, EventHandler onClick)
+        {
+            return AddVariantButton(parent, text, UiButtonVariant.Secondary, "secondary_btn", x, y, w, h, onClick);
+        }
+
+        private RoundedButton AddGhostButton(Control parent, string text, int x, int y, int w, int h, EventHandler onClick)
+        {
+            return AddVariantButton(parent, text, UiButtonVariant.Ghost, "ghost_btn", x, y, w, h, onClick);
+        }
+
+        private RoundedButton AddVariantButton(Control parent, string text, UiButtonVariant variant, string tag, int x, int y, int w, int h, EventHandler onClick)
+        {
+            RoundedButton btn = new RoundedButton();
             btn.Text = text;
-            btn.Tag = "preset_btn";
-            btn.FlatStyle = FlatStyle.Flat;
-            btn.FlatAppearance.BorderSize = 1;
-            btn.Cursor = Cursors.Hand;
+            btn.Tag = tag;
+            btn.Variant = variant;
+            btn.CornerRadius = S(6);
             btn.SetBounds(S(x), S(y), S(w), S(h));
-            btn.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
+            btn.Font = ThemePalette.CreateFont("small", 8.5f, variant == UiButtonVariant.Ghost ? FontStyle.Regular : FontStyle.Bold, null);
             if (onClick != null) btn.Click += onClick;
             parent.Controls.Add(btn);
             return btn;
         }
 
-        private Button MakeActionButton(string text, bool primary, int width)
+        private RoundedButton MakeActionButton(string text, bool primary, int width)
         {
-            Button btn = new Button();
+            RoundedButton btn = new RoundedButton();
             btn.Text = text;
             btn.Width = S(width);
-            btn.FlatStyle = FlatStyle.Flat;
-            btn.FlatAppearance.BorderSize = primary ? 0 : 1;
-            btn.Cursor = Cursors.Hand;
+            btn.Variant = primary ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
+            btn.CornerRadius = S(7);
             btn.Font = ThemePalette.CreateFont("small", 9.0f, primary ? FontStyle.Bold : FontStyle.Regular, null);
             return btn;
         }
 
-        private void StyleActionButton(Button btn, bool primary)
+        private void StyleActionButton(RoundedButton btn, bool primary)
         {
-            if (btn == null) return;
-            if (primary)
-            {
-                btn.BackColor = _pal.Accent;
-                btn.ForeColor = _pal.BadgeOnAccentFg;
-                btn.FlatAppearance.BorderColor = _pal.Accent;
-            }
-            else
-            {
-                btn.BackColor = _pal.SurfaceAlt;
-                btn.ForeColor = _pal.TextSecondary;
-                btn.FlatAppearance.BorderColor = _pal.CardBorder;
-            }
+            if (btn == null || btn.IsDisposed) return;
+            btn.Variant = primary ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
+            btn.ApplyTheme(_pal);
         }
 
         private void RefreshAllSwatches()
@@ -876,10 +985,13 @@ namespace PureCS.Ui
                 txt = "原";
             }
             double lum = 0.2126 * bg.R + 0.7152 * bg.G + 0.0722 * bg.B;
+            b.Swatch.FillColorOverride = bg;
+            b.Swatch.BorderColorOverride = lum > 220.0 ? ThemePalette.Current.BorderStrong : Color.Empty;
             b.Swatch.BackColor = bg;
             b.SwatchText.BackColor = bg;
             b.SwatchText.ForeColor = lum > 150.0 ? Color.FromArgb(31, 41, 55) : Color.White;
             b.SwatchText.Text = txt;
+            b.Swatch.Invalidate();
         }
 
         private void ApplyThemeToContainer(Control root, ThemePalette pal)
@@ -888,17 +1000,34 @@ namespace PureCS.Ui
             {
                 Control c = root.Controls[i];
                 string tag = c.Tag as string;
-                if (tag == "aci_swatch" || tag == "aci_swatch_text")
+                if (tag == "aci_swatch" || tag == "aci_swatch_text") continue;
+                if (tag == "group_box" && c is SurfaceCard)
                 {
-                    continue;
+                    ((SurfaceCard)c).ApplyTheme(pal);
                 }
-                if (tag == "group_box")
+                else if (tag == "rounded_list_host" && c is SurfaceCard)
                 {
-                    c.BackColor = pal.Bg;
+                    SurfaceCard lh = (SurfaceCard)c;
+                    lh.BorderColorOverride = pal.CardBorder;
+                    lh.ApplyTheme(pal);
+                }
+                else if (tag == "header_badge" && c is PillPanel)
+                {
+                    PillPanel bp = (PillPanel)c;
+                    bp.Palette = pal;
+                    bp.FillColorOverride = pal.AccentSoft;
+                    bp.BorderColorOverride = pal.InfoBorder;
+                    bp.BackColor = pal.AccentSoft;
+                    bp.Invalidate();
+                }
+                else if (tag == "header_badge_text")
+                {
+                    c.BackColor = pal.AccentSoft;
+                    c.ForeColor = pal.InfoFg;
                 }
                 else if (tag == "card_header")
                 {
-                    c.BackColor = pal.CardBg;
+                    c.BackColor = pal.Bg;
                 }
                 else if (tag == "accent_bar")
                 {
@@ -912,23 +1041,50 @@ namespace PureCS.Ui
                 {
                     c.BackColor = pal.Divider;
                 }
-                else if (tag == "note_warn")
+                else if ((tag == "note_warn" || tag == "note_info") && c is SurfaceCard)
                 {
-                    c.BackColor = pal.WarningSoft;
+                    SurfaceCard nc = (SurfaceCard)c;
+                    bool warn = (tag == "note_warn");
+                    nc.BackColor = warn ? pal.WarningSoft : pal.InfoSoft;
+                    nc.BorderColorOverride = warn ? pal.WarningBorder : pal.InfoBorder;
+                    nc.AccentStripeColor = warn ? pal.Warning : pal.Accent;
+                    nc.Invalidate();
                 }
-                else if (tag == "note_info")
+                else if (tag == "note_warn_text" || tag == "note_info_text")
                 {
-                    c.BackColor = pal.InfoSoft;
-                }
-                else if (tag == "note_warn_text")
-                {
-                    c.BackColor = pal.WarningSoft;
+                    bool warn = (tag == "note_warn_text");
+                    c.BackColor = warn ? pal.WarningSoft : pal.InfoSoft;
                     c.ForeColor = pal.Text;
                 }
-                else if (tag == "note_info_text")
+                else if (c is ModernTextBoxHost)
                 {
-                    c.BackColor = pal.InfoSoft;
-                    c.ForeColor = pal.Text;
+                    ((ModernTextBoxHost)c).ApplyTheme(pal);
+                    continue;
+                }
+                else if (c is ModernComboBox)
+                {
+                    ((ModernComboBox)c).ApplyTheme(pal);
+                    continue;
+                }
+                else if (c is ModernCheckBox)
+                {
+                    ((ModernCheckBox)c).ApplyTheme(pal);
+                    continue;
+                }
+                else if (c is ModernRadioButton)
+                {
+                    ((ModernRadioButton)c).ApplyTheme(pal);
+                    continue;
+                }
+                else if (c is RoundedButton)
+                {
+                    RoundedButton rb = (RoundedButton)c;
+                    if (tag == "active_seg_btn") rb.Variant = UiButtonVariant.Primary;
+                    else if (tag == "preset_btn") rb.Variant = UiButtonVariant.Soft;
+                    else if (tag == "ghost_btn" || tag == "card_header_right") rb.Variant = UiButtonVariant.Ghost;
+                    else if (tag == "secondary_btn") rb.Variant = UiButtonVariant.Secondary;
+                    rb.ApplyTheme(pal);
+                    continue;
                 }
                 else if (tag == "title")
                 {
@@ -940,29 +1096,10 @@ namespace PureCS.Ui
                     c.BackColor = root.BackColor;
                     c.ForeColor = pal.Muted;
                 }
-                else if (tag == "preset_btn")
-                {
-                    Button btn = (Button)c;
-                    btn.BackColor = pal.AccentSoft;
-                    btn.ForeColor = pal.InfoFg;
-                    btn.FlatAppearance.BorderColor = pal.InfoBorder;
-                }
-                else if (tag == "active_seg_btn")
-                {
-                    Button btn = (Button)c;
-                    btn.BackColor = pal.Accent;
-                    btn.ForeColor = pal.BadgeOnAccentFg;
-                    btn.FlatAppearance.BorderColor = pal.Accent;
-                }
-                else if (c is TextBox || c is ComboBox || c is ListBox)
+                else if (c is TextBox || c is ListBox)
                 {
                     c.BackColor = pal.InputBg;
                     c.ForeColor = pal.InputFg;
-                }
-                else if (c is CheckBox || c is RadioButton)
-                {
-                    c.BackColor = root.BackColor;
-                    c.ForeColor = pal.Text;
                 }
                 else if (c is Label)
                 {

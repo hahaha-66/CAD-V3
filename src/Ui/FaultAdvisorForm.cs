@@ -78,31 +78,30 @@ namespace PureCS.Ui
         private Panel _headerPanel;
         private Label _titleLabel;
         private Label _codeBadge;
-        private Button _pinButton;
+        private RoundedButton _pinButton;
         private Panel _headerDivider;
         private Panel _ctxStrip;
         private Label _ctxLabel;
         private Label _safeLabel;
         private Panel _ctxDivider;
         private Panel _bodyPanel;
-        private Panel _reasonBox;
-        private Panel _reasonStripe;
+        private SurfaceCard _reasonBox;
         private Label _reasonIcon;
         private Label _reasonText;
         private Label _itemsHeader;
-        private Panel _itemsOuter;
+        private SurfaceCard _itemsOuter;
         private FlowLayoutPanel _itemsFlow;
         private Label _stepsHeader;
-        private Panel _stepsCard;
+        private SurfaceCard _stepsCard;
         private Panel _techWrap;
-        private Button _techToggleBtn;
-        private Panel _techPanel;
+        private RoundedButton _techToggleBtn;
+        private SurfaceCard _techPanel;
         private TextBox _techTextBox;
         private Panel _footerDivider;
         private Panel _footerBar;
-        private Button _primaryBtn;
-        private Button _retryBtn;
-        private Button _closeBtn;
+        private RoundedButton _primaryBtn;
+        private RoundedButton _retryBtn;
+        private RoundedButton _closeBtn;
 
         public event EventHandler<LocateHandlesEventArgs> LocateHandlesRequested;
         public event EventHandler RetryRequested;
@@ -161,13 +160,12 @@ namespace PureCS.Ui
             _headerPanel.Height = S(46);
             _headerPanel.Padding = new Padding(S(16), S(8), S(16), S(8));
 
-            _pinButton = new Button();
+            _pinButton = new RoundedButton();
             _pinButton.Dock = DockStyle.Right;
             _pinButton.Width = S(72);
+            _pinButton.CornerRadius = 6;
+            _pinButton.Variant = UiButtonVariant.Secondary;
             _pinButton.Text = "置顶";
-            _pinButton.FlatStyle = FlatStyle.Flat;
-            _pinButton.FlatAppearance.BorderSize = 1;
-            _pinButton.Cursor = Cursors.Hand;
             _pinButton.Click += delegate { TogglePin(); };
 
             Panel pinSpacer = new Panel();
@@ -225,12 +223,11 @@ namespace PureCS.Ui
             _footerBar.Height = S(48);
             _footerBar.Padding = new Padding(S(16), S(8), S(16), S(8));
 
-            _primaryBtn = new Button();
+            _primaryBtn = new RoundedButton();
             _primaryBtn.Dock = DockStyle.Left;
             _primaryBtn.Width = S(112);
-            _primaryBtn.FlatStyle = FlatStyle.Flat;
-            _primaryBtn.FlatAppearance.BorderSize = 1;
-            _primaryBtn.Cursor = Cursors.Hand;
+            _primaryBtn.CornerRadius = 7;
+            _primaryBtn.Variant = UiButtonVariant.Primary;
             _primaryBtn.Visible = false;
             _primaryBtn.Click += delegate
             {
@@ -242,13 +239,12 @@ namespace PureCS.Ui
             fSpacer1.Dock = DockStyle.Left;
             fSpacer1.Width = S(8);
 
-            _retryBtn = new Button();
+            _retryBtn = new RoundedButton();
             _retryBtn.Dock = DockStyle.Left;
             _retryBtn.Width = S(148);
+            _retryBtn.CornerRadius = 7;
+            _retryBtn.Variant = UiButtonVariant.Soft;
             _retryBtn.Text = "我已改好，立即重试";
-            _retryBtn.FlatStyle = FlatStyle.Flat;
-            _retryBtn.FlatAppearance.BorderSize = 1;
-            _retryBtn.Cursor = Cursors.Hand;
             _retryBtn.Click += delegate
             {
                 EventHandler h = RetryRequested;
@@ -256,13 +252,12 @@ namespace PureCS.Ui
                 Close();
             };
 
-            _closeBtn = new Button();
+            _closeBtn = new RoundedButton();
             _closeBtn.Dock = DockStyle.Right;
             _closeBtn.Width = S(96);
+            _closeBtn.CornerRadius = 7;
+            _closeBtn.Variant = UiButtonVariant.Primary;
             _closeBtn.Text = "我知道了";
-            _closeBtn.FlatStyle = FlatStyle.Flat;
-            _closeBtn.FlatAppearance.BorderSize = 1;
-            _closeBtn.Cursor = Cursors.Hand;
             _closeBtn.Click += delegate { Close(); };
 
             _footerBar.Controls.Add(_retryBtn);
@@ -279,37 +274,26 @@ namespace PureCS.Ui
             _bodyPanel.Dock = DockStyle.Fill;
             _bodyPanel.Padding = new Padding(S(16), S(10), S(16), S(10));
 
-            // 5a. Reason banner
-            _reasonBox = new Panel();
+            // 5a. Reason banner card
+            _reasonBox = new SurfaceCard();
             _reasonBox.Dock = DockStyle.Top;
-            _reasonBox.Height = S(52);
-            _reasonBox.Padding = new Padding(1);
-            _reasonBox.Paint += delegate(object sender, PaintEventArgs pe)
-            {
-                Color bd = (_reasonBox.Tag is Color) ? (Color)_reasonBox.Tag : _pal.CardBorder;
-                using (Pen pen = new Pen(bd, 1.0f))
-                {
-                    pe.Graphics.DrawRectangle(pen, 0, 0, _reasonBox.Width - 1, _reasonBox.Height - 1);
-                }
-            };
-
-            _reasonStripe = new Panel();
-            _reasonStripe.Dock = DockStyle.Left;
-            _reasonStripe.Width = S(4);
+            _reasonBox.Height = S(56);
+            _reasonBox.ShowShadow = false;
+            _reasonBox.CornerRadius = 8;
+            _reasonBox.Padding = new Padding(S(10), S(6), S(10), S(6));
 
             _reasonIcon = new Label();
             _reasonIcon.Dock = DockStyle.Left;
-            _reasonIcon.Width = S(34);
+            _reasonIcon.Width = S(30);
             _reasonIcon.TextAlign = ContentAlignment.MiddleCenter;
 
             _reasonText = new Label();
             _reasonText.Dock = DockStyle.Fill;
             _reasonText.TextAlign = ContentAlignment.MiddleLeft;
-            _reasonText.Padding = new Padding(S(4), S(4), S(10), S(4));
+            _reasonText.Padding = new Padding(S(4), S(2), S(6), S(2));
 
             _reasonBox.Controls.Add(_reasonText);
             _reasonBox.Controls.Add(_reasonIcon);
-            _reasonBox.Controls.Add(_reasonStripe);
 
             // 5b. Items list (fills available space when items exist)
             _itemsHeader = new Label();
@@ -318,10 +302,11 @@ namespace PureCS.Ui
             _itemsHeader.TextAlign = ContentAlignment.BottomLeft;
             _itemsHeader.Padding = new Padding(0, S(6), 0, S(2));
 
-            _itemsOuter = new Panel();
+            _itemsOuter = new SurfaceCard();
             _itemsOuter.Dock = DockStyle.Fill;
-            _itemsOuter.Padding = new Padding(1);
-            Win32WindowHelper.EnableDoubleBuffer(_itemsOuter);
+            _itemsOuter.ShowShadow = false;
+            _itemsOuter.CornerRadius = 8;
+            _itemsOuter.Padding = new Padding(S(8), S(8), S(6), S(8));
 
             _itemsFlow = new FlowLayoutPanel();
             _itemsFlow.Dock = DockStyle.Fill;
@@ -339,11 +324,13 @@ namespace PureCS.Ui
             _stepsHeader.Text = "自助排查步骤";
             _stepsHeader.TextAlign = ContentAlignment.BottomLeft;
 
-            _stepsCard = new Panel();
+            _stepsCard = new SurfaceCard();
             _stepsCard.Dock = DockStyle.Bottom;
+            _stepsCard.ShowShadow = false;
+            _stepsCard.CornerRadius = 8;
             _stepsCard.AutoSize = true;
             _stepsCard.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            _stepsCard.Padding = new Padding(S(10), S(6), S(10), S(6));
+            _stepsCard.Padding = new Padding(S(12), S(8), S(12), S(8));
 
             // 5d. Collapsible technical details
             _techWrap = new Panel();
@@ -352,25 +339,23 @@ namespace PureCS.Ui
             _techWrap.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             _techWrap.Padding = new Padding(0, S(6), 0, 0);
 
-            _techToggleBtn = new Button();
+            _techToggleBtn = new RoundedButton();
             _techToggleBtn.Dock = DockStyle.Top;
             _techToggleBtn.Height = S(26);
-            _techToggleBtn.Text = "      展开技术详情";
-            _techToggleBtn.TextAlign = ContentAlignment.MiddleLeft;
-            _techToggleBtn.FlatStyle = FlatStyle.Flat;
-            _techToggleBtn.FlatAppearance.BorderSize = 0;
-            _techToggleBtn.Cursor = Cursors.Hand;
+            _techToggleBtn.CornerRadius = 6;
+            _techToggleBtn.Variant = UiButtonVariant.Ghost;
+            _techToggleBtn.IconName = "chevron_right";
+            _techToggleBtn.IconSize = 11;
+            _techToggleBtn.Text = "展开技术详情";
             _techToggleBtn.Click += delegate { ToggleTechPanel(); };
-            _techToggleBtn.Paint += delegate(object sender, PaintEventArgs pe)
-            {
-                string key = _techExpanded ? "chevron_down" : "chevron_right";
-                VectorIcons.DrawUiIcon(pe.Graphics, key, 10.0f * _dpiScale, _techToggleBtn.Height * 0.5f, 11.0f * _dpiScale, _pal.Muted, _pal.Bg, _pal.Muted);
-            };
 
-            _techPanel = new Panel();
+            _techPanel = new SurfaceCard();
             _techPanel.Dock = DockStyle.Top;
-            _techPanel.Height = S(86);
-            _techPanel.Padding = new Padding(1);
+            _techPanel.ShowShadow = false;
+            _techPanel.CornerRadius = 7;
+            _techPanel.UseMutedSurface = true;
+            _techPanel.Height = S(90);
+            _techPanel.Padding = new Padding(S(8), S(6), S(8), S(6));
             _techPanel.Visible = false;
 
             _techTextBox = new TextBox();
@@ -489,33 +474,33 @@ namespace PureCS.Ui
             _techTextBox.Text = _advice.TechnicalDetail ?? "";
             _techExpanded = false;
             _techPanel.Visible = false;
-            _techToggleBtn.Text = "      展开技术详情";
+            _techToggleBtn.IconName = "chevron_right";
+            _techToggleBtn.Text = "展开技术详情";
         }
 
         private Panel BuildItemRow(FaultAdviceItem item, int index)
         {
-            Panel row = new Panel();
-            row.Height = S(52);
-            row.Margin = new Padding(0, 0, 0, 1);
+            SurfaceCard row = new SurfaceCard();
+            row.Height = S(54);
+            row.ShowShadow = false;
+            row.CornerRadius = 7;
+            row.UseMutedSurface = true;
+            row.Margin = new Padding(0, 0, 0, S(5));
             row.Padding = new Padding(S(10), S(6), S(10), S(6));
             row.Tag = "item_row";
 
             if (item.Handles != null && item.Handles.Count > 0)
             {
                 FaultAdviceItem captured = item;
-                Button locBtn = new Button();
+                RoundedButton locBtn = new RoundedButton();
                 locBtn.Dock = DockStyle.Right;
                 locBtn.Width = S(96);
-                locBtn.Text = "     CAD定位";
-                locBtn.TextAlign = ContentAlignment.MiddleCenter;
-                locBtn.FlatStyle = FlatStyle.Flat;
-                locBtn.FlatAppearance.BorderSize = 1;
-                locBtn.Cursor = Cursors.Hand;
+                locBtn.CornerRadius = 6;
+                locBtn.Variant = UiButtonVariant.Soft;
+                locBtn.IconName = "crosshair";
+                locBtn.IconSize = 12;
+                locBtn.Text = "CAD定位";
                 locBtn.Tag = "loc_btn";
-                locBtn.Paint += delegate(object sender, PaintEventArgs pe)
-                {
-                    VectorIcons.DrawUiIcon(pe.Graphics, "crosshair", 16.0f * _dpiScale, locBtn.Height * 0.5f, 12.0f * _dpiScale, _pal.BrandBlue, _pal.BrandBlueSoft, _pal.BrandBlue);
-                };
                 locBtn.Click += delegate
                 {
                     EventHandler<LocateHandlesEventArgs> handler = LocateHandlesRequested;
@@ -589,7 +574,8 @@ namespace PureCS.Ui
         {
             _techExpanded = !_techExpanded;
             _techPanel.Visible = _techExpanded;
-            _techToggleBtn.Text = _techExpanded ? "      收起技术详情" : "      展开技术详情";
+            _techToggleBtn.IconName = _techExpanded ? "chevron_down" : "chevron_right";
+            _techToggleBtn.Text = _techExpanded ? "收起技术详情" : "展开技术详情";
             _techToggleBtn.Invalidate();
         }
 
@@ -606,20 +592,9 @@ namespace PureCS.Ui
 
         private void SyncPinVisual()
         {
-            if (_pinned)
-            {
-                _pinButton.Text = "已置顶";
-                _pinButton.BackColor = _pal.BrandBlueSoft;
-                _pinButton.ForeColor = _pal.BrandBlue;
-                _pinButton.FlatAppearance.BorderColor = _pal.BrandBlueBorder;
-            }
-            else
-            {
-                _pinButton.Text = "置顶";
-                _pinButton.BackColor = _pal.SurfaceAlt;
-                _pinButton.ForeColor = _pal.TextSecondary;
-                _pinButton.FlatAppearance.BorderColor = _pal.CardBorder;
-            }
+            _pinButton.Text = _pinned ? "已置顶" : "置顶";
+            _pinButton.Variant = _pinned ? UiButtonVariant.Soft : UiButtonVariant.Secondary;
+            _pinButton.ApplyTheme(_pal);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -662,44 +637,41 @@ namespace PureCS.Ui
                     _ctxDivider.BackColor = _pal.Divider;
 
                     _bodyPanel.BackColor = _pal.Bg;
-                    _reasonBox.BackColor = sevSoft;
-                    _reasonBox.Padding = new Padding(1);
-                    _reasonBox.Tag = sevBorder;
-                    _reasonStripe.BackColor = sevBar;
+                    _reasonBox.AccentStripeColor = sevBar;
+                    _reasonBox.BorderColorOverride = sevBorder;
+                    _reasonBox.ApplyTheme(_pal);
+                    _reasonIcon.BackColor = _pal.CardBg;
                     _reasonIcon.ForeColor = sevBar;
+                    _reasonText.BackColor = _pal.CardBg;
                     _reasonText.ForeColor = _pal.Text;
 
                     _itemsHeader.ForeColor = _pal.PanelFg;
-                    _itemsOuter.BackColor = _pal.CardBorder;
-                    _itemsFlow.BackColor = _pal.Divider;
+                    _itemsOuter.ApplyTheme(_pal);
+                    _itemsFlow.BackColor = _pal.CardBg;
 
                     ApplyItemRowTheme(_itemsFlow);
 
                     _stepsHeader.ForeColor = _pal.PanelFg;
-                    _stepsCard.BackColor = _pal.CardBg;
+                    _stepsCard.ApplyTheme(_pal);
                     ApplyStepTheme(_stepsCard);
 
                     _techWrap.BackColor = _pal.Bg;
-                    _techToggleBtn.BackColor = _pal.Bg;
-                    _techToggleBtn.ForeColor = _pal.Muted;
-                    _techPanel.BackColor = _pal.CardBorder;
+                    _techToggleBtn.ApplyTheme(_pal);
+                    _techPanel.ApplyTheme(_pal);
                     _techTextBox.BackColor = _pal.SurfaceAlt;
                     _techTextBox.ForeColor = _pal.TextSecondary;
 
                     _footerDivider.BackColor = _pal.Divider;
                     _footerBar.BackColor = _pal.HeadBg;
 
-                    _primaryBtn.BackColor = _pal.Accent;
-                    _primaryBtn.ForeColor = _pal.BadgeOnAccentFg;
-                    _primaryBtn.FlatAppearance.BorderColor = _pal.Accent;
+                    _primaryBtn.Variant = UiButtonVariant.Primary;
+                    _primaryBtn.ApplyTheme(_pal);
 
-                    _retryBtn.BackColor = _pal.Success;
-                    _retryBtn.ForeColor = _pal.BadgeOnAccentFg;
-                    _retryBtn.FlatAppearance.BorderColor = _pal.SuccessBorder;
+                    _retryBtn.Variant = UiButtonVariant.Soft;
+                    _retryBtn.ApplyTheme(_pal);
 
-                    _closeBtn.BackColor = _primaryBtn.Visible ? _pal.SurfaceAlt : _pal.Accent;
-                    _closeBtn.ForeColor = _primaryBtn.Visible ? _pal.TextSecondary : _pal.BadgeOnAccentFg;
-                    _closeBtn.FlatAppearance.BorderColor = _primaryBtn.Visible ? _pal.CardBorder : _pal.Accent;
+                    _closeBtn.Variant = _primaryBtn.Visible ? UiButtonVariant.Secondary : UiButtonVariant.Primary;
+                    _closeBtn.ApplyTheme(_pal);
 
                     SyncPinVisual();
                     if (fontChanged)
@@ -721,16 +693,10 @@ namespace PureCS.Ui
             {
                 Control c = root.Controls[i];
                 string tag = c.Tag as string;
-                if (tag == "item_row") c.BackColor = _pal.CardBg;
+                if (tag == "item_row" && c is SurfaceCard) ((SurfaceCard)c).ApplyTheme(_pal);
                 else if (tag == "item_lbl") c.ForeColor = _pal.Text;
                 else if (tag == "item_sub") c.ForeColor = _pal.TextSecondary;
-                else if (tag == "loc_btn")
-                {
-                    Button b = (Button)c;
-                    b.BackColor = _pal.BrandBlueSoft;
-                    b.ForeColor = _pal.BrandBlue;
-                    b.FlatAppearance.BorderColor = _pal.BrandBlueBorder;
-                }
+                else if (tag == "loc_btn" && c is RoundedButton) ((RoundedButton)c).ApplyTheme(_pal);
                 if (c.HasChildren) ApplyItemRowTheme(c);
             }
         }

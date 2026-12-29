@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using PureCS.Contracts;
 
@@ -38,6 +39,39 @@ namespace PureCS.Ui
     {
         public const int PAGE_COUNT = 12;
 
+        private sealed class NavRowPanel : Panel
+        {
+            public bool Selected;
+            public bool Hovered;
+            public bool Selectable;
+            public int CornerRadius = 6;
+            public int BarWidth = 3;
+            public ThemePalette Palette;
+
+            public NavRowPanel()
+            {
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
+                    ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+                DoubleBuffered = true;
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                ThemePalette pal = Palette != null ? Palette : ThemePalette.Current;
+                Color outer = (Parent != null && Parent.BackColor.A == 255) ? Parent.BackColor : pal.RailBg;
+                using (SolidBrush br = new SolidBrush(outer)) { e.Graphics.FillRectangle(br, ClientRectangle); }
+                if (Width <= 4 || Height <= 4 || (!Selected && !(Selectable && Hovered))) return;
+                UiDrawHelper.ConfigureHighQuality(e.Graphics);
+                Rectangle pill = new Rectangle(0, 1, Width - 1, Math.Max(2, Height - 3));
+                UiDrawHelper.FillRoundedRect(e.Graphics, Selected ? pal.RailActBg : pal.RailHover, pill, CornerRadius);
+                if (Selected)
+                {
+                    int barH = Math.Max(10, pill.Height - 10);
+                    UiDrawHelper.FillRoundedRect(e.Graphics, pal.Accent, new Rectangle(pill.X + 1, pill.Y + (pill.Height - barH) / 2, BarWidth, barH), 1);
+                }
+            }
+        }
+
         private sealed class NavEntry
         {
             public bool IsGroup;
@@ -46,8 +80,7 @@ namespace PureCS.Ui
             public string Title;
             public int PageIndex;
             public string Keywords;
-            public Panel RowPanel;
-            public Panel AccentBar;
+            public NavRowPanel RowPanel;
             public Label NumLabel;
             public Label TitleLabel;
             public Panel DirtyDot;
@@ -56,7 +89,7 @@ namespace PureCS.Ui
         private sealed class ColorSwatchBinding
         {
             public ComboBox Combo;
-            public Panel Swatch;
+            public PillPanel Swatch;
             public Label SwatchText;
         }
 
@@ -70,6 +103,7 @@ namespace PureCS.Ui
         private readonly List<NavEntry> _navEntries = new List<NavEntry>();
         private readonly List<string> _pageKeys = new List<string>();
         private readonly List<Panel> _pageHosts = new List<Panel>();
+        private readonly Dictionary<Panel, MethodInvoker> _pageRelayouts = new Dictionary<Panel, MethodInvoker>();
         private readonly bool[] _pageBuilt = new bool[PAGE_COUNT];
         private readonly bool[] _pageThemeDirty = new bool[PAGE_COUNT];
         private readonly bool[] _pageFontDirty = new bool[PAGE_COUNT];
@@ -79,21 +113,29 @@ namespace PureCS.Ui
         // Shell controls
         private Panel _headerBar;
         private Label _headerTitle;
+        private Panel _autosaveWrap;
+        private PillPanel _autosavePill;
         private Label _autosaveLabel;
         private Panel _headerDivider;
         private Panel _validationBar;
         private Label _validationLabel;
         private Panel _bodyRow;
         private Panel _navContainer;
+        private const int EM_SETCUEBANNER = 0x1501;
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
+
+        private ModernTextBoxHost _navSearchHost;
         private TextBox _navSearchBox;
         private Panel _navScrollPanel;
         private Panel _navDivider;
         private Panel _pageStackPanel;
         private Panel _footerDivider;
         private Panel _footerBar;
-        private Button _resetAllBtn;
-        private Button _resetTabBtn;
-        private Button _doneBtn;
+        private RoundedButton _resetAllBtn;
+        private RoundedButton _resetTabBtn;
+        private RoundedButton _doneBtn;
 
         public event EventHandler<SettingsSavedEventArgs> SettingsSaved;
         public event EventHandler RestoreImpurityRequested;
@@ -288,14 +330,26 @@ namespace PureCS.Ui
             // Header
             _headerBar = new Panel();
             _headerBar.Dock = DockStyle.Top;
-            _headerBar.Height = S(46);
+            _headerBar.Height = S(48);
             _headerBar.Padding = new Padding(S(16), 0, S(16), 0);
 
+            _autosaveWrap = new Panel();
+            _autosaveWrap.Dock = DockStyle.Right;
+            _autosaveWrap.Width = S(132);
+
+            _autosavePill = new PillPanel();
+            _autosavePill.CornerRadius = S(12);
+            _autosavePill.Padding = new Padding(S(9), S(3), S(9), S(3));
+            _autosavePill.Palette = _pal;
+            _autosavePill.SetBounds(0, S(11), S(112), S(26));
+
             _autosaveLabel = new Label();
-            _autosaveLabel.Dock = DockStyle.Right;
-            _autosaveLabel.Width = S(210);
+            _autosaveLabel.Dock = DockStyle.Fill;
             _autosaveLabel.Text = "已自动保存";
-            _autosaveLabel.TextAlign = ContentAlignment.MiddleRight;
+            _autosaveLabel.TextAlign = ContentAlignment.MiddleCenter;
+            _autosavePill.Controls.Add(_autosaveLabel);
+            _autosaveWrap.Controls.Add(_autosavePill);
+            _autosaveWrap.Resize += delegate { PositionAutosavePill(); };
 
             _headerTitle = new Label();
             _headerTitle.Dock = DockStyle.Fill;
@@ -303,7 +357,7 @@ namespace PureCS.Ui
             _headerTitle.TextAlign = ContentAlignment.MiddleLeft;
 
             _headerBar.Controls.Add(_headerTitle);
-            _headerBar.Controls.Add(_autosaveLabel);
+            _headerBar.Controls.Add(_autosaveWrap);
 
             _headerDivider = new Panel();
             _headerDivider.Dock = DockStyle.Top;
@@ -312,10 +366,10 @@ namespace PureCS.Ui
             // Footer
             _footerBar = new Panel();
             _footerBar.Dock = DockStyle.Bottom;
-            _footerBar.Height = S(48);
-            _footerBar.Padding = new Padding(S(14), S(9), S(14), S(9));
+            _footerBar.Height = S(52);
+            _footerBar.Padding = new Padding(S(14), S(10), S(14), S(10));
 
-            _resetAllBtn = MakeActionButton("恢复全部默认", false, 110);
+            _resetAllBtn = MakeActionButton("恢复全部默认", false, 114);
             _resetAllBtn.Dock = DockStyle.Left;
             _resetAllBtn.Click += delegate { ResetAllSettings(); };
 
@@ -323,11 +377,11 @@ namespace PureCS.Ui
             fGap.Dock = DockStyle.Left;
             fGap.Width = S(8);
 
-            _resetTabBtn = MakeActionButton("恢复本页默认", false, 110);
+            _resetTabBtn = MakeActionButton("恢复本页默认", false, 114);
             _resetTabBtn.Dock = DockStyle.Left;
             _resetTabBtn.Click += delegate { ResetCurrentTab(); };
 
-            _doneBtn = MakeActionButton("完成", true, 92);
+            _doneBtn = MakeActionButton("完成", true, 96);
             _doneBtn.Dock = DockStyle.Right;
             _doneBtn.Click += delegate { SaveAndClose(); };
 
@@ -343,8 +397,8 @@ namespace PureCS.Ui
             // Validation message bar
             _validationBar = new Panel();
             _validationBar.Dock = DockStyle.Top;
-            _validationBar.Height = S(24);
-            _validationBar.Padding = new Padding(S(14), S(2), S(14), 0);
+            _validationBar.Height = S(26);
+            _validationBar.Padding = new Padding(S(14), S(2), S(14), S(2));
             _validationBar.Visible = false;
 
             _validationLabel = new Label();
@@ -356,21 +410,29 @@ namespace PureCS.Ui
             // Body row: Left nav + Divider + Right page stack
             _bodyRow = new Panel();
             _bodyRow.Dock = DockStyle.Fill;
-            _bodyRow.Padding = new Padding(S(10), S(8), S(10), S(8));
 
             _navContainer = new Panel();
             _navContainer.Dock = DockStyle.Left;
-            _navContainer.Width = S(212);
-            _navContainer.Padding = new Padding(0, 0, S(8), 0);
+            _navContainer.Width = S(214);
+            _navContainer.Padding = new Padding(S(10), S(10), S(8), S(10));
 
-            _navSearchBox = new TextBox();
-            _navSearchBox.Dock = DockStyle.Top;
-            _navSearchBox.Height = S(24);
+            _navSearchHost = new ModernTextBoxHost();
+            _navSearchHost.Dock = DockStyle.Top;
+            _navSearchHost.CornerRadius = S(6);
+            _navSearchHost.Height = S(30);
+            _navSearchHost.Padding = new Padding(S(9), S(5), S(9), S(5));
+            _navSearchBox = _navSearchHost.InnerTextBox;
+            _navSearchBox.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
+            _navSearchBox.HandleCreated += delegate
+            {
+                SendMessage(_navSearchBox.Handle, EM_SETCUEBANNER, IntPtr.Zero, "搜索设置项…");
+            };
             _navSearchBox.TextChanged += delegate { FilterNavItems(_navSearchBox.Text); };
+            _navSearchHost.TabIndex = 9;
 
             Panel searchSpacer = new Panel();
             searchSpacer.Dock = DockStyle.Top;
-            searchSpacer.Height = S(6);
+            searchSpacer.Height = S(8);
 
             _navScrollPanel = new Panel();
             _navScrollPanel.Dock = DockStyle.Fill;
@@ -380,7 +442,7 @@ namespace PureCS.Ui
 
             _navContainer.Controls.Add(_navScrollPanel);
             _navContainer.Controls.Add(searchSpacer);
-            _navContainer.Controls.Add(_navSearchBox);
+            _navContainer.Controls.Add(_navSearchHost);
 
             _navDivider = new Panel();
             _navDivider.Dock = DockStyle.Left;
@@ -388,7 +450,7 @@ namespace PureCS.Ui
 
             _pageStackPanel = new Panel();
             _pageStackPanel.Dock = DockStyle.Fill;
-            _pageStackPanel.Padding = new Padding(S(10), 0, 0, 0);
+            _pageStackPanel.Padding = new Padding(S(14), S(10), S(6), S(8));
             Win32WindowHelper.EnableDoubleBuffer(_pageStackPanel);
 
             _bodyRow.Controls.Add(_pageStackPanel);
@@ -438,21 +500,21 @@ namespace PureCS.Ui
             entry.PageIndex = pageIndex;
             entry.Keywords = (keywords ?? "") + " " + number + " " + title;
 
-            int initW = S(196);
-            Panel row = new Panel();
-            row.Size = new Size(initW, S(isGroup ? 24 : 27));
+            int initW = S(192);
+            NavRowPanel row = new NavRowPanel();
+            row.Size = new Size(initW, S(isGroup ? 25 : 29));
             row.Cursor = pageIndex >= 0 ? Cursors.Hand : Cursors.Default;
+            row.Selectable = (pageIndex >= 0);
+            row.CornerRadius = S(6);
+            row.BarWidth = S(3);
+            row.Palette = _pal;
             row.Tag = entry;
-
-            Panel bar = new Panel();
-            bar.Dock = DockStyle.Left;
-            bar.Width = S(3);
-            bar.Visible = false;
 
             Label numLbl = new Label();
             numLbl.Text = number;
-            numLbl.SetBounds(S(isGroup ? 6 : 12), 0, S(isGroup ? 18 : 30), row.Height);
+            numLbl.SetBounds(S(isGroup ? 8 : 14), 0, S(isGroup ? 18 : 28), row.Height);
             numLbl.TextAlign = ContentAlignment.MiddleLeft;
+            numLbl.BackColor = Color.Transparent;
             numLbl.Tag = entry;
 
             Label titleLbl = new Label();
@@ -460,6 +522,7 @@ namespace PureCS.Ui
             titleLbl.SetBounds(S(isGroup ? 24 : 42), 0, initW - S(isGroup ? 32 : 56), row.Height);
             titleLbl.TextAlign = ContentAlignment.MiddleLeft;
             titleLbl.AutoEllipsis = true;
+            titleLbl.BackColor = Color.Transparent;
             titleLbl.Tag = entry;
 
             Panel dirtyDot = new Panel();
@@ -469,17 +532,26 @@ namespace PureCS.Ui
             row.Controls.Add(dirtyDot);
             row.Controls.Add(titleLbl);
             row.Controls.Add(numLbl);
-            row.Controls.Add(bar);
 
             if (pageIndex >= 0)
             {
                 row.Click += OnNavItemClick;
                 numLbl.Click += OnNavItemClick;
                 titleLbl.Click += OnNavItemClick;
+                EventHandler onEnter = delegate { row.Hovered = true; row.Invalidate(); };
+                EventHandler onLeave = delegate
+                {
+                    if (!row.ClientRectangle.Contains(row.PointToClient(Cursor.Position)))
+                    {
+                        row.Hovered = false;
+                        row.Invalidate();
+                    }
+                };
+                row.MouseEnter += onEnter; numLbl.MouseEnter += onEnter; titleLbl.MouseEnter += onEnter;
+                row.MouseLeave += onLeave; numLbl.MouseLeave += onLeave; titleLbl.MouseLeave += onLeave;
             }
 
             entry.RowPanel = row;
-            entry.AccentBar = bar;
             entry.NumLabel = numLbl;
             entry.TitleLabel = titleLbl;
             entry.DirtyDot = dirtyDot;
@@ -603,6 +675,7 @@ namespace PureCS.Ui
                 _pageBuilt[index] = true;
                 _pageThemeDirty[index] = false;
                 _pageFontDirty[index] = false;
+                host.BackColor = _pal.Bg;
                 ApplyThemeToContainer(host, _pal);
                 if (index == 8)
                 {
@@ -640,7 +713,7 @@ namespace PureCS.Ui
                     {
                         if (_pageThemeDirty[index])
                         {
-                            _pageHosts[index].BackColor = _pal.CardBg;
+                            _pageHosts[index].BackColor = _pal.Bg;
                             ApplyThemeToContainer(_pageHosts[index], _pal);
                             if (index == 8)
                             {
@@ -689,46 +762,38 @@ namespace PureCS.Ui
 
         private void UpdateNavSelectionVisuals(bool updateFonts)
         {
-            Font groupFont = updateFonts ? ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null) : null;
+            Font groupFont = updateFonts ? ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null) : null;
             for (int i = 0; i < _navEntries.Count; i++)
             {
                 NavEntry e = _navEntries[i];
                 bool isSelected = (e.PageIndex == _currentPageIndex && e.PageIndex >= 0);
+                e.RowPanel.Palette = _pal;
+                e.RowPanel.Selected = isSelected;
+                e.RowPanel.BackColor = _pal.RailBg;
                 if (e.IsGroup && e.PageIndex < 0)
                 {
-                    e.RowPanel.BackColor = _pal.Bg;
-                    e.NumLabel.BackColor = _pal.Bg;
-                    e.NumLabel.ForeColor = _pal.Text;
-                    e.TitleLabel.BackColor = _pal.Bg;
-                    e.TitleLabel.ForeColor = _pal.Text;
-                    if (updateFonts)
-                    {
-                        e.NumLabel.Font = groupFont;
-                        e.TitleLabel.Font = groupFont;
-                    }
-                    e.AccentBar.Visible = false;
+                    e.NumLabel.BackColor = Color.Transparent;
+                    e.NumLabel.ForeColor = _pal.Muted;
+                    e.TitleLabel.BackColor = Color.Transparent;
+                    e.TitleLabel.ForeColor = _pal.Muted;
+                    if (updateFonts) { e.NumLabel.Font = groupFont; e.TitleLabel.Font = groupFont; }
                 }
                 else
                 {
-                    Color bg = isSelected ? _pal.CardBg : _pal.Bg;
                     Color fg = isSelected ? _pal.Accent : (e.IsGroup ? _pal.Text : _pal.TextSecondary);
-                    e.RowPanel.BackColor = bg;
-                    e.NumLabel.BackColor = bg;
+                    e.NumLabel.BackColor = Color.Transparent;
                     e.NumLabel.ForeColor = fg;
-                    e.TitleLabel.BackColor = bg;
+                    e.TitleLabel.BackColor = Color.Transparent;
                     e.TitleLabel.ForeColor = fg;
                     if (updateFonts)
                     {
-                        FontStyle style = (isSelected || e.IsGroup) ? FontStyle.Bold : FontStyle.Regular;
-                        float basePt = e.IsGroup ? 9.0f : 8.8f;
-                        Font itemFont = ThemePalette.CreateFont("small", basePt, style, null);
+                        Font itemFont = ThemePalette.CreateFont("small", e.IsGroup ? 9.0f : 8.9f, (isSelected || e.IsGroup) ? FontStyle.Bold : FontStyle.Regular, null);
                         e.NumLabel.Font = itemFont;
                         e.TitleLabel.Font = itemFont;
                     }
-                    e.AccentBar.BackColor = _pal.Accent;
-                    e.AccentBar.Visible = isSelected;
                     e.DirtyDot.BackColor = _pal.Warning;
                 }
+                e.RowPanel.Invalidate();
             }
         }
 
@@ -930,6 +995,7 @@ namespace PureCS.Ui
                 LayoutPageControls(_pageHosts[_currentPageIndex]);
             }
             UpdateAutosaveLabelWidth();
+            if (_doneBtn != null && !_doneBtn.IsDisposed) ActiveControl = _doneBtn;
         }
 
         protected override void OnResize(EventArgs e)
@@ -975,12 +1041,13 @@ namespace PureCS.Ui
                     _validationLabel.ForeColor = _pal.Danger;
 
                     _bodyRow.BackColor = _pal.Bg;
-                    _navContainer.BackColor = _pal.Bg;
-                    _navSearchBox.BackColor = _pal.InputBg;
-                    _navSearchBox.ForeColor = _pal.InputFg;
-                    _navScrollPanel.BackColor = _pal.Bg;
+                    _navContainer.BackColor = _pal.RailBg;
+                    _navSearchHost.ApplyTheme(_pal);
+                    _navScrollPanel.BackColor = _pal.RailBg;
                     _navDivider.BackColor = _pal.Divider;
-                    _pageStackPanel.BackColor = _pal.CardBg;
+                    _pageStackPanel.BackColor = _pal.Bg;
+                    _autosaveWrap.BackColor = _pal.HeadBg;
+                    _autosavePill.Palette = _pal;
 
                     _footerDivider.BackColor = _pal.Divider;
                     _footerBar.BackColor = _pal.HeadBg;
@@ -994,7 +1061,7 @@ namespace PureCS.Ui
                         if (!_pageBuilt[i]) continue;
                         if (i == _currentPageIndex)
                         {
-                            _pageHosts[i].BackColor = _pal.CardBg;
+                            _pageHosts[i].BackColor = _pal.Bg;
                             ApplyThemeToContainer(_pageHosts[i], _pal);
                             if (i == 8)
                             {

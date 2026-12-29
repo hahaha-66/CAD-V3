@@ -19,9 +19,9 @@ namespace PureCS.Ui
         };
 
         // Page 9: 3.1 JDPaint Hotkey & Exec path
-        private CheckBox _jdClickEnabledCheck;
-        private ComboBox _jdTriggerKeyCombo;
-        private Button _jdCaptureKeyBtn;
+        private ModernCheckBox _jdClickEnabledCheck;
+        private ModernComboBox _jdTriggerKeyCombo;
+        private RoundedButton _jdCaptureKeyBtn;
         private TextBox _jdExePathBox;
         private Label _jdHotkeyStatusLabel;
         private bool _capturingJdKey = false;
@@ -94,71 +94,43 @@ namespace PureCS.Ui
                 host,
                 "3.1 设起点并生成刀路（精雕）",
                 "配置精雕 5.21 同色刀路的触发键 + 左键设起点出刀路参数与执行程序路径。",
-                4);
+                2);
 
-            Panel g1 = CreateGroupPanel(host, "一、触发键 + 左键：设起点并生成刀路", 4, 66, w, 134);
+            SurfaceCard g1 = CreateGroupPanel(host, "一、触发键 + 左键：设起点并生成刀路", 4, 58, w, 142);
             _jdClickEnabledCheck = AddCheckBox(
                 g1, "开启“触发键 + 左键”设起点并生成刀路（默认开启）",
                 GetBool("jdpaint_click_enabled", true),
-                14, 38, Math.Max(300, w - 28), 24);
+                GRID_PAD_X, CARD_BODY_Y, Math.Max(300, w - 36), 24);
 
-            AddLabel(g1, "触发键", 14, 70, 80, 24, null);
+            AddLabel(g1, "触发键", GRID_PAD_X, CARD_BODY_Y + 32, GRID_LABEL_W, GRID_ROW_H, null);
             _jdTriggerKeyCombo = AddCombo(
                 g1, JDPAINT_TRIGGER_KEYS,
                 GetStr("jdpaint_trigger_key", "Alt"),
-                98, 70, 120, true);
-            int jdCapW = MeasurePresetButtonWidth("按任意键录入", 114);
-            _jdCaptureKeyBtn = AddPresetButton(g1, "按任意键录入", 226, 70, jdCapW, 25, delegate
+                GRID_CTRL_X, CARD_BODY_Y + 32, GRID_NUM_W + 12, true);
+            int jdCapW = MeasurePresetButtonWidth("按任意键录入", 112);
+            _jdCaptureKeyBtn = AddPresetButton(g1, "按任意键录入", GRID_CTRL_X + GRID_NUM_W + 20, CARD_BODY_Y + 33, jdCapW, 27, delegate
             {
                 _capturingJdKey = !_capturingJdKey;
                 _jdCaptureKeyBtn.Text = _capturingJdKey ? "请按下键..." : "按任意键录入";
                 if (_capturingJdKey) _jdTriggerKeyCombo.Focus();
             });
             _jdTriggerKeyCombo.KeyDown += OnJdTriggerKeyCapture;
-            string hkHintText = "（配合鼠标左键点边线/节点）";
-            Font hkHintFont = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
-            int hkHintX = L(_jdCaptureKeyBtn.Right) + 8;
-            int hkHintAvail = w - hkHintX - 14;
-            int hkHintNeed = (int)Math.Ceiling(TextRenderer.MeasureText(hkHintText, hkHintFont).Width / _dpiScale) + 6;
-            int statusY = 102;
-            if (hkHintAvail >= hkHintNeed)
-            {
-                AddLabel(g1, hkHintText, hkHintX, 70, hkHintAvail, 24, "muted");
-            }
-            else if (hkHintAvail >= 110)
-            {
-                int hw = hkHintAvail;
-                int hh = (int)Math.Ceiling(TextRenderer.MeasureText(
-                    hkHintText, hkHintFont, new Size(S(hw), int.MaxValue), TextFormatFlags.WordBreak).Height / _dpiScale) + 4;
-                int hFinal = Math.Max(24, hh);
-                AddLabel(g1, hkHintText, hkHintX, 70, hw, hFinal, "muted");
-                statusY = Math.Max(102, 70 + hFinal + 6);
-            }
-            else
-            {
-                int hw = Math.Max(180, w - 28);
-                int hh = (int)Math.Ceiling(TextRenderer.MeasureText(
-                    hkHintText, hkHintFont, new Size(S(hw), int.MaxValue), TextFormatFlags.WordBreak).Height / _dpiScale) + 4;
-                int hFinal = Math.Max(22, hh);
-                AddLabel(g1, hkHintText, 14, 100, hw, hFinal, "muted");
-                statusY = 100 + hFinal + 6;
-            }
-            int g1H = Math.Max(134, statusY + 30);
-            g1.Height = S(g1H);
+            Label hkHint = AddLabel(g1, "配合左键点边线 / 节点", L(_jdCaptureKeyBtn.Right) + 10, CARD_BODY_Y + 32, 160, GRID_ROW_H, "muted");
 
             _jdHotkeyStatusLabel = AddLabel(
                 g1, "当前配置：按住 " + GetStr("jdpaint_trigger_key", "Alt") + " + 左键设起点并串联单刀路。",
-                14, statusY, Math.Max(240, w - 28), 22, "muted");
+                GRID_PAD_X, CARD_BODY_Y + 68, Math.Max(240, w - 36), 22, "muted");
             _jdTriggerKeyCombo.SelectedIndexChanged += delegate
             {
                 _jdHotkeyStatusLabel.Text = "当前配置：按住 " + _jdTriggerKeyCombo.Text + " + 左键设起点并串联单刀路。";
             };
 
-            int g2Top = 66 + g1H + 10;
-            Panel g2 = CreateGroupPanel(host, "二、精雕程序路径（可选）", 4, g2Top, w, 92);
-            AddLabel(g2, "程序路径", 14, 42, 80, 24, null);
-            _jdExePathBox = AddTextBox(g2, GetStr("jdpaint_exe_path", ""), 98, 42, Math.Max(200, w - 210));
-            AddPresetButton(g2, "浏览…", Math.Max(310, w - 104), 42, 84, 24, delegate
+            SurfaceCard g2 = CreateGroupPanel(host, "二、精雕程序路径（可选）", 4, 210, w, 92);
+            AddLabel(g2, "程序路径", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
+            _jdExePathBox = AddTextBox(g2, GetStr("jdpaint_exe_path", ""), GRID_CTRL_X, CARD_BODY_Y, Math.Max(180, w - GRID_CTRL_X - 110));
+            ModernTextBoxHost exeHost = FindTextHost(_jdExePathBox);
+            int browseW = MeasurePresetButtonWidth("浏览…", 78);
+            RoundedButton exeBrowseBtn = AddSecondaryButton(g2, "浏览…", Math.Max(300, w - browseW - GRID_PAD_X), CARD_BODY_Y + 1, browseW, 27, delegate
             {
                 using (OpenFileDialog ofd = new OpenFileDialog())
                 {
@@ -172,10 +144,25 @@ namespace PureCS.Ui
                 }
             });
 
-            CreateNoteBanner(
+            SurfaceCard warn = CreateNoteBanner(
                 host,
-                "在精雕绘图区按住触发键（默认 Alt）+ 左键点图形边线或节点，即可设起点并生成单刀路；请确认精雕模板起刀点设为“轮廓起点”。",
-                true, g2Top + 92 + 12, 52);
+                "在精雕绘图区按住触发键（默认 Alt）+ 左键点图形边线或节点即可出单刀路；请确认精雕模板起刀点设为“轮廓起点”。",
+                true, 312, 48);
+
+            _pageRelayouts[host] = delegate
+            {
+                int cw = Math.Max(420, L(g1.Width));
+                hkHint.Visible = (cw >= L(_jdCaptureKeyBtn.Right) + 148);
+                _jdHotkeyStatusLabel.Width = S(Math.Max(220, cw - GRID_PAD_X * 2));
+                int bx = cw - GRID_PAD_X - browseW;
+                exeBrowseBtn.SetBounds(S(bx), S(CARD_BODY_Y + 1), S(browseW), S(27));
+                if (exeHost != null)
+                {
+                    exeHost.SetBounds(S(GRID_CTRL_X), S(CARD_BODY_Y), S(Math.Max(140, bx - 8 - GRID_CTRL_X)), S(GRID_ROW_H));
+                }
+                g2.Top = g1.Bottom + S(CARD_GAP_Y);
+                warn.Top = g2.Bottom + S(CARD_GAP_Y);
+            };
         }
 
         private void OnJdTriggerKeyCapture(object sender, KeyEventArgs e)
@@ -234,83 +221,83 @@ namespace PureCS.Ui
             string group1Title,
             string defaultSummary,
             string pathSettingKey,
-            string redetectText,
-            int redetectMinW,
-            string chooseText,
-            int chooseMinW,
-            string helpText,
-            int helpMinW,
+            string helpBtnText,
             MethodInvoker onRedetect,
             MethodInvoker onChoose,
             string helpBody,
             string helpTitle,
             string group2Title,
-            string noteText,
+            string footerHint,
             out Label summaryLabel,
             out TextBox pathBox,
             out ListBox listBox)
         {
             int w = GetPageContentWidth(host);
-            CreatePageHeader(host, title, headerDesc, 4);
+            CreatePageHeader(host, title, headerDesc, 2);
 
-            Panel g1 = CreateGroupPanel(host, group1Title, 4, 66, w, 128);
-            summaryLabel = AddLabel(
-                g1, defaultSummary,
-                14, 38, Math.Max(300, w - 28), 22, "title");
-            AddLabel(g1, "文件路径", 14, 66, 72, 24, null);
-            pathBox = AddTextBox(g1, GetStr(pathSettingKey, ""), 90, 66, Math.Max(220, w - 110));
-
-            int b1w = MeasurePresetButtonWidth(redetectText, redetectMinW);
-            int b2w = MeasurePresetButtonWidth(chooseText, chooseMinW);
-            int b3w = MeasurePresetButtonWidth(helpText, helpMinW);
-            int maxRight = w - 14;
-            int btnH = 25;
-            int b1x = 14;
-            int b1y = 96;
-            int b2x = b1x + b1w + 8;
-            int b2y = b1y;
-            if (b2x + b2w > maxRight)
+            SurfaceCard g1 = CreateGroupPanel(host, group1Title, 4, 58, w, 114);
+            int helpW = MeasurePresetButtonWidth(helpBtnText, 116);
+            RoundedButton helpBtn = AddGhostButton(g1, helpBtnText, w - helpW - 12, 6, helpW, 24, delegate
             {
-                b2x = 14;
-                b2y += btnH + 6;
-            }
-            int b3x = b2x + b2w + 8;
-            int b3y = b2y;
-            if (b3x + b3w > maxRight)
-            {
-                b3x = 14;
-                b3y += btnH + 6;
-            }
-            int g1H = Math.Max(128, b3y + btnH + 10);
-            g1.Height = S(g1H);
-
-            AddPresetButton(g1, redetectText, b1x, b1y, b1w, btnH, delegate
-            {
-                if (onRedetect != null) onRedetect();
+                MessageBox.Show(this, helpBody, helpTitle, MessageBoxButtons.OK, MessageBoxIcon.Information);
             });
-            AddPresetButton(g1, chooseText, b2x, b2y, b2w, btnH, delegate
+            helpBtn.Tag = "card_header_right";
+
+            summaryLabel = AddLabel(g1, defaultSummary, GRID_PAD_X, 40, Math.Max(280, w - 36), 22, "muted");
+            AddLabel(g1, "文件路径", GRID_PAD_X, 68, GRID_LABEL_W, GRID_ROW_H, null);
+            pathBox = AddTextBox(g1, GetStr(pathSettingKey, ""), GRID_CTRL_X, 68, Math.Max(160, w - 310));
+            ModernTextBoxHost pathHost = FindTextHost(pathBox);
+
+            int browseW = MeasurePresetButtonWidth("浏览…", 72);
+            int redetectW = MeasurePresetButtonWidth("重新检测", 86);
+            RoundedButton browseBtn = AddSecondaryButton(g1, "浏览…", w - GRID_PAD_X - redetectW - 6 - browseW, 69, browseW, 27, delegate
             {
                 if (onChoose != null) onChoose();
             });
-            AddPresetButton(g1, helpText, b3x, b3y, b3w, btnH, delegate
+            RoundedButton redetectBtn = AddPresetButton(g1, "重新检测", w - GRID_PAD_X - redetectW, 69, redetectW, 27, delegate
             {
-                MessageBox.Show(
-                    this,
-                    helpBody,
-                    helpTitle,
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
+                if (onRedetect != null) onRedetect();
             });
 
-            int g2Top = 66 + g1H + 10;
-            Panel g2 = CreateGroupPanel(host, group2Title, 4, g2Top, w, 198);
-            listBox = new ListBox();
-            listBox.SetBounds(S(14), S(38), Math.Max(S(320), S(w - 28)), S(148));
-            listBox.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            listBox.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
-            g2.Controls.Add(listBox);
+            SurfaceCard g2 = CreateGroupPanel(host, group2Title, 4, 182, w, 286);
+            SurfaceCard listHost = new SurfaceCard();
+            listHost.Tag = "rounded_list_host";
+            listHost.CornerRadius = S(6);
+            listHost.ShowShadow = false;
+            listHost.Padding = new Padding(S(2));
+            listHost.SetBounds(S(GRID_PAD_X), S(CARD_BODY_Y), Math.Max(S(300), S(w - GRID_PAD_X * 2)), S(204));
 
-            CreateNoteBanner(host, noteText, false, g2Top + 198 + 10, 42);
+            listBox = new ListBox();
+            listBox.BorderStyle = BorderStyle.None;
+            listBox.IntegralHeight = false;
+            listBox.Dock = DockStyle.Fill;
+            listBox.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
+            listHost.Controls.Add(listBox);
+            g2.Controls.Add(listHost);
+
+            Label footLbl = AddLabel(g2, footerHint, GRID_PAD_X, 252, Math.Max(280, w - 36), 22, "muted");
+
+            Label sumRef = summaryLabel;
+            _pageRelayouts[host] = delegate
+            {
+                int cw = Math.Max(420, L(g1.Width));
+                sumRef.Width = S(Math.Max(200, cw - GRID_PAD_X * 2));
+                int rx = cw - GRID_PAD_X - redetectW;
+                int bx = rx - 6 - browseW;
+                redetectBtn.SetBounds(S(rx), S(69), S(redetectW), S(27));
+                browseBtn.SetBounds(S(bx), S(69), S(browseW), S(27));
+                if (pathHost != null)
+                {
+                    pathHost.SetBounds(S(GRID_CTRL_X), S(68), S(Math.Max(140, bx - 8 - GRID_CTRL_X)), S(GRID_ROW_H));
+                }
+                g2.Top = g1.Bottom + S(CARD_GAP_Y);
+                int availPageH = host.ClientSize.Height > S(200) ? L(host.ClientSize.Height) : 480;
+                int g2H = Math.Max(250, availPageH - L(g2.Top) - 18);
+                g2.Height = S(g2H);
+                int listH = Math.Max(172, g2H - CARD_BODY_Y - 34);
+                listHost.SetBounds(S(GRID_PAD_X), S(CARD_BODY_Y), S(Math.Max(260, cw - GRID_PAD_X * 2)), S(listH));
+                footLbl.SetBounds(S(GRID_PAD_X), S(CARD_BODY_Y + listH + 6), S(Math.Max(220, cw - GRID_PAD_X * 2)), S(22));
+            };
         }
 
         // ==================== Page 10: 3.2 真实刀具库 ====================
@@ -319,13 +306,11 @@ namespace PureCS.Ui
             BuildJdpaintFileLibraryPage(
                 host,
                 "3.2 真实刀具库（ToolLib.tst）",
-                "精雕刀具库文件 ToolLib.tst 保存真实刀具分类与规格；自动优先使用手动指定路径及最新的 VirtualStore 副本。",
+                "精雕刀具库文件保存真实刀具分类与规格；优先使用手动指定路径及最新 VirtualStore 副本。",
                 "一、当前刀具库状态与路径",
                 "等待检测或手动指定 ToolLib.tst",
                 "jdpaint_tool_library_path",
-                "重新检测刀具库", 128,
-                "手动选择 ToolLib.tst", 158,
-                "如何找到刀具库？", 128,
+                "如何找到刀具库？",
                 delegate
                 {
                     EventHandler h = JdpaintRedetectLibraryRequested;
@@ -337,7 +322,7 @@ namespace PureCS.Ui
                 "%LOCALAPPDATA%\\VirtualStore\\Program Files (x86)\\JDPaint 5.21 Ultimate\\tool\\ToolLib.tst",
                 "如何找到 ToolLib.tst",
                 "二、已加载刀具清单",
-                "未加载时点击“手动选择 ToolLib.tst”，选择成功后会自动记住路径。",
+                "未加载时点击“浏览…”手动选择 ToolLib.tst，选择成功后会自动记住路径。",
                 out _jdToolSummaryLabel,
                 out _jdToolPathBox,
                 out _jdToolListBox);
@@ -376,13 +361,11 @@ namespace PureCS.Ui
             BuildJdpaintFileLibraryPage(
                 host,
                 "3.3 精雕模板库（Method.mth）",
-                "精雕原生模板文件 Method.mth 保存路径工艺模板；自动解析进刀、转速、深度等参数，点选列表设为当前模板。",
+                "精雕原生模板文件保存路径工艺模板；自动解析进刀、转速、深度等参数，点选列表设为当前模板。",
                 "一、当前模板库状态与路径",
                 "等待检测或手动指定 Method.mth",
                 "jdpaint_method_library_path",
-                "重新检测模板库", 128,
-                "手动选择 Method.mth", 160,
-                "如何找到模板文件？", 134,
+                "如何找到模板文件？",
                 delegate
                 {
                     EventHandler h = JdpaintRedetectMethodRequested;
