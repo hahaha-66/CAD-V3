@@ -1,6 +1,6 @@
 # START_HERE_FOR_AI — PureCS V3.0.0 代码接手地图
 
-> 当前版本：**V3.0.0（开发联调中 / 未封版）**。
+> 当前版本：**V3.0.0（已封版正式版）**。
 > 开工前必读：[`AGENTS.md`](AGENTS.md) 与 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md)。
 > 只读基准仓：`..\CAD插件_V1.7.16_T3交接独立版`（**永久只读，严禁修改/新建/删除**）。
 

@@ -1,6 +1,6 @@
 # CAD插件 PureCS — 变更日志（CHANGELOG.md）
 
-## [V3.0.0] — 2026-12-29（开发联调中 / 未封版）
+## [V3.0.0] — 2026-12-29（已封版正式版）
 
 ### 新增与里程碑
 - **纯 C# 2.0 / .NET 2.0 x86 单文件架构**：采用 `build\PureCS.Engine.dll` 内嵌于 `dist\CAD插件.exe` 的两段式编译方案（`csc.exe /platform:x86 /warn:4 /warnaserror+`），运行时按 SHA256 校验按需释放至当前用户目录，适配 Windows XP SP3 + AutoCAD 2007 + JDPaint 5.21。
