@@ -97,6 +97,7 @@ namespace PureCS.Ui.Jdpaint
         private bool _collapsed = false;
         private bool _triggerEnabled = true;
         private bool _triggerPaused = false;
+        private bool _directClickActive = false;
         private string _triggerKey = StartpointClick.DEFAULT_TRIGGER_KEY;
         private string _selectedTemplate = "";
         private bool _suppressComboEvent = false;
@@ -106,6 +107,7 @@ namespace PureCS.Ui.Jdpaint
         private int? _savedX = null;
         private int? _savedY = null;
         private Color _statusDotColor = Color.Green;
+        private Color _statusBarBg = Color.Empty;
 
         private Panel _headerPanel;
         private Panel _gripIcon;
@@ -119,14 +121,14 @@ namespace PureCS.Ui.Jdpaint
         private RoundedButton _prevBtn;
         private ModernComboBox _templateCombo;
         private RoundedButton _nextBtn;
-        private RoundedButton _applyBtn;
+        private RoundedButton _directClickBtn;
         private Panel _statusBar;
         private Label _statusLabel;
         private Label _triggerLabel;
         private ToolTip _toolTip;
 
         public event EventHandler<JdpaintTemplateSelectedEventArgs> TemplateSelected;
-        public event EventHandler<JdpaintTemplateSelectedEventArgs> ApplyTemplateRequested;
+        public event EventHandler DirectClickToggleRequested;
         public event EventHandler CloseRequested;
         public event EventHandler<JdpaintPositionEventArgs> PositionChanged;
         public event EventHandler CollapsedChanged;
@@ -190,6 +192,11 @@ namespace PureCS.Ui.Jdpaint
         public List<string> Choices { get { return new List<string>(_choices); } }
         public bool TriggerEnabled { get { return _triggerEnabled; } }
         public bool TriggerPaused { get { return _triggerPaused; } }
+        public bool DirectClickActive { get { return _directClickActive; } }
+        public bool IsTemplateDropDownOpen
+        {
+            get { return _templateCombo != null && !_templateCombo.IsDisposed && _templateCombo.IsHandleCreated && _templateCombo.DroppedDown; }
+        }
         public string TriggerKey { get { return _triggerKey; } }
         public int? SavedX { get { return _savedX; } }
         public int? SavedY { get { return _savedY; } }
@@ -291,12 +298,12 @@ namespace PureCS.Ui.Jdpaint
             _selectorRow.Controls.Add(_templateCombo);
             _selectorRow.Controls.Add(_nextBtn);
 
-            _applyBtn = new RoundedButton();
-            _applyBtn.Text = "一键应用至精雕";
-            _applyBtn.Variant = UiButtonVariant.Primary;
-            _applyBtn.CornerRadius = S(6);
-            _applyBtn.SetBounds(padX, S(40), contentW, S(28));
-            _applyBtn.Click += delegate { RaiseApplyRequested(); };
+            _directClickBtn = new RoundedButton();
+            _directClickBtn.Text = "开启左键直点 (免Alt)";
+            _directClickBtn.Variant = UiButtonVariant.Secondary;
+            _directClickBtn.CornerRadius = S(6);
+            _directClickBtn.SetBounds(padX, S(40), contentW, S(28));
+            _directClickBtn.Click += delegate { RaiseDirectClickToggleRequested(); };
 
             _statusBar = new Panel();
             _statusBar.SetBounds(padX, S(74), contentW, S(24));
@@ -322,7 +329,7 @@ namespace PureCS.Ui.Jdpaint
             _statusBar.Controls.Add(_statusLabel);
 
             _bodyPanel.Controls.Add(_selectorRow);
-            _bodyPanel.Controls.Add(_applyBtn);
+            _bodyPanel.Controls.Add(_directClickBtn);
             _bodyPanel.Controls.Add(_statusBar);
 
             Controls.Add(_bodyPanel);
@@ -350,7 +357,9 @@ namespace PureCS.Ui.Jdpaint
         private void OnStatusBarPaint(object sender, PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            Color statusBg = _pal.IsDark ? _pal.SurfaceAlt : _pal.AccentSoft;
+            Color statusBg = !_statusBarBg.IsEmpty
+                ? _statusBarBg
+                : (_pal.IsDark ? _pal.SurfaceAlt : _pal.AccentSoft);
             g.Clear(_pal.CardBg);
             UiDrawHelper.ConfigureHighQuality(g);
             Rectangle r = new Rectangle(0, 0, Math.Max(1, _statusBar.Width - 1), Math.Max(1, _statusBar.Height - 1));
@@ -604,7 +613,8 @@ namespace PureCS.Ui.Jdpaint
             bool canStep = _choices.Count > 1;
             _prevBtn.Enabled = canStep;
             _nextBtn.Enabled = canStep;
-            _applyBtn.Enabled = !string.IsNullOrEmpty(_selectedTemplate);
+            UpdateDirectClickButtonState();
+            UpdateTriggerVisuals();
         }
 
         public bool StepChoice(int delta)
@@ -635,7 +645,39 @@ namespace PureCS.Ui.Jdpaint
             _triggerPaused = enabled && paused;
             string cleanKey = (triggerKey ?? "").Trim();
             _triggerKey = string.IsNullOrEmpty(cleanKey) ? StartpointClick.DEFAULT_TRIGGER_KEY : cleanKey;
+            UpdateDirectClickButtonState();
             UpdateTriggerVisuals();
+        }
+
+        public void SetDirectClickMode(bool active)
+        {
+            _directClickActive = active;
+            UpdateDirectClickButtonState();
+            UpdateTriggerVisuals();
+        }
+
+        private bool IsVisualDirectActive()
+        {
+            return _directClickActive && _triggerEnabled && !_triggerPaused && !string.IsNullOrEmpty(_selectedTemplate);
+        }
+
+        private void UpdateDirectClickButtonState()
+        {
+            if (_directClickBtn == null || _directClickBtn.IsDisposed) return;
+            bool canUse = !string.IsNullOrEmpty(_selectedTemplate) && _triggerEnabled && !_triggerPaused;
+            bool active = IsVisualDirectActive();
+            _directClickBtn.Enabled = canUse;
+            _directClickBtn.Text = active ? "直点中 · 点此关闭 (Esc)" : "开启左键直点 (免Alt)";
+            _directClickBtn.Variant = active ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
+            if (_toolTip != null)
+            {
+                _toolTip.SetToolTip(
+                    _directClickBtn,
+                    active
+                        ? "左键直点已开启：单击精雕画布即可设起点生成刀路（Esc 或切离精雕自动关闭）"
+                        : "开启后在精雕画布直接左键单击即可设起点生成刀路，无需按住触发键");
+            }
+            _directClickBtn.Invalidate();
         }
 
         private void UpdateTriggerVisuals()
@@ -643,28 +685,43 @@ namespace PureCS.Ui.Jdpaint
             string statusText;
             Color statusFg;
             string triggerText;
+            Color statusBg;
+            Color triggerFg;
             if (!_triggerEnabled)
             {
                 statusText = "未开启";
                 statusFg = _pal.Muted;
                 triggerText = "仅手动";
+                statusBg = _pal.IsDark ? _pal.SurfaceAlt : _pal.AccentSoft;
+                triggerFg = _pal.IsDark ? _pal.Text : _pal.Accent;
             }
             else if (_triggerPaused)
             {
                 statusText = "已暂停";
                 statusFg = _pal.Warning;
                 triggerText = _triggerKey + "+左键";
+                statusBg = _pal.IsDark ? _pal.SurfaceAlt : _pal.AccentSoft;
+                triggerFg = _pal.IsDark ? _pal.Text : _pal.Accent;
+            }
+            else if (IsVisualDirectActive())
+            {
+                statusText = "直点中";
+                statusFg = _pal.Accent;
+                triggerText = "左键直点";
+                statusBg = _pal.AccentSoft;
+                triggerFg = _pal.Accent;
             }
             else
             {
                 statusText = "就绪";
                 statusFg = _pal.Success;
                 triggerText = _triggerKey + "+左键";
+                statusBg = _pal.IsDark ? _pal.SurfaceAlt : _pal.AccentSoft;
+                triggerFg = _pal.IsDark ? _pal.Text : _pal.Accent;
             }
-            Color statusBg = _pal.IsDark ? _pal.SurfaceAlt : _pal.AccentSoft;
-            Color triggerFg = _pal.IsDark ? _pal.Text : _pal.Accent;
 
             _statusDotColor = statusFg;
+            _statusBarBg = statusBg;
             _statusBar.BackColor = _pal.CardBg;
             _statusLabel.BackColor = statusBg;
             _statusLabel.Text = statusText;
@@ -695,11 +752,10 @@ namespace PureCS.Ui.Jdpaint
             if (h != null) h(this, new JdpaintTemplateSelectedEventArgs(_selectedTemplate));
         }
 
-        private void RaiseApplyRequested()
+        private void RaiseDirectClickToggleRequested()
         {
-            if (string.IsNullOrEmpty(_selectedTemplate)) return;
-            EventHandler<JdpaintTemplateSelectedEventArgs> h = ApplyTemplateRequested;
-            if (h != null) h(this, new JdpaintTemplateSelectedEventArgs(_selectedTemplate));
+            EventHandler h = DirectClickToggleRequested;
+            if (h != null) h(this, EventArgs.Empty);
         }
 
         private void HandleCloseRequested()
@@ -754,8 +810,9 @@ namespace PureCS.Ui.Jdpaint
             _prevBtn.ApplyTheme(_pal);
             _nextBtn.ApplyTheme(_pal);
 
-            _applyBtn.Font = ThemePalette.CreateSizedFont(basePt, FontStyle.Bold);
-            _applyBtn.ApplyTheme(_pal);
+            _directClickBtn.Font = ThemePalette.CreateSizedFont(basePt, FontStyle.Bold);
+            UpdateDirectClickButtonState();
+            _directClickBtn.ApplyTheme(_pal);
 
             _statusLabel.Font = ThemePalette.CreateSizedFont(basePt - 0.4f, FontStyle.Regular);
             _triggerLabel.Font = ThemePalette.CreateSizedFont(basePt - 0.4f, FontStyle.Bold);
@@ -785,7 +842,7 @@ namespace PureCS.Ui.Jdpaint
 
             int applyTop = rowTop + rowH + gap;
             int applyH = S((sMode == ThemePalette.FONT_SCALE_XLARGE) ? 34 : ((sMode == ThemePalette.FONT_SCALE_STANDARD) ? 28 : 31));
-            _applyBtn.SetBounds(padX, applyTop, contentW, applyH);
+            _directClickBtn.SetBounds(padX, applyTop, contentW, applyH);
 
             int statusTop = applyTop + applyH + gap;
             int statusH = S((sMode == ThemePalette.FONT_SCALE_XLARGE) ? 28 : ((sMode == ThemePalette.FONT_SCALE_STANDARD) ? 24 : 26));

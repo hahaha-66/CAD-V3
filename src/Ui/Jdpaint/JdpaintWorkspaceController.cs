@@ -137,6 +137,8 @@ namespace PureCS.Ui.Jdpaint
         private volatile bool _busy = false;
         private volatile bool _closing = false;
         private volatile bool _hotkeyPaused = false;
+        private volatile bool _directClickMode = false;
+        private long _directClickEnabledAtTicks = 0;
         private volatile bool _cancelRequested = false;
         private int _probeRunning = 0;
         private int _hotkeyPending = 0;
@@ -206,6 +208,8 @@ namespace PureCS.Ui.Jdpaint
         public string ActiveSchemeName { get { return _activeSchemeName; } }
         public bool IsBusy { get { return _busy; } }
         public bool IsHotkeyPaused { get { return _hotkeyPaused; } }
+        public bool IsDirectClickMode { get { return _directClickMode; } }
+        public long DirectClickEnabledAtTicks { get { return _directClickEnabledAtTicks; } }
         public bool IsConnected { get { return _connected; } }
         public string WindowTitle { get { return _windowTitle; } }
         public int? SelectionCount { get { return _selectionCount; } }
@@ -689,6 +693,7 @@ namespace PureCS.Ui.Jdpaint
             else
             {
                 _config.ActiveTemplate = "";
+                if (_directClickMode) SetDirectClickMode(false, "template_empty");
             }
             if (persist) SaveTemplateConfigIfChanged();
             RebuildPreview();
@@ -925,6 +930,10 @@ namespace PureCS.Ui.Jdpaint
             {
                 _config.NativeTemplate = current;
             }
+            if (string.IsNullOrEmpty(_selectedTemplate) && _directClickMode)
+            {
+                SetDirectClickMode(false, "template_empty");
+            }
             RaiseTemplatesChanged();
         }
 
@@ -939,6 +948,10 @@ namespace PureCS.Ui.Jdpaint
             bool changed = (_selectedTemplate != clean || _config.NativeTemplate != clean);
             _selectedTemplate = clean;
             _config.NativeTemplate = clean;
+            if (string.IsNullOrEmpty(clean) && _directClickMode)
+            {
+                SetDirectClickMode(false, "template_empty");
+            }
             if (persist && changed)
             {
                 _config.ActiveTemplate = "";

@@ -876,6 +876,7 @@ namespace PureCS.Ui.Jdpaint
             if (disposing)
             {
                 StopFloatingBarPoll();
+                StopDirectFocusTimer();
                 _controller.StateChanged -= OnControllerSyncEvent;
                 _controller.TemplatesChanged -= OnControllerSyncEvent;
                 _controller.BusyChanged -= OnControllerSyncEvent;

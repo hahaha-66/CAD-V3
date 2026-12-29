@@ -161,6 +161,55 @@ namespace PureCS.Tests
                         AssertTrue(bar.TriggerPaused, "Bar trigger paused");
                         AssertEqual("Q", bar.TriggerKey, "Bar trigger key Q");
 
+                        // Direct-click toggle button, no legacy Apply button, zero size bounce across modes/themes/scales
+                        List<Button> legacyApplyBtns = new List<Button>();
+                        CollectStripButtons(bar, new string[] { "一键应用至精雕" }, legacyApplyBtns);
+                        AssertEqual(0, legacyApplyBtns.Count, "Floating bar must not contain legacy Apply button");
+
+                        List<Button> directBtns = new List<Button>();
+                        CollectStripButtons(bar, new string[] { "开启左键直点 (免Alt)" }, directBtns);
+                        AssertEqual(1, directBtns.Count, "Floating bar contains direct-click toggle button");
+                        Button directBtn = directBtns[0];
+
+                        int toggleRaised = 0;
+                        bar.DirectClickToggleRequested += delegate { toggleRaised++; };
+                        bar.SetTriggerStatus(true, false, "Alt");
+                        AssertTrue(directBtn.Enabled, "Direct button enabled when template set and trigger active");
+                        Size beforeBtnSize = directBtn.Size;
+                        Point beforeBtnLoc = directBtn.Location;
+                        Size beforeBarSize = bar.Size;
+
+                        System.Reflection.MethodInfo onClickMi = typeof(Button).GetMethod(
+                            "OnClick",
+                            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                        AssertTrue(onClickMi != null, "Located Button.OnClick for offscreen click simulation");
+                        onClickMi.Invoke(directBtn, new object[] { EventArgs.Empty });
+                        AssertEqual(1, toggleRaised, "Direct button click raises DirectClickToggleRequested");
+
+                        bar.SetDirectClickMode(true);
+                        AssertTrue(bar.DirectClickActive, "Bar direct click mode active");
+                        AssertEqual("直点中 · 点此关闭 (Esc)", directBtn.Text, "Direct button text in active state");
+                        AssertEqual(beforeBtnSize, directBtn.Size, "Direct button size unchanged when active");
+                        AssertEqual(beforeBtnLoc, directBtn.Location, "Direct button location unchanged when active");
+                        AssertEqual(beforeBarSize, bar.Size, "Floating bar size unchanged when active");
+
+                        bar.SetDirectClickMode(false);
+                        AssertTrue(!bar.DirectClickActive, "Bar direct click mode inactive");
+                        AssertEqual("开启左键直点 (免Alt)", directBtn.Text, "Direct button text restored when inactive");
+                        AssertEqual(beforeBtnSize, directBtn.Size, "Direct button size unchanged when inactive");
+                        AssertEqual(beforeBarSize, bar.Size, "Floating bar size unchanged when inactive");
+
+                        // Dropdown initially closed
+                        AssertTrue(!bar.IsTemplateDropDownOpen, "Template dropdown initially closed");
+
+                        // Verify paused/disabled disables direct button
+                        bar.SetTriggerStatus(true, true, "Alt");
+                        AssertTrue(!directBtn.Enabled, "Direct button disabled when trigger paused");
+                        bar.SetTriggerStatus(false, false, "Alt");
+                        AssertTrue(!directBtn.Enabled, "Direct button disabled when trigger disabled");
+                        bar.SetTriggerStatus(true, false, "Alt");
+                        AssertTrue(directBtn.Enabled, "Direct button re-enabled when trigger restored");
+
                         Rectangle wa = new Rectangle(0, 0, 1024, 728);
                         Point snapped = JdpaintFloatingBarForm.SnapToNearestEdge(8, 100, expBarW, expExpH, wa, 16);
                         AssertEqual(0, snapped.X, "Snapped to left edge");
@@ -168,9 +217,30 @@ namespace PureCS.Tests
                         AssertEqual(1024 - expBarW, clamped.X, "Clamped X inside work area");
                         AssertEqual(0, clamped.Y, "Clamped Y inside work area");
 
-                        // Dual theme switch on floating bar
-                        bar.ApplyTheme(ThemePalette.Dark);
-                        bar.ApplyTheme(ThemePalette.Light);
+                        // Dual theme and 3 font-scale tiers on floating bar (direct active & inactive)
+                        string savedScale = ThemePalette.ActiveFontScale;
+                        try
+                        {
+                            string[] tiers = new string[] { ThemePalette.FONT_SCALE_STANDARD, ThemePalette.FONT_SCALE_LARGE, ThemePalette.FONT_SCALE_XLARGE };
+                            for (int ti = 0; ti < tiers.Length; ti++)
+                            {
+                                ThemePalette.SetActiveFontScale(tiers[ti]);
+                                bar.SetDirectClickMode(false);
+                                bar.ApplyTheme(ThemePalette.Dark);
+                                Size sDarkOff = bar.Size;
+                                bar.SetDirectClickMode(true);
+                                bar.ApplyTheme(ThemePalette.Dark);
+                                AssertEqual(sDarkOff, bar.Size, "Bar size stable in Dark tier " + tiers[ti]);
+                                bar.ApplyTheme(ThemePalette.Light);
+                                AssertEqual(sDarkOff, bar.Size, "Bar size stable in Light tier " + tiers[ti]);
+                            }
+                            bar.SetDirectClickMode(false);
+                        }
+                        finally
+                        {
+                            ThemePalette.SetActiveFontScale(savedScale);
+                            bar.ApplyTheme(ThemePalette.Light);
+                        }
                     }
 
                     // 4. Test JdpaintSchemeEditorForm (offscreen)

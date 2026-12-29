@@ -471,6 +471,43 @@ namespace PureCS.Jdpaint
             return IntPtr.Zero;
         }
 
+        /// <summary>
+        /// Returns true when the foreground window belongs to the JDPaint process
+        /// (including child dialogs / wizards) and is not the current plugin process.
+        /// </summary>
+        public static bool IsJdpaintProcessForeground()
+        {
+            try
+            {
+                if (HotkeyManager.IsJdpaintForeground())
+                {
+                    return true;
+                }
+                IntPtr fg = Win32Defs.GetForegroundWindow();
+                if (fg == IntPtr.Zero)
+                {
+                    return false;
+                }
+                uint fgPid = Win32Input.WindowPid(fg);
+                if (fgPid == 0 || fgPid == _currentPid)
+                {
+                    return false;
+                }
+                IntPtr main = CachedJdpaintMainWindow();
+                if (main == IntPtr.Zero || !Win32Defs.IsWindow(main))
+                {
+                    return false;
+                }
+                uint jdPid = Win32Input.WindowPid(main);
+                return (jdPid != 0 && jdPid != _currentPid && fgPid == jdPid);
+            }
+            catch (Exception ex)
+            {
+                Win32DebugLog.DebugThrottled("jdpaint.startpoint_click.is_jd_proc_fg", ex);
+                return false;
+            }
+        }
+
         // V2 Source: src/jdpaint_samecolor/startpoint_click.py:541-593 (find_jdpaint_main_window)
         public static IntPtr FindJdpaintMainWindow()
         {

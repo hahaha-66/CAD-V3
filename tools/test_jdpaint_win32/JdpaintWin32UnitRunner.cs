@@ -247,6 +247,52 @@ namespace PureCS.Jdpaint.Tests
             Check("SM matching UP swallows & resets", swallow && !shouldFire && !monitor.SwallowNextUp, "expected swallow+reset");
             swallow = monitor.EvaluateHookEvent(0, Win32Defs.WM_LBUTTONUP, realClick, true, out shouldFire);
             Check("SM stray UP passes through", !swallow && !shouldFire, "stray UP must not swallow");
+
+            // 6. DirectClickMode: no trigger key required on real canvas click
+            monitor.DirectClickMode = true;
+            Check("SM DirectClickMode enabled", monitor.DirectClickMode, "expected true");
+            swallow = monitor.EvaluateHookEvent(0, Win32Defs.WM_LBUTTONDOWN, realClick, false, out shouldFire);
+            Check("SM DirectClickMode real click swallows & fires", swallow && shouldFire && monitor.SwallowNextUp, "expected swallow+fire without key");
+            swallow = monitor.EvaluateHookEvent(0, Win32Defs.WM_LBUTTONUP, realClick, false, out shouldFire);
+            Check("SM DirectClickMode matching UP swallows & resets", swallow && !shouldFire && !monitor.SwallowNextUp, "expected swallow+reset");
+
+            // 7. DirectClickMode: still blocks injected, background, and outside-canvas clicks
+            swallow = monitor.EvaluateHookEvent(0, Win32Defs.WM_LBUTTONDOWN, injected, false, out shouldFire);
+            Check("SM DirectClickMode blocks injected", !swallow && !shouldFire, "injected must pass through");
+            fg = false;
+            swallow = monitor.EvaluateHookEvent(0, Win32Defs.WM_LBUTTONDOWN, realClick, false, out shouldFire);
+            Check("SM DirectClickMode blocks background", !swallow && !shouldFire, "bg must pass through");
+            fg = true;
+            hit = false;
+            swallow = monitor.EvaluateHookEvent(0, Win32Defs.WM_LBUTTONDOWN, realClick, false, out shouldFire);
+            Check("SM DirectClickMode blocks outside canvas", !swallow && !shouldFire, "outside canvas must pass through");
+            hit = true;
+
+            // 8. Keyboard hook state machine: non-Esc does not exit; injected Esc does not exit; real Esc exits and never swallows
+            Win32Defs.KBDLLHOOKSTRUCT keyA = new Win32Defs.KBDLLHOOKSTRUCT();
+            keyA.vkCode = (uint)Win32Defs.VK_A;
+            keyA.flags = 0U;
+            bool shouldExit;
+            bool kbSwallow = monitor.EvaluateKeyboardHookEvent(0, Win32Defs.WM_KEYDOWN, keyA, out shouldExit);
+            Check("KB non-Esc ignored and not swallowed", !kbSwallow && !shouldExit && monitor.DirectClickMode, "non-Esc should stay active");
+
+            Win32Defs.KBDLLHOOKSTRUCT injectedEsc = new Win32Defs.KBDLLHOOKSTRUCT();
+            injectedEsc.vkCode = (uint)Win32Defs.VK_ESCAPE;
+            injectedEsc.flags = Win32Defs.LLKHF_INJECTED;
+            kbSwallow = monitor.EvaluateKeyboardHookEvent(0, Win32Defs.WM_KEYDOWN, injectedEsc, out shouldExit);
+            Check("KB injected Esc ignored and not swallowed", !kbSwallow && !shouldExit && monitor.DirectClickMode, "injected Esc should stay active");
+
+            Win32Defs.KBDLLHOOKSTRUCT realEsc = new Win32Defs.KBDLLHOOKSTRUCT();
+            realEsc.vkCode = (uint)Win32Defs.VK_ESCAPE;
+            realEsc.flags = 0U;
+            kbSwallow = monitor.EvaluateKeyboardHookEvent(0, Win32Defs.WM_KEYDOWN, realEsc, out shouldExit);
+            Check("KB real Esc exits direct mode without swallowing", !kbSwallow && shouldExit && !monitor.DirectClickMode, "real Esc should exit and never swallow");
+
+            kbSwallow = monitor.EvaluateKeyboardHookEvent(0, Win32Defs.WM_SYSKEYDOWN, realEsc, out shouldExit);
+            Check("KB Esc when already inactive is no-op", !kbSwallow && !shouldExit && !monitor.DirectClickMode, "inactive Esc should be no-op");
+            monitor.DirectClickMode = true;
+            kbSwallow = monitor.EvaluateKeyboardHookEvent(0, Win32Defs.WM_SYSKEYDOWN, realEsc, out shouldExit);
+            Check("KB real Esc via WM_SYSKEYDOWN exits without swallowing", !kbSwallow && shouldExit && !monitor.DirectClickMode, "WM_SYSKEYDOWN Esc should exit");
         }
 
         private static void TestPathTemplateConstsAndDialogs()

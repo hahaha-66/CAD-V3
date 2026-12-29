@@ -58,12 +58,105 @@ namespace PureCS.Ui.Jdpaint
         }
 
         // ==================== Hotkey & Click-to-Startpoint ====================
+        public bool SetDirectClickMode(bool enabled, string reason)
+        {
+            if (enabled)
+            {
+                if (_closing || _hotkeyPaused || !_config.ClickStartpointEnabled || string.IsNullOrEmpty(_selectedTemplate))
+                {
+                    string denyReason = _closing ? "插件正在关闭"
+                        : (_hotkeyPaused ? "起点触发已暂停"
+                        : (!_config.ClickStartpointEnabled ? "起点触发已禁用" : "尚未选择精雕模板"));
+                    if (_directClickMode)
+                    {
+                        SetDirectClickMode(false, _closing ? "dispose" : (_hotkeyPaused ? "paused" : (!_config.ClickStartpointEnabled ? "disabled" : "template_empty")));
+                    }
+                    EmitLog("[左键直点] 无法开启：" + denyReason + "。");
+                    RaiseStateChanged();
+                    return false;
+                }
+
+                IntPtr jdMain = StartpointClick.CachedJdpaintMainWindow();
+                if (jdMain == IntPtr.Zero)
+                {
+                    jdMain = StartpointClick.FindJdpaintMainWindow();
+                }
+                if (jdMain == IntPtr.Zero || !Win32Defs.IsWindow(jdMain))
+                {
+                    EmitLog("[左键直点] 无法开启：未检测到精雕 JDPaint 5.21 主窗口。");
+                    RaiseStateChanged();
+                    return false;
+                }
+
+                if (_clickMonitor == null || !_clickMonitor.Running)
+                {
+                    if (!ApplyClickStartpointSetting(false, false) || _clickMonitor == null || !_clickMonitor.Running)
+                    {
+                        EmitLog("[左键直点] 无法开启：点击监视器未能启动。");
+                        RaiseStateChanged();
+                        return false;
+                    }
+                }
+
+                _directClickMode = true;
+                _directClickEnabledAtTicks = DateTime.UtcNow.Ticks;
+                _clickMonitor.DirectClickMode = true;
+
+                try
+                {
+                    if (!StartpointClick.IsJdpaintProcessForeground())
+                    {
+                        Win32Input.ActivateWindow(jdMain);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceInformation("SetDirectClickMode ActivateWindow warning: " + ex.Message);
+                    EmitLog(ChineseErrorFormatter.Format("[左键直点] 激活精雕主窗口失败（请手动切回精雕画布）：", ex));
+                }
+                _directClickEnabledAtTicks = DateTime.UtcNow.Ticks;
+
+                EmitLog("[左键直点] 已开启：在精雕画布直接单击左键即可设起点并生成刀路（按 Esc 或切离精雕自动关闭）。");
+                RaiseStateChanged();
+                return true;
+            }
+
+            bool wasActive = _directClickMode;
+            _directClickMode = false;
+            _directClickEnabledAtTicks = 0;
+            if (_clickMonitor != null)
+            {
+                _clickMonitor.DirectClickMode = false;
+            }
+            if (wasActive)
+            {
+                EmitLog("[左键直点] " + FormatDirectExitReason(reason));
+                RaiseStateChanged();
+            }
+            return false;
+        }
+
+        private static string FormatDirectExitReason(string reason)
+        {
+            if (reason == "esc") return "已按 Esc 键关闭。";
+            if (reason == "leave_jdpaint") return "已切离精雕窗口，自动关闭。";
+            if (reason == "button") return "已手动关闭。";
+            if (reason == "jdpaint_closed") return "精雕窗口已关闭，自动复位。";
+            if (reason == "floating_hidden") return "悬浮窗已隐藏/关闭，自动复位。";
+            if (reason == "paused") return "已暂停触发，自动复位。";
+            if (reason == "disabled") return "起点触发已禁用，自动复位。";
+            if (reason == "template_empty") return "模板为空，自动复位。";
+            if (reason == "dispose") return "已随退出自动复位。";
+            return "已关闭。";
+        }
+
         public void ToggleHotkeyPause()
         {
             if (_busy) return;
             _hotkeyPaused = !_hotkeyPaused;
             if (_hotkeyPaused)
             {
+                SetDirectClickMode(false, "paused");
                 StopMonitors();
                 EmitLog("设起点触发已临时暂停。");
             }
@@ -86,6 +179,7 @@ namespace PureCS.Ui.Jdpaint
 
             if (!_config.ClickStartpointEnabled || _hotkeyPaused || _closing)
             {
+                SetDirectClickMode(false, _closing ? "dispose" : (_hotkeyPaused ? "paused" : "disabled"));
                 StopMonitors();
                 if (announce)
                 {
@@ -104,11 +198,16 @@ namespace PureCS.Ui.Jdpaint
                     HotkeyManager.IsJdpaintForeground,
                     CanClickStartpointTrigger,
                     delegate(string msg) { EmitLog("[点击设起点] " + msg); });
+                _clickMonitor.SetDirectExitCallback(delegate(string exitReason)
+                {
+                    PostUi(delegate { SetDirectClickMode(false, exitReason); });
+                });
             }
             StartpointMonitorStartResult res = _clickMonitor.Start(key);
             if (res.Ok)
             {
                 _config.ClickStartpointKey = res.CanonicalKey;
+                _clickMonitor.DirectClickMode = _directClickMode;
                 if (announce)
                 {
                     EmitLog("[点击设起点] 已开启（触发键：" + res.CanonicalKey + "）。");
@@ -234,6 +333,8 @@ namespace PureCS.Ui.Jdpaint
 
         private void StopMonitors()
         {
+            _directClickMode = false;
+            _directClickEnabledAtTicks = 0;
             if (_hotkeyManager != null)
             {
                 try { _hotkeyManager.Stop(); }
@@ -241,6 +342,7 @@ namespace PureCS.Ui.Jdpaint
             }
             if (_clickMonitor != null)
             {
+                _clickMonitor.DirectClickMode = false;
                 try { _clickMonitor.Stop(); }
                 catch (Exception ex) { Trace.TraceWarning("StartPointClickMonitor.Stop error: " + ex.Message); }
             }
@@ -573,6 +675,7 @@ namespace PureCS.Ui.Jdpaint
             _disposed = true;
             _closing = true;
             _cancelRequested = true;
+            SetDirectClickMode(false, "dispose");
             StopMonitors();
             AttachMainForm(null);
         }

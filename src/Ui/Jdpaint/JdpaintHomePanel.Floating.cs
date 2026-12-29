@@ -14,8 +14,11 @@ namespace PureCS.Ui.Jdpaint
         private const int FLOATING_POLL_INITIAL_MS = 200;
         private const int FLOATING_POLL_INTERVAL_MS = 1200;
         private const int STATUS_PROBE_EVERY_TICKS = 3;
+        private const int DIRECT_FOCUS_POLL_MS = 300;
+        private const long DIRECT_GRACE_TICKS = TimeSpan.TicksPerMillisecond * 650;
 
         private System.Windows.Forms.Timer _floatingPollTimer;
+        private System.Windows.Forms.Timer _directFocusTimer;
         private int _floatingPollTicks = 0;
         private int _floatingBarProbeRunning = 0;
         private bool _floatingPollActive = false;
@@ -160,6 +163,7 @@ namespace PureCS.Ui.Jdpaint
 
             if (!opened && (prevOpen || firstPoll))
             {
+                _controller.SetDirectClickMode(false, "jdpaint_closed");
                 HideFloatingBar();
                 if (prevOpen)
                 {
@@ -197,10 +201,9 @@ namespace PureCS.Ui.Jdpaint
                 {
                     _controller.SetSelectedTemplate(e.TemplateName, true);
                 };
-                _floatingBar.ApplyTemplateRequested += delegate(object s, JdpaintTemplateSelectedEventArgs e)
+                _floatingBar.DirectClickToggleRequested += delegate
                 {
-                    _controller.SetSelectedTemplate(e.TemplateName, true);
-                    _controller.GenerateToolpaths("floating_bar");
+                    _controller.SetDirectClickMode(!_controller.IsDirectClickMode, "button");
                 };
                 _floatingBar.CloseRequested += delegate
                 {
@@ -219,6 +222,8 @@ namespace PureCS.Ui.Jdpaint
 
         private void HideFloatingBar()
         {
+            _controller.SetDirectClickMode(false, "floating_hidden");
+            StopDirectFocusTimer();
             if (_floatingBar == null || _floatingBar.IsDisposed) return;
             try
             {
@@ -312,12 +317,86 @@ namespace PureCS.Ui.Jdpaint
 
         private void SyncFloatingBarState()
         {
+            UpdateDirectFocusTimer();
             if (_floatingBar == null || _floatingBar.IsDisposed) return;
             _floatingBar.SetChoices(_controller.NativeTemplateLabels, _controller.SelectedTemplate);
             _floatingBar.SetTriggerStatus(
                 _controller.ClickStartpointEnabled,
                 _controller.IsHotkeyPaused,
                 _controller.EffectiveTriggerKey);
+            _floatingBar.SetDirectClickMode(_controller.IsDirectClickMode);
+        }
+
+        private void UpdateDirectFocusTimer()
+        {
+            if (!_controller.IsDirectClickMode || IsDisposed)
+            {
+                StopDirectFocusTimer();
+                return;
+            }
+            if (_directFocusTimer == null)
+            {
+                _directFocusTimer = new System.Windows.Forms.Timer();
+                _directFocusTimer.Interval = DIRECT_FOCUS_POLL_MS;
+                _directFocusTimer.Tick += OnDirectFocusTick;
+            }
+            if (!_directFocusTimer.Enabled)
+            {
+                _directFocusTimer.Start();
+            }
+        }
+
+        private void StopDirectFocusTimer()
+        {
+            if (_directFocusTimer != null)
+            {
+                try
+                {
+                    _directFocusTimer.Stop();
+                    _directFocusTimer.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceWarning("StopDirectFocusTimer error: " + ex.Message);
+                }
+                _directFocusTimer = null;
+            }
+        }
+
+        private void OnDirectFocusTick(object sender, EventArgs e)
+        {
+            if (IsDisposed || !_controller.IsDirectClickMode)
+            {
+                StopDirectFocusTimer();
+                return;
+            }
+            if (_controller.IsBusy)
+            {
+                return;
+            }
+            long enabledAt = _controller.DirectClickEnabledAtTicks;
+            if (enabledAt > 0 && (DateTime.UtcNow.Ticks - enabledAt) < DIRECT_GRACE_TICKS)
+            {
+                return;
+            }
+            if (_floatingBar != null && !_floatingBar.IsDisposed)
+            {
+                if (_floatingBar.IsTemplateDropDownOpen)
+                {
+                    return;
+                }
+                IntPtr fg = Win32Defs.GetForegroundWindow();
+                if (fg != IntPtr.Zero && _floatingBar.IsHandleCreated && fg == _floatingBar.Handle)
+                {
+                    return;
+                }
+            }
+            if (StartpointClick.IsJdpaintProcessForeground())
+            {
+                return;
+            }
+            _controller.SetDirectClickMode(false, "leave_jdpaint");
+            StopDirectFocusTimer();
         }
 
         private void InvokeUiSafe(MethodInvoker action)

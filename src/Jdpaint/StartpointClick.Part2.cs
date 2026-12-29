@@ -6,6 +6,8 @@ using System.Threading;
 
 namespace PureCS.Jdpaint
 {
+    public delegate void StartpointDirectExitCallback(string reason);
+
     /// <summary>
     /// Low-level JDPaint 5.21 startpoint clicker and mouse-hook trigger monitor.
     /// Mirrored 1:1 from V2 src/jdpaint_samecolor/startpoint_click.py (Part 2).
@@ -309,6 +311,38 @@ namespace PureCS.Jdpaint
             return IntPtr.Zero;
         }
 
+        internal static IntPtr InstallKeyboardLowLevelHook(Win32Defs.LowLevelKeyboardHookProc hookProc, out int lastError)
+        {
+            List<IntPtr> candidates = new List<IntPtr>(3);
+            IntPtr hmod = IntPtr.Zero;
+            try
+            {
+                hmod = Win32Defs.GetModuleHandleW(null);
+            }
+            catch (Exception ex)
+            {
+                Win32DebugLog.DebugThrottled("jdpaint.startpoint_click.get_module_handle_kb", ex);
+                hmod = IntPtr.Zero;
+            }
+            AddUnique(candidates, hmod);
+            IntPtr user32Mod = Win32Defs.GetModuleHandleW("user32.dll");
+            AddUnique(candidates, user32Mod);
+            AddUnique(candidates, IntPtr.Zero);
+
+            lastError = 0;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                IntPtr hhook = Win32Defs.SetWindowsHookExW(Win32Defs.WH_KEYBOARD_LL, hookProc, candidates[i], 0U);
+                if (hhook != IntPtr.Zero)
+                {
+                    lastError = 0;
+                    return hhook;
+                }
+                lastError = Marshal.GetLastWin32Error();
+            }
+            return IntPtr.Zero;
+        }
+
         private static void AddUnique(List<IntPtr> list, IntPtr value)
         {
             for (int i = 0; i < list.Count; i++)
@@ -360,6 +394,10 @@ namespace PureCS.Jdpaint
         private uint _threadId;
         private Win32Defs.LowLevelMouseHookProc _hookProc;
         private IntPtr _hhook = IntPtr.Zero;
+        private Win32Defs.LowLevelKeyboardHookProc _kbHookProc;
+        private IntPtr _kbHhook = IntPtr.Zero;
+        private StartpointDirectExitCallback _onDirectExit;
+        private volatile bool _directClickMode;
         private volatile int _vk;
         private volatile bool _swallowNextUp;
         private volatile bool _stopRequested;
@@ -368,6 +406,12 @@ namespace PureCS.Jdpaint
         public string CurrentKey { get { return _currentKey; } }
         public bool SwallowNextUp { get { return _swallowNextUp; } }
         public int CurrentVk { get { return _vk; } }
+        public bool DirectClickMode { get { return _directClickMode; } set { _directClickMode = value; } }
+
+        public void SetDirectExitCallback(StartpointDirectExitCallback callback)
+        {
+            _onDirectExit = callback;
+        }
 
         // V2 Source: src/jdpaint_samecolor/startpoint_click.py:863-882 (__init__)
         public StartPointClickMonitor(
@@ -532,7 +576,7 @@ namespace PureCS.Jdpaint
                 {
                     if ((data.flags & Win32Defs.LLMHF_INJECTED) == 0)
                     {
-                        if (_vk != 0 && triggerKeyPressed)
+                        if (_directClickMode || (_vk != 0 && triggerKeyPressed))
                         {
                             if (ShouldTrigger(data.pt.x, data.pt.y))
                             {
@@ -555,6 +599,32 @@ namespace PureCS.Jdpaint
             return false;
         }
 
+        /// <summary>
+        /// Pure offline state-machine evaluator for low-level keyboard hook events.
+        /// Always returns false so Esc is never swallowed.
+        /// </summary>
+        public bool EvaluateKeyboardHookEvent(
+            int nCode,
+            uint wParam,
+            Win32Defs.KBDLLHOOKSTRUCT data,
+            out bool shouldExitDirect)
+        {
+            shouldExitDirect = false;
+            if (nCode == 0 && _directClickMode)
+            {
+                if (wParam == Win32Defs.WM_KEYDOWN || wParam == Win32Defs.WM_SYSKEYDOWN)
+                {
+                    if ((data.flags & Win32Defs.LLKHF_INJECTED) == 0 &&
+                        data.vkCode == (uint)Win32Defs.VK_ESCAPE)
+                    {
+                        _directClickMode = false;
+                        shouldExitDirect = true;
+                    }
+                }
+            }
+            return false;
+        }
+
         // V2 Source: src/jdpaint_samecolor/startpoint_click.py:946-1008 (_run_hook_loop)
         private void RunHookLoop(HookStartState startState, Thread selfThread)
         {
@@ -567,6 +637,7 @@ namespace PureCS.Jdpaint
             _threadId = myTid;
 
             IntPtr hhook = IntPtr.Zero;
+            IntPtr kbHhook = IntPtr.Zero;
             try
             {
                 _hookProc = delegate(int nCode, UIntPtr wParam, IntPtr lParam)
@@ -593,6 +664,32 @@ namespace PureCS.Jdpaint
                 }
 
                 _hhook = hhook;
+
+                _kbHookProc = delegate(int nCode, IntPtr wParam, IntPtr lParam)
+                {
+                    try
+                    {
+                        return OnKeyboardHook(nCode, wParam, lParam);
+                    }
+                    catch (Exception ex)
+                    {
+                        Win32DebugLog.DebugThrottled("jdpaint.startpoint_click.kb_hook_proc", ex);
+                        return CallNextKeyboardHook(nCode, wParam, lParam);
+                    }
+                };
+                int kbLastErr;
+                kbHhook = StartpointClick.InstallKeyboardLowLevelHook(_kbHookProc, out kbLastErr);
+                if (kbHhook != IntPtr.Zero)
+                {
+                    _kbHhook = kbHhook;
+                }
+                else
+                {
+                    Win32DebugLog.DebugThrottled(
+                        "jdpaint.startpoint_click.kb_hook_install",
+                        string.Format("安装键盘低级钩子失败（错误码 {0}），Esc 自动退出不可用", kbLastErr));
+                }
+
                 bool stopEarly;
                 lock (_lock)
                 {
@@ -630,6 +727,21 @@ namespace PureCS.Jdpaint
             }
             finally
             {
+                if (_kbHhook == kbHhook)
+                {
+                    _kbHhook = IntPtr.Zero;
+                }
+                if (kbHhook != IntPtr.Zero)
+                {
+                    try
+                    {
+                        Win32Defs.UnhookWindowsHookEx(kbHhook);
+                    }
+                    catch (Exception ex)
+                    {
+                        Win32DebugLog.DebugThrottled("jdpaint.startpoint_click.unhook_kb", ex);
+                    }
+                }
                 if (_hhook == hhook)
                 {
                     _hhook = IntPtr.Zero;
@@ -650,6 +762,7 @@ namespace PureCS.Jdpaint
                     if (_thread == selfThread)
                     {
                         _hookProc = null;
+                        _kbHookProc = null;
                         _running = false;
                     }
                     if (_threadId == myTid)
@@ -687,12 +800,12 @@ namespace PureCS.Jdpaint
                     }
                     return CallNextHook(nCode, wParam, lParam);
                 }
-                if (msg == Win32Defs.WM_LBUTTONDOWN && _vk != 0)
+                if (msg == Win32Defs.WM_LBUTTONDOWN && (_directClickMode || _vk != 0))
                 {
                     Win32Defs.MSLLHOOKSTRUCT data = (Win32Defs.MSLLHOOKSTRUCT)
                         Marshal.PtrToStructure(lParam, typeof(Win32Defs.MSLLHOOKSTRUCT));
                     bool pressed = false;
-                    if ((data.flags & Win32Defs.LLMHF_INJECTED) == 0)
+                    if (!_directClickMode && _vk != 0 && (data.flags & Win32Defs.LLMHF_INJECTED) == 0)
                     {
                         pressed = StartpointClick.IsTriggerKeyPressed(_vk);
                     }
@@ -708,6 +821,48 @@ namespace PureCS.Jdpaint
                 }
             }
             return CallNextHook(nCode, wParam, lParam);
+        }
+
+        private IntPtr OnKeyboardHook(int nCode, IntPtr wParam, IntPtr lParam)
+        {
+            if (nCode == 0 && _directClickMode && lParam != IntPtr.Zero)
+            {
+                uint msg = unchecked((uint)wParam.ToInt32());
+                if (msg == Win32Defs.WM_KEYDOWN || msg == Win32Defs.WM_SYSKEYDOWN)
+                {
+                    Win32Defs.KBDLLHOOKSTRUCT data = (Win32Defs.KBDLLHOOKSTRUCT)
+                        Marshal.PtrToStructure(lParam, typeof(Win32Defs.KBDLLHOOKSTRUCT));
+                    bool shouldExit;
+                    EvaluateKeyboardHookEvent(nCode, msg, data, out shouldExit);
+                    if (shouldExit)
+                    {
+                        FireDirectExitAsync("esc");
+                    }
+                }
+            }
+            return CallNextKeyboardHook(nCode, wParam, lParam);
+        }
+
+        private void FireDirectExitAsync(string reason)
+        {
+            StartpointDirectExitCallback callback = _onDirectExit;
+            if (callback == null)
+            {
+                return;
+            }
+            Thread worker = new Thread(delegate()
+            {
+                try
+                {
+                    callback(reason);
+                }
+                catch (Exception ex)
+                {
+                    Win32DebugLog.DebugThrottled("jdpaint.startpoint_click.on_direct_exit", ex);
+                }
+            });
+            worker.IsBackground = true;
+            worker.Start();
         }
 
         // V2 Source: src/jdpaint_samecolor/startpoint_click.py:1029-1049 (_should_trigger)
@@ -808,11 +963,25 @@ namespace PureCS.Jdpaint
             }
         }
 
+        private IntPtr CallNextKeyboardHook(int nCode, IntPtr wParam, IntPtr lParam)
+        {
+            try
+            {
+                return Win32Defs.CallNextHookEx(_kbHhook, nCode, new UIntPtr(unchecked((uint)wParam.ToInt32())), lParam);
+            }
+            catch (Exception ex)
+            {
+                Win32DebugLog.DebugThrottled("jdpaint.startpoint_click.call_next_kb_hook", ex);
+                return IntPtr.Zero;
+            }
+        }
+
         // V2 Source: src/jdpaint_samecolor/startpoint_click.py:1075-1090 (_stop_unlocked)
         private void StopUnlocked()
         {
             _stopRequested = true;
             _running = false;
+            _directClickMode = false;
             _swallowNextUp = false;
             uint tid = _threadId;
             if (tid != 0U)

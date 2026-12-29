@@ -166,6 +166,12 @@ namespace PureCS.Jdpaint
             IntPtr lParam);
 
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        public delegate IntPtr LowLevelKeyboardHookProc(
+            int nCode,
+            IntPtr wParam,
+            IntPtr lParam);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private delegate bool SetProcessDPIAwareDelegate();
 
@@ -330,6 +336,8 @@ namespace PureCS.Jdpaint
         public const uint WM_QUIT = 0x0012;
         public const uint WM_CANCELMODE = 0x001F;
         public const uint WM_NCHITTEST = 0x0084;
+        public const uint WM_KEYDOWN = 0x0100;
+        public const uint WM_SYSKEYDOWN = 0x0104;
         public const uint WM_COMMAND = 0x0111;
         public const uint WM_LBUTTONDOWN = 0x0201;
         public const uint WM_LBUTTONUP = 0x0202;
@@ -379,7 +387,9 @@ namespace PureCS.Jdpaint
         public const uint GMEM_MOVEABLE = 0x0002;
         public const int LOGPIXELSX = 88;
 
+        public const int WH_KEYBOARD_LL = 13;
         public const int WH_MOUSE_LL = 14;
+        public const uint LLKHF_INJECTED = 0x00000010;
         public const uint LLMHF_INJECTED = 0x00000001;
         public const uint MK_LBUTTON = 0x0001;
         public const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
@@ -601,6 +611,9 @@ namespace PureCS.Jdpaint
         // V2 Source: src/jdpaint_samecolor/startpoint_click.py:124-133
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern IntPtr SetWindowsHookExW(int idHook, LowLevelMouseHookProc lpfn, IntPtr hMod, uint dwThreadId);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern IntPtr SetWindowsHookExW(int idHook, LowLevelKeyboardHookProc lpfn, IntPtr hMod, uint dwThreadId);
 
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
