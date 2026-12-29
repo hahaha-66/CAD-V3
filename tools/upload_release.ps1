@@ -51,6 +51,14 @@ function Escape-CurlConfigValue {
     return $Value.Replace("\", "\\").Replace('"', '\"')
 }
 
+function Get-GithubSanitizedAssetName {
+    param([string]$Name)
+    if ([string]::IsNullOrEmpty($Name)) { return "" }
+    $san = [regex]::Replace($Name, '[^A-Za-z0-9._-]+', '.')
+    $san = [regex]::Replace($san, '\.{2,}', '.')
+    return $san.Trim('.')
+}
+
 function Get-CurlExe {
     $cmd = Get-Command curl.exe -ErrorAction SilentlyContinue
     if ($null -eq $cmd) {
@@ -357,15 +365,24 @@ if (-not $NoGithub) {
 
     $relObj = $relJson | ConvertFrom-Json
     $uploadBase = ([string]$relObj.upload_url) -replace '\{[^}]+\}$', ''
+    $deletedGhAssetIds = @{}
     foreach ($asset in $resolvedAssets) {
         $encodedName = [Uri]::EscapeDataString($asset.Name)
+        $sanitizedName = Get-GithubSanitizedAssetName -Name $asset.Name
         if ($relObj.assets) {
             foreach ($ea in @($relObj.assets)) {
-                if ($null -ne $ea -and [string]$ea.name -eq $asset.Name) {
+                if ($null -eq $ea) { continue }
+                $eaId = [string]$ea.id
+                if ($eaId -and $deletedGhAssetIds.ContainsKey($eaId)) { continue }
+                $eaName = [string]$ea.name
+                $eaLabel = [string]$ea.label
+                if ($eaName -eq $asset.Name -or $eaLabel -eq $asset.Name -or ($sanitizedName -and $eaName -eq $sanitizedName)) {
                     [void](Invoke-CurlJsonWithConfig -CurlExe $curlExe -ConfigLines $ghAuthConfig -Secret $ghToken -CurlArgs @(
                         "-sS", "-f", "-X", "DELETE", "-H", "Accept: application/vnd.github+json",
                         [string]$ea.url
                     ))
+                    if ($eaId) { $deletedGhAssetIds[$eaId] = $true }
+                    Write-Host ("[GITHUB] deleted old asset " + $eaName + " (id=" + $eaId + ")")
                 }
             }
         }
@@ -373,12 +390,12 @@ if (-not $NoGithub) {
             "-sS", "-f", "--retry", "3", "--retry-delay", "2",
             "-X", "POST", "-H", "Content-Type: application/zip",
             "--data-binary", ("@" + $asset.FullName),
-            ($uploadBase + "?name=" + $encodedName)
+            ($uploadBase + "?name=" + $encodedName + "&label=" + $encodedName)
         ))
         Write-Host ("[GITHUB] uploaded " + $asset.Name + " (" + $asset.Length + " bytes)")
     }
 
-    # Verify via API (check both filename and byte size)
+    # Verify via API (check name/label/sanitized name, uploaded state, and byte size)
     $verifyJson = Invoke-CurlJsonWithConfig -CurlExe $curlExe -ConfigLines $ghAuthConfig -Secret $ghToken -CurlArgs @(
         "-sS", "-f", "-H", "Accept: application/vnd.github+json",
         ($ghApiBase + "/releases/tags/" + $Tag)
@@ -389,19 +406,34 @@ if (-not $NoGithub) {
         $ghAssets = @($verifyObj.assets | Where-Object { $null -ne $_ })
     }
     foreach ($asset in $resolvedAssets) {
+        $sanitizedName = Get-GithubSanitizedAssetName -Name $asset.Name
         $matched = $null
         foreach ($ga in $ghAssets) {
-            if ([string]$ga.name -eq $asset.Name) {
+            $gaName = [string]$ga.name
+            $gaLabel = [string]$ga.label
+            if ($gaName -eq $asset.Name -or $gaLabel -eq $asset.Name) {
                 $matched = $ga
                 break
+            }
+        }
+        if ($null -eq $matched -and $sanitizedName) {
+            foreach ($ga in $ghAssets) {
+                if ([string]$ga.name -eq $sanitizedName) {
+                    $matched = $ga
+                    break
+                }
             }
         }
         if ($null -eq $matched) {
             throw ("GITHUB_VERIFY_FAIL: missing uploaded asset " + $asset.Name)
         }
+        if ([string]$matched.state -ne "uploaded") {
+            throw ("GITHUB_VERIFY_FAIL: invalid state for " + $asset.Name + " (state=" + $matched.state + ")")
+        }
         if ($null -eq $matched.size -or [int64]$matched.size -ne [int64]$asset.Length) {
             throw ("GITHUB_VERIFY_FAIL: size mismatch for " + $asset.Name + " (remote=" + $matched.size + ", local=" + $asset.Length + ")")
         }
+        Write-Host ("[GITHUB] verified " + $asset.Name + " -> name=" + $matched.name + " label=" + $matched.label + " size=" + $matched.size + " state=" + $matched.state)
     }
     Write-Host ("[GITHUB] VERIFY_OK assets=" + $ghAssets.Count)
 }
@@ -424,13 +456,19 @@ if (-not $NoGitee) {
 
     $gtApiBase = "https://gitee.com/api/v5/repos/" + $gtTarget.Slug
     $gtFormAuthConfig = @('form = "access_token=' + (Escape-CurlConfigValue -Value $gtToken) + '"')
-    $gtRelJson = ""
+    $gtRelObj = $null
     try {
         $gtGetRelCfg = @('url = "' + (Escape-CurlConfigValue -Value ($gtApiBase + "/releases/tags/" + $Tag + "?access_token=" + $gtTokenEnc)) + '"')
         $gtRelJson = Invoke-CurlJsonWithConfig -CurlExe $curlExe -ConfigLines $gtGetRelCfg -Secret $gtToken -CurlArgs @(
             "-sS", "-f"
         )
+        if ($gtRelJson -and $gtRelJson.Trim() -ne "null") {
+            $gtRelObj = $gtRelJson | ConvertFrom-Json
+        }
     } catch {
+        $gtRelObj = $null
+    }
+    if ($null -eq $gtRelObj -or [string]::IsNullOrEmpty([string]$gtRelObj.id)) {
         $gtRelJson = Invoke-CurlJsonWithConfig -CurlExe $curlExe -ConfigLines $gtFormAuthConfig -Secret $gtToken -CurlArgs @(
             "-sS", "-f", "-X", "POST",
             "-F", ("tag_name=" + $Tag),
@@ -439,9 +477,9 @@ if (-not $NoGitee) {
             "-F", ("target_commitish=" + $branch),
             ($gtApiBase + "/releases")
         )
+        $gtRelObj = $gtRelJson | ConvertFrom-Json
     }
 
-    $gtRelObj = $gtRelJson | ConvertFrom-Json
     $gtRelId = [string]$gtRelObj.id
     if (-not $gtRelId) {
         throw "GITEE_FAIL: unable to obtain release id."
