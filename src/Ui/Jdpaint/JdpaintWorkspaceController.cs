@@ -767,7 +767,7 @@ namespace PureCS.Ui.Jdpaint
             }
             if (!MethodLibrary.ValidateMthFile(path))
             {
-                EmitLog("无效的 Method.mth 文件（缺少 WizardGraphLib 标识）：" + path);
+                EmitLog("所选文件不是有效的精雕模板库文件：" + path);
                 return false;
             }
             try
@@ -992,7 +992,7 @@ namespace PureCS.Ui.Jdpaint
             else
             {
                 _activeMthPath = "";
-                _methodSummary = "未检测到精雕模板库 Method.mth，请在参数设置中手动选择。";
+                _methodSummary = "未检测到精雕模板库文件，请在参数设置中手动选择。";
                 _methodStatusLevel = STATUS_DANGER;
             }
         }

@@ -64,10 +64,40 @@ namespace PureCS.Ui
                 UiDrawHelper.ConfigureHighQuality(e.Graphics);
                 Rectangle pill = new Rectangle(0, 1, Width - 1, Math.Max(2, Height - 3));
                 UiDrawHelper.FillRoundedRect(e.Graphics, Selected ? pal.RailActBg : pal.RailHover, pill, CornerRadius);
-                if (Selected)
+            }
+        }
+
+        private sealed class SearchClearButton : Panel
+        {
+            public bool Hovered;
+            public ThemePalette Palette;
+
+            public SearchClearButton()
+            {
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
+                    ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+                DoubleBuffered = true;
+                Cursor = Cursors.Hand;
+            }
+
+            protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); Hovered = true; Invalidate(); }
+            protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Hovered = false; Invalidate(); }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                ThemePalette pal = Palette != null ? Palette : ThemePalette.Current;
+                Color bg = (Parent != null && Parent.BackColor.A == 255) ? Parent.BackColor : pal.InputBg;
+                using (SolidBrush br = new SolidBrush(bg)) { e.Graphics.FillRectangle(br, ClientRectangle); }
+                UiDrawHelper.ConfigureHighQuality(e.Graphics);
+                float cx = Width * 0.5f;
+                float cy = Height * 0.5f;
+                float r = 4.0f;
+                using (Pen pen = new Pen(Hovered ? pal.Text : pal.Muted, 1.4f))
                 {
-                    int barH = Math.Max(10, pill.Height - 10);
-                    UiDrawHelper.FillRoundedRect(e.Graphics, pal.Accent, new Rectangle(pill.X + 1, pill.Y + (pill.Height - barH) / 2, BarWidth, barH), 1);
+                    pen.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                    pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                    e.Graphics.DrawLine(pen, cx - r, cy - r, cx + r, cy + r);
+                    e.Graphics.DrawLine(pen, cx + r, cy - r, cx - r, cy + r);
                 }
             }
         }
@@ -130,6 +160,7 @@ namespace PureCS.Ui
 
         private ModernTextBoxHost _navSearchHost;
         private TextBox _navSearchBox;
+        private SearchClearButton _navSearchClearBtn;
         private Panel _navScrollPanel;
         private Panel _navDivider;
         private Panel _pageStackPanel;
@@ -200,112 +231,6 @@ namespace PureCS.Ui
             {
                 ApplyCleanHotkeyStatusVisuals();
             }
-        }
-
-        public static Dictionary<string, object> CloneSettingsDict(Dictionary<string, object> src)
-        {
-            Dictionary<string, object> copy = new Dictionary<string, object>(StringComparer.Ordinal);
-            if (src == null) return copy;
-            foreach (KeyValuePair<string, object> kv in src)
-            {
-                copy[kv.Key] = CloneValue(kv.Value);
-            }
-            return copy;
-        }
-
-        private static object CloneValue(object val)
-        {
-            if (val is List<object>)
-            {
-                List<object> srcList = (List<object>)val;
-                List<object> dstList = new List<object>(srcList.Count);
-                for (int i = 0; i < srcList.Count; i++) dstList.Add(srcList[i]);
-                return dstList;
-            }
-            if (val is List<string>)
-            {
-                return new List<string>((List<string>)val);
-            }
-            if (val is string[])
-            {
-                return ((string[])val).Clone();
-            }
-            if (val is Dictionary<string, object>)
-            {
-                return CloneSettingsDict((Dictionary<string, object>)val);
-            }
-            if (val is Dictionary<string, int>)
-            {
-                return new Dictionary<string, int>((Dictionary<string, int>)val, StringComparer.Ordinal);
-            }
-            return val;
-        }
-
-        private static void EnsureDefaultKeys(Dictionary<string, object> target)
-        {
-            Dictionary<string, object> defaults = SettingsSchema.DefaultGuiSettings();
-            foreach (KeyValuePair<string, object> kv in defaults)
-            {
-                if (!target.ContainsKey(kv.Key) || target[kv.Key] == null)
-                {
-                    target[kv.Key] = CloneValue(kv.Value);
-                }
-            }
-            if (!target.ContainsKey("ui_theme"))
-            {
-                target["ui_theme"] = ThemePalette.ActiveMode;
-            }
-            if (!target.ContainsKey("ui_font_scale"))
-            {
-                target["ui_font_scale"] = ThemePalette.ActiveFontScale;
-            }
-            if (!target.ContainsKey("jdpaint_click_enabled"))
-            {
-                target["jdpaint_click_enabled"] = true;
-            }
-            if (!target.ContainsKey("jdpaint_trigger_key"))
-            {
-                target["jdpaint_trigger_key"] = "Alt";
-            }
-            if (!target.ContainsKey("jdpaint_exe_path"))
-            {
-                target["jdpaint_exe_path"] = "";
-            }
-            if (!target.ContainsKey("jdpaint_tool_library_path"))
-            {
-                target["jdpaint_tool_library_path"] = "";
-            }
-            if (!target.ContainsKey("jdpaint_method_library_path"))
-            {
-                target["jdpaint_method_library_path"] = "";
-            }
-            if (!target.ContainsKey("jdpaint_selected_method"))
-            {
-                target["jdpaint_selected_method"] = "";
-            }
-        }
-
-        private string GetStr(string key, string fallback)
-        {
-            object raw;
-            if (_workingSettings.TryGetValue(key, out raw) && raw != null)
-            {
-                return Convert.ToString(raw, CultureInfo.InvariantCulture);
-            }
-            return fallback;
-        }
-
-        private bool GetBool(string key, bool fallback)
-        {
-            object raw;
-            if (_workingSettings.TryGetValue(key, out raw) && raw != null)
-            {
-                if (raw is bool) return (bool)raw;
-                string s = Convert.ToString(raw, CultureInfo.InvariantCulture).Trim().ToLowerInvariant();
-                if (s == "true" || s == "1" || s == "yes") return true;
-                if (s == "false" || s == "0" || s == "no") return false;
-            }
-            return fallback;
         }
 
         private void InitPageCatalog()
@@ -396,14 +321,14 @@ namespace PureCS.Ui
             // Validation message bar
             _validationBar = new Panel();
             _validationBar.Dock = DockStyle.Top;
-            _validationBar.Height = S(26);
-            _validationBar.Padding = new Padding(S(14), S(2), S(14), S(2));
+            _validationBar.Height = S(30);
+            _validationBar.Padding = new Padding(S(14), S(4), S(14), S(4));
             _validationBar.Visible = false;
 
             _validationLabel = new Label();
             _validationLabel.Dock = DockStyle.Fill;
             _validationLabel.TextAlign = ContentAlignment.MiddleLeft;
-            _validationLabel.AutoEllipsis = true;
+            _validationLabel.AutoEllipsis = false;
             _validationBar.Controls.Add(_validationLabel);
 
             // Body row: Left nav + Divider + Right page stack
@@ -419,14 +344,30 @@ namespace PureCS.Ui
             _navSearchHost.Dock = DockStyle.Top;
             _navSearchHost.CornerRadius = S(6);
             _navSearchHost.Height = S(30);
-            _navSearchHost.Padding = new Padding(S(9), S(5), S(9), S(5));
+            _navSearchHost.Padding = new Padding(S(9), S(5), S(6), S(5));
             _navSearchBox = _navSearchHost.InnerTextBox;
             _navSearchBox.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
+            _navSearchClearBtn = new SearchClearButton();
+            _navSearchClearBtn.Dock = DockStyle.Right;
+            _navSearchClearBtn.Width = S(20);
+            _navSearchClearBtn.Palette = _pal;
+            _navSearchClearBtn.Visible = false;
+            _navSearchClearBtn.Click += delegate
+            {
+                _navSearchBox.Text = "";
+                _navSearchBox.Focus();
+            };
+            _navSearchHost.Controls.Add(_navSearchClearBtn);
+            _navSearchClearBtn.SendToBack();
             _navSearchBox.HandleCreated += delegate
             {
                 SendMessage(_navSearchBox.Handle, EM_SETCUEBANNER, IntPtr.Zero, "搜索设置项…");
             };
-            _navSearchBox.TextChanged += delegate { FilterNavItems(_navSearchBox.Text); };
+            _navSearchBox.TextChanged += delegate
+            {
+                _navSearchClearBtn.Visible = (_navSearchBox.Text.Length > 0);
+                FilterNavItems(_navSearchBox.Text);
+            };
             _navSearchHost.TabIndex = 9;
 
             Panel searchSpacer = new Panel();
@@ -597,21 +538,41 @@ namespace PureCS.Ui
             for (int i = 0; i < _navEntries.Count; i++)
             {
                 NavEntry e = _navEntries[i];
-                bool show;
-                if (q.Length == 0)
+                if (e.IsGroup && e.PageIndex < 0)
                 {
-                    show = true;
+                    e.FilteredVisible = (q.Length == 0);
                 }
-                else if (e.IsGroup && e.PageIndex < 0)
+                else if (q.Length == 0)
                 {
-                    show = true;
+                    e.FilteredVisible = true;
                 }
                 else
                 {
-                    show = e.Keywords.ToLowerInvariant().IndexOf(q, StringComparison.Ordinal) >= 0;
+                    e.FilteredVisible = e.Keywords.ToLowerInvariant().IndexOf(q, StringComparison.Ordinal) >= 0;
                 }
-                e.FilteredVisible = show;
-                e.RowPanel.Visible = show;
+            }
+            if (q.Length > 0)
+            {
+                for (int i = 0; i < _navEntries.Count; i++)
+                {
+                    NavEntry g = _navEntries[i];
+                    if (!(g.IsGroup && g.PageIndex < 0)) continue;
+                    bool hasMatch = false;
+                    for (int j = i + 1; j < _navEntries.Count; j++)
+                    {
+                        if (_navEntries[j].IsGroup) break;
+                        if (_navEntries[j].FilteredVisible)
+                        {
+                            hasMatch = true;
+                            break;
+                        }
+                    }
+                    g.FilteredVisible = hasMatch;
+                }
+            }
+            for (int i = 0; i < _navEntries.Count; i++)
+            {
+                _navEntries[i].RowPanel.Visible = _navEntries[i].FilteredVisible;
             }
             _navScrollPanel.AutoScrollPosition = Point.Empty;
             LayoutNavEntries();
@@ -694,6 +655,7 @@ namespace PureCS.Ui
             if (_currentPageIndex != index)
             {
                 FlushPendingAutoSave();
+                ClearAllInputErrors();
             }
             EnsurePageBuilt(index);
             _currentPageIndex = index;
@@ -777,7 +739,7 @@ namespace PureCS.Ui
                 }
                 else
                 {
-                    Color fg = isSelected ? _pal.Accent : (e.IsGroup ? _pal.Text : _pal.TextSecondary);
+                    Color fg = isSelected ? _pal.RailActFg : (e.IsGroup ? _pal.Text : _pal.TextSecondary);
                     e.NumLabel.BackColor = Color.Transparent;
                     e.NumLabel.ForeColor = fg;
                     e.TitleLabel.BackColor = Color.Transparent;
@@ -847,6 +809,23 @@ namespace PureCS.Ui
 
         private void ResetCurrentTab()
         {
+            string label = "当前页";
+            for (int i = 0; i < _navEntries.Count; i++)
+            {
+                if (_navEntries[i].PageIndex == _currentPageIndex)
+                {
+                    label = "“" + _navEntries[i].Number + " " + _navEntries[i].Title + "”";
+                    break;
+                }
+            }
+            DialogResult res = MessageBox.Show(
+                this,
+                "确定将 " + label + " 的参数恢复为默认值吗？",
+                "恢复本页默认参数",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+            if (res != DialogResult.Yes) return;
+
             string key = _pageKeys[_currentPageIndex];
             Dictionary<string, object> defaults = SettingsSchema.DefaultGuiSettings();
             if (key == "general")
@@ -894,69 +873,46 @@ namespace PureCS.Ui
             MarkDirty();
         }
 
-        private static void CopyTaskKeys(Dictionary<string, object> src, Dictionary<string, object> dst, string tabKey)
+        private static ComboBox FindDroppedDownCombo(Control root)
         {
-            string[] keys = GetTabSettingKeys(tabKey);
-            for (int i = 0; i < keys.Length; i++)
+            if (root == null || root.IsDisposed || !root.Visible) return null;
+            for (int i = 0; i < root.Controls.Count; i++)
             {
-                if (src.ContainsKey(keys[i]))
+                Control c = root.Controls[i];
+                ComboBox cb = c as ComboBox;
+                if (cb != null && cb.Visible && cb.Enabled && cb.DroppedDown)
                 {
-                    dst[keys[i]] = CloneValue(src[keys[i]]);
+                    return cb;
+                }
+                if (c.HasChildren)
+                {
+                    ComboBox found = FindDroppedDownCombo(c);
+                    if (found != null) return found;
                 }
             }
-        }
-
-        private static string[] GetTabSettingKeys(string tabKey)
-        {
-            if (tabKey == "bh") return new string[] { "bh_closed_color", "bh_scope" };
-            if (tabKey == "inset") return new string[] { "inset_dist", "inset_color", "inset_layer", "inset_scope" };
-            if (tabKey == "cut") return new string[] { "cut_over_mm", "cut_layer" };
-            if (tabKey == "align")
-            {
-                return new string[]
-                {
-                    "align_layer", "align_unlabeled_mode", "align_auto_label_color",
-                    "align_auto_label_prefix", "align_expand_quantity", "align_quantity_units",
-                    "align_top_offset", "align_bottom_offset", "align_left_offset", "align_right_offset",
-                };
-            }
-            if (tabKey == "layout")
-            {
-                return new string[]
-                {
-                    "layout_layer", "frame_layer", "layout_pack_mode", "layout_pian_features",
-                    "layout_customer", "layout_material", "layout_quantity",
-                    "layout_customers_list", "layout_materials_list", "layout_quantities_list",
-                    "board_w", "board_h", "left_margin", "right_margin", "top_margin", "bottom_margin",
-                    "piece_gap", "label_gap", "label_col_gap", "label_row_gap", "board_gap", "board_offset_x",
-                };
-            }
-            if (tabKey == "dimension")
-            {
-                return new string[]
-                {
-                    "dimension_layer", "dimension_color", "dimension_text_height",
-                    "dimension_decimals", "dimension_offset", "dimension_mode",
-                };
-            }
-            if (tabKey == "overlap") return new string[] { "overlap_confirm" };
-            if (tabKey == "clean_impurity")
-            {
-                return new string[]
-                {
-                    "clean_layer", "clean_scope", "clean_color",
-                    "clean_prompt_delete", "clean_impurity_hotkey",
-                };
-            }
-            return new string[0];
+            return null;
         }
 
         private void OnFormKeyDown(object sender, KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Escape)
             {
+                ComboBox openCombo = FindDroppedDownCombo(this);
+                if (openCombo != null)
+                {
+                    openCombo.DroppedDown = false;
+                    e.SuppressKeyPress = true;
+                    e.Handled = true;
+                    return;
+                }
                 e.SuppressKeyPress = true;
                 SaveAndClose();
+            }
+            else if (e.Control && (e.KeyCode == Keys.D0 || e.KeyCode == Keys.NumPad0))
+            {
+                e.SuppressKeyPress = true;
+                e.Handled = true;
+                SelectPage(0);
             }
             else if (e.Control && e.KeyCode == Keys.S)
             {
@@ -992,6 +948,10 @@ namespace PureCS.Ui
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
+            if (_validationBar != null && !_validationBar.IsDisposed && _validationBar.Visible)
+            {
+                UpdateValidationBarHeight();
+            }
             if (_navScrollPanel != null && !_navScrollPanel.IsDisposed)
             {
                 LayoutNavEntries();
@@ -1034,6 +994,12 @@ namespace PureCS.Ui
                     _bodyRow.BackColor = _pal.Bg;
                     _navContainer.BackColor = _pal.RailBg;
                     _navSearchHost.ApplyTheme(_pal);
+                    if (_navSearchClearBtn != null && !_navSearchClearBtn.IsDisposed)
+                    {
+                        _navSearchClearBtn.Palette = _pal;
+                        _navSearchClearBtn.BackColor = _pal.InputBg;
+                        _navSearchClearBtn.Invalidate();
+                    }
                     _navScrollPanel.BackColor = _pal.RailBg;
                     _navDivider.BackColor = _pal.Divider;
                     _pageStackPanel.BackColor = _pal.Bg;
@@ -1127,30 +1093,6 @@ namespace PureCS.Ui
         private void OnGlobalFontScaleChanged(object sender, EventArgs e)
         {
             Win32WindowHelper.PostUiSafe(this, delegate { RefreshFonts(); });
-        }
-
-        private void RefreshSwatchesForPage(int pageIndex)
-        {
-            if (pageIndex < 0 || pageIndex >= _pageHosts.Count) return;
-            Control host = _pageHosts[pageIndex];
-            for (int i = 0; i < _swatches.Count; i++)
-            {
-                if (IsDescendantOf(_swatches[i].Swatch, host))
-                {
-                    UpdateSwatch(_swatches[i]);
-                }
-            }
-        }
-
-        private static bool IsDescendantOf(Control child, Control ancestor)
-        {
-            Control cur = child;
-            while (cur != null)
-            {
-                if (cur == ancestor) return true;
-                cur = cur.Parent;
-            }
-            return false;
         }
 
         protected override void Dispose(bool disposing)

@@ -222,7 +222,7 @@ namespace PureCS.Ui.Jdpaint
             Label footerHint = new Label();
             footerHint.Dock = DockStyle.Fill;
             footerHint.TextAlign = ContentAlignment.MiddleLeft;
-            footerHint.Text = "方案自动原子保存至 schemes.json（含 .bak 备份与损坏隔离）；不会改动 AutoCAD 图纸。";
+            footerHint.Text = "方案会自动保存到本地并保留备份；不会改动 AutoCAD 图纸。";
 
             _closeBtn = new RoundedButton();
             _closeBtn.Text = "关闭";
@@ -837,7 +837,7 @@ namespace PureCS.Ui.Jdpaint
                 RefreshSchemeList(s.Name);
                 _deleteBtn.Enabled = true;
                 RefreshVerifyPreview();
-                SetBanner("已保存方案“" + s.Name + "”至 schemes.json。", false);
+                SetBanner("已保存方案“" + s.Name + "”。", false);
                 RaiseSchemesUpdated();
             }
             catch (Exception ex)
@@ -895,14 +895,14 @@ namespace PureCS.Ui.Jdpaint
             }
             if (PathTemplateWizardOps.WizardBridge == null)
             {
-                SetBanner("精雕路径向导桥接尚未注册，暂不能直接写入精雕模板。", true);
-                _controller.EmitLog("同步到精雕模板已跳过：PathTemplateWizardOps.WizardBridge 尚未注册。");
+                SetBanner("当前暂未连接精雕设置窗口，无法直接写入精雕模板。", true);
+                _controller.EmitLog("同步到精雕模板已跳过：未连接精雕设置窗口。");
                 return;
             }
             ToolLibrary library = _controller.Library;
             if (library == null)
             {
-                SetBanner("真实刀具库 ToolLib.tst 尚未加载，不能写入精雕模板。", true);
+                SetBanner("尚未读取到精雕刀具库，无法写入精雕模板。", true);
                 return;
             }
             Scheme scheme;

@@ -223,6 +223,20 @@ namespace PureCS.Ui
             }
         }
 
+        private void UpdateValidationBarHeight()
+        {
+            if (_validationBar == null || _validationBar.IsDisposed || _validationLabel == null || _validationLabel.IsDisposed) return;
+            if (!_validationBar.Visible || string.IsNullOrEmpty(_validationLabel.Text)) return;
+            int barW = _validationBar.Width > S(100) ? _validationBar.Width : (ClientSize.Width > S(120) ? ClientSize.Width : S(800));
+            int availW = Math.Max(S(200), barW - _validationBar.Padding.Horizontal - S(4));
+            Size measured = TextRenderer.MeasureText(
+                _validationLabel.Text,
+                _validationLabel.Font,
+                new Size(availW, int.MaxValue),
+                TextFormatFlags.WordBreak);
+            _validationBar.Height = Math.Max(S(30), measured.Height + _validationBar.Padding.Vertical + S(8));
+        }
+
         private void SetValidationError(string message)
         {
             if (string.IsNullOrEmpty(message))
@@ -232,14 +246,23 @@ namespace PureCS.Ui
             }
             else
             {
-                _validationBar.Visible = true;
+                _validationLabel.AutoEllipsis = false;
                 _validationLabel.Text = ChineseErrorFormatter.FormatMessage("", message);
+                _validationBar.Visible = true;
+                UpdateValidationBarHeight();
             }
         }
 
         public bool ValidateSettings(Dictionary<string, object> values, out string errorTabKey, out string errorMessage)
         {
+            string errCtrlKey;
+            return ValidateSettingsInternal(values, out errorTabKey, out errCtrlKey, out errorMessage);
+        }
+
+        private bool ValidateSettingsInternal(Dictionary<string, object> values, out string errorTabKey, out string errorControlKey, out string errorMessage)
+        {
             errorTabKey = "";
+            errorControlKey = "";
             errorMessage = "";
             try
             {
@@ -248,6 +271,7 @@ namespace PureCS.Ui
             catch (ArgumentException ex)
             {
                 errorTabKey = "inset";
+                errorControlKey = "inset_dist";
                 errorMessage = ChineseErrorFormatter.Format("", ex);
                 return false;
             }
@@ -259,6 +283,7 @@ namespace PureCS.Ui
             catch (ArgumentException ex)
             {
                 errorTabKey = "cut";
+                errorControlKey = "cut_over_mm";
                 errorMessage = ChineseErrorFormatter.Format("", ex);
                 return false;
             }
@@ -274,6 +299,7 @@ namespace PureCS.Ui
                 catch (ArgumentException ex)
                 {
                     errorTabKey = LayerTabForKey(spec.Key);
+                    errorControlKey = spec.Key;
                     errorMessage = ChineseErrorFormatter.Format("", ex);
                     return false;
                 }
@@ -292,10 +318,19 @@ namespace PureCS.Ui
             catch (ArgumentException ex)
             {
                 errorTabKey = "dimension";
+                string msg = ex.Message ?? "";
+                if (msg.IndexOf("字高", StringComparison.Ordinal) >= 0 || msg.IndexOf("高度", StringComparison.Ordinal) >= 0)
+                {
+                    errorControlKey = "dimension_text_height";
+                }
+                else if (msg.IndexOf("距离", StringComparison.Ordinal) >= 0 || msg.IndexOf("偏移", StringComparison.Ordinal) >= 0)
+                {
+                    errorControlKey = "dimension_offset";
+                }
                 errorMessage = ChineseErrorFormatter.Format("", ex);
                 return false;
             }
-            if (!ValidateAlignAndLayoutNumbers(values, out errorTabKey, out errorMessage))
+            if (!ValidateAlignAndLayoutNumbers(values, out errorTabKey, out errorControlKey, out errorMessage))
             {
                 return false;
             }
@@ -316,9 +351,10 @@ namespace PureCS.Ui
             return true;
         }
 
-        private static bool ValidateAlignAndLayoutNumbers(Dictionary<string, object> values, out string errorTabKey, out string errorMessage)
+        private static bool ValidateAlignAndLayoutNumbers(Dictionary<string, object> values, out string errorTabKey, out string errorControlKey, out string errorMessage)
         {
             errorTabKey = "";
+            errorControlKey = "";
             errorMessage = "";
             for (int i = 0; i < SettingsSchema.ALIGN_PARAMS.Length; i++)
             {
@@ -329,6 +365,7 @@ namespace PureCS.Ui
                     || double.IsNaN(v) || double.IsInfinity(v) || v < 0.0)
                 {
                     errorTabKey = "align";
+                    errorControlKey = sp.Key;
                     errorMessage = sp.Label + "必须是大于等于 0 的数字。";
                     return false;
                 }
@@ -342,18 +379,21 @@ namespace PureCS.Ui
                     || double.IsNaN(v) || double.IsInfinity(v))
                 {
                     errorTabKey = "layout";
+                    errorControlKey = sp.Key;
                     errorMessage = sp.Label + "必须是有效数字。";
                     return false;
                 }
                 if ((sp.Key == "board_w" || sp.Key == "board_h") && v <= 0.0)
                 {
                     errorTabKey = "layout";
+                    errorControlKey = sp.Key;
                     errorMessage = sp.Label + "必须大于 0。";
                     return false;
                 }
                 if (v < 0.0)
                 {
                     errorTabKey = "layout";
+                    errorControlKey = sp.Key;
                     errorMessage = sp.Label + "不能为负数。";
                     return false;
                 }
@@ -385,8 +425,10 @@ namespace PureCS.Ui
         {
             Dictionary<string, object> collected = CollectSettings();
             string errTab;
-            if (!ValidateSettings(collected, out errTab, out errorMessage))
+            string errCtrlKey;
+            if (!ValidateSettingsInternal(collected, out errTab, out errCtrlKey, out errorMessage))
             {
+                ClearAllInputErrors();
                 SetValidationError(errorMessage);
                 SetAutoSaveBadge("待输入有效值", "warning");
                 ClearDirtyDots();
@@ -395,8 +437,10 @@ namespace PureCS.Ui
                 {
                     SelectPageByKey(errTab);
                 }
+                HighlightErrorInput(errCtrlKey, switchPageOnError);
                 return false;
             }
+            ClearAllInputErrors();
             SetValidationError("");
             _workingSettings = CloneSettingsDict(collected);
             _snapshotSettings = CloneSettingsDict(collected);

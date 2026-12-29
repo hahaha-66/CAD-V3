@@ -409,7 +409,7 @@ namespace PureCS.Ui.Jdpaint
                     {
                         EmitLog(string.Format(
                             CultureInfo.InvariantCulture,
-                            "已从本地 Method.mth 刷新 {0} 个精雕模板（未打断精雕窗口）。",
+                            "已从本地模板库刷新 {0} 个精雕模板（未打断精雕窗口）。",
                             res.Choices.Count));
                     }
                     return;
@@ -449,8 +449,8 @@ namespace PureCS.Ui.Jdpaint
             }
             if (PathTemplateWizardOps.WizardBridge == null)
             {
-                SetRunStatus("当前精雕向导桥接尚未注册，暂不能执行实机只读核对。", STATUS_WARNING);
-                EmitLog("核对精雕已跳过：PathTemplateWizardOps.WizardBridge 尚未注册。");
+                SetRunStatus("当前暂未连接精雕设置窗口，暂时无法核对模板参数。", STATUS_WARNING);
+                EmitLog("核对精雕已跳过：未连接精雕设置窗口。");
                 return;
             }
             ToolLibrary lib = _library;
@@ -660,7 +660,7 @@ namespace PureCS.Ui.Jdpaint
             advice.Title = "精雕同色出刀路：任务执行出错";
             advice.Reason = "精雕刀路生成失败：" + shortErr;
             advice.Steps.Add("确认 JDPaint 5.21 已打开图纸并选中至少 1 个图形；");
-            advice.Steps.Add("在参数设置中刷新精雕模板库 Method.mth 与刀具库 ToolLib.tst；");
+            advice.Steps.Add("在参数设置中重新检测精雕模板库与刀具库；");
             advice.Steps.Add("点击下方“查看运行日志”查看详细排查信息。");
             advice.TechnicalDetail = shortErr;
             advice.Severity = "danger";

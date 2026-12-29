@@ -203,7 +203,7 @@ namespace PureCS.Ui
                 return;
             }
             bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-            using (SolidBrush br = new SolidBrush(selected ? pal.AccentSoft : pal.InputBg))
+            using (SolidBrush br = new SolidBrush(selected ? pal.RailActBg : pal.InputBg))
             {
                 e.Graphics.FillRectangle(br, e.Bounds);
             }
@@ -256,6 +256,7 @@ namespace PureCS.Ui
         private ThemePalette _pal;
         private int _cornerRadius = 6;
         private bool _innerFocused;
+        private bool _hasError;
 
         public ModernTextBoxHost()
         {
@@ -289,6 +290,7 @@ namespace PureCS.Ui
 
         public TextBox InnerTextBox { get { return _inner; } }
         public int CornerRadius { get { return _cornerRadius; } set { _cornerRadius = value < 0 ? 0 : value; Invalidate(); } }
+        public bool HasError { get { return _hasError; } set { if (_hasError != value) { _hasError = value; Invalidate(); } } }
         public override string Text { get { return _inner.Text; } set { _inner.Text = value ?? ""; } }
 
         public string UnitText
@@ -325,7 +327,7 @@ namespace PureCS.Ui
             UiDrawHelper.ConfigureHighQuality(e.Graphics);
             Rectangle box = new Rectangle(0, 0, Math.Max(1, Width - 1), Math.Max(1, Height - 1));
             UiDrawHelper.FillRoundedRect(e.Graphics, Enabled ? pal.InputBg : pal.SurfaceAlt, box, _cornerRadius);
-            Color bd = !Enabled ? pal.Divider : (_innerFocused ? pal.Accent : pal.CardBorder);
+            Color bd = !Enabled ? pal.Divider : (_hasError ? pal.Danger : (_innerFocused ? pal.Accent : pal.CardBorder));
             UiDrawHelper.DrawRoundedRect(e.Graphics, bd, box, _cornerRadius, 1.0f);
         }
     }
