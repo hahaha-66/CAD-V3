@@ -21,66 +21,80 @@ namespace PureCS.Ui.Jdpaint
     }
 
     /// <summary>
-    /// Embedded JDPaint 5.21 home workspace panel mounted into MainForm via SetJdpaintHomeControl.
-    /// Noise-reduced modern layout:
-    /// - 2 compact top vector-icon task cards (108px, shadow, rounded, deduplicated chip bar)
-    /// - Grouped SurfaceCard control strip with single lightweight accent button
-    /// - Borderless 2x2 SurfaceCard process summary grid + calm empty state
-    /// - Auto-hiding busy/error run bar so idle state shows only MainForm's global status bar
-    /// Compatible with Windows XP (800x600 safe) and C# 2.0 / .NET 2.0.
+    /// Narrow-bar near-sighted-friendly JDPaint 5.21 home workspace panel.
+    /// Layout:
+    /// - Top card: connection dot + [<] template combo [>] + primary [设起点并生成刀路 (Alt+左键)]
+    /// - Mid zone: 2x2 high-contrast safety-critical numeric dashboard
+    /// - Lower zone: 3 compact process summary rows + 2x2 action buttons + 2 utility buttons
+    /// - Transient busy/error run bar hidden while idle
+    /// Compatible with Windows XP and C# 2.0 / .NET 2.0.
     /// </summary>
     public sealed partial class JdpaintHomePanel : UserControl
     {
-        private const int OUTER_PAD = 12;
-        private const int CARD_GAP = 12;
-        private const int CARDS_HEIGHT = 108;
+        private const int OUTER_PAD = 8;
+        private const int SECTION_GAP = 6;
 
         private readonly JdpaintWorkspaceController _controller;
         private readonly float _dpiScale;
         private ThemePalette _pal;
         private string _lastAppliedFontScale = null;
+        private bool _suppressComboEvent = false;
+        private string _connDisplayText = "未检测到窗口";
+        private Color _connDotColor = Color.Gray;
+        private string _triggerBadgeText = "Alt+左键";
+        private string _triggerBadgeKind = "enabled";
+
         private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
-        private float Sf(float px) { return px * _dpiScale; }
 
         private JdpaintFloatingBarForm _floatingBar;
         private JdpaintSchemeEditorForm _schemeEditor;
         private MainForm _hostMainForm;
 
-        private Panel _cardsRow;
-        private JdpaintTaskCard _cardGenerate;
-        private JdpaintTaskCard _cardFloatingBar;
+        private Panel _scrollHost;
+        private Panel _contentHost;
+        private ToolTip _toolTip;
 
-        private SurfaceCard _controlStrip;
-        private Color _connDotColor = Color.Gray;
-        private int _connDotCenterY = 20;
-        private bool _drawGroupDivider = false;
-        private int _groupDividerX = 0;
-        private int _groupDividerTop = 8;
-        private int _groupDividerBottom = 30;
+        // Top card
+        private SurfaceCard _topCard;
+        private Panel _statusRow;
+        private Panel _connDotBox;
         private Label _connTextLabel;
-        private RoundedButton _probeBtn;
-        private RoundedButton _hotkeyToggleBtn;
-        private RoundedButton _refreshTplBtn;
+        private Panel _triggerBadgeBox;
+        private Panel _selectorRow;
+        private RoundedButton _prevTplBtn;
+        private ModernComboBox _tplCombo;
+        private RoundedButton _nextTplBtn;
+        private RoundedButton _generateBtn;
+
+        // 2x2 safety dashboard
+        private Panel _dashHost;
+        private SurfaceCard[] _dashCards = new SurfaceCard[4];
+        private Label[] _dashTitles = new Label[4];
+        private Label[] _dashValues = new Label[4];
+
+        // 3 compact summary rows
+        private SurfaceCard _summaryCard;
+        private Label[] _sumLabels = new Label[3];
+        private Label[] _sumValues = new Label[3];
+
+        // 2x2 action buttons + 2 bottom utility buttons
+        private Panel _actionsHost;
+        private RoundedButton _floatingBtn;
         private RoundedButton _calibrateBtn;
         private RoundedButton _schemeEditorBtn;
+        private RoundedButton _hotkeyToggleBtn;
+        private Panel _utilHost;
+        private RoundedButton _refreshTplBtn;
         private RoundedButton _settingsBtn;
 
-        private Panel _previewSection;
-        private Panel _previewHeader;
-        private Label _previewTitleLabel;
-        private Panel _previewTplPill;
-        private string _previewTplName = "";
-        private Label _previewCountLabel;
-        private Panel _previewBody;
-        private TableLayoutPanel _previewTable;
-        private ToolTip _previewTip;
-
+        // Transient run bar (only visible when busy / warning / danger)
         private Panel _runBarDivider;
         private Panel _runBar;
         private Label _runStatusLabel;
         private RoundedButton _cancelBtn;
 
-        private ContextMenuStrip _templateMenu;
+        private string _generateChipCache = "";
+        private string _floatingBadgeCache = "已开启";
 
         public event EventHandler<JdpaintSettingsTabEventArgs> SettingsTabRequested;
         public event EventHandler FloatingBarToggled;
@@ -95,11 +109,10 @@ namespace PureCS.Ui.Jdpaint
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
             DoubleBuffered = true;
             AutoScaleMode = AutoScaleMode.None;
-            Padding = new Padding(S(OUTER_PAD), S(OUTER_PAD), S(OUTER_PAD), 0);
 
             BuildLayout();
             SyncFromController();
-            RebuildPreviewUi(_controller.LastPreview);
+            UpdateDashboardFromPreview(_controller.LastPreview);
             ApplyTheme(_pal);
 
             _controller.StateChanged += OnControllerSyncEvent;
@@ -115,8 +128,8 @@ namespace PureCS.Ui.Jdpaint
         public JdpaintWorkspaceController Controller { get { return _controller; } }
         public JdpaintFloatingBarForm FloatingBar { get { return _floatingBar; } }
         public JdpaintSchemeEditorForm SchemeEditor { get { return _schemeEditor; } }
-        public string GenerateCardChipText { get { return _cardGenerate != null ? _cardGenerate.ChipText : ""; } }
-        public string FloatingBarCardBadgeText { get { return _cardFloatingBar != null ? _cardFloatingBar.RightBadgeText : ""; } }
+        public string GenerateCardChipText { get { return _generateChipCache; } }
+        public string FloatingBarCardBadgeText { get { return _floatingBadgeCache; } }
         public string ConnectionText { get { return _connTextLabel != null ? _connTextLabel.Text : ""; } }
 
         public void AttachHostMainForm(MainForm mainForm)
@@ -125,11 +138,29 @@ namespace PureCS.Ui.Jdpaint
             _controller.AttachMainForm(mainForm);
         }
 
+        private static int GetTierPx(int stdPx, int largePx, int xlargePx)
+        {
+            string s = ThemePalette.ActiveFontScale;
+            if (s == ThemePalette.FONT_SCALE_XLARGE) return xlargePx;
+            if (s == ThemePalette.FONT_SCALE_STANDARD) return stdPx;
+            return largePx;
+        }
+
+        private static float GetTierPt(float stdPt, float largePt, float xlargePt)
+        {
+            string s = ThemePalette.ActiveFontScale;
+            if (s == ThemePalette.FONT_SCALE_XLARGE) return xlargePt;
+            if (s == ThemePalette.FONT_SCALE_STANDARD) return stdPt;
+            return largePt;
+        }
+
         private void BuildLayout()
         {
-            _previewTip = new ToolTip();
+            _toolTip = new ToolTip();
+            _toolTip.InitialDelay = 380;
+            _toolTip.ReshowDelay = 160;
 
-            // Transient bottom run bar (hidden when idle to avoid double bottom bars)
+            // Transient bottom run bar
             _runBar = new Panel();
             _runBar.Dock = DockStyle.Bottom;
             _runBar.Height = S(34);
@@ -137,145 +168,164 @@ namespace PureCS.Ui.Jdpaint
             _runBar.Visible = false;
             Win32WindowHelper.EnableDoubleBuffer(_runBar);
 
-            _cancelBtn = MakeStripButton("取消任务", UiButtonVariant.Danger, delegate { _controller.RequestCancel(); });
+            _cancelBtn = MakeBtn("取消任务", UiButtonVariant.Danger, delegate { _controller.RequestCancel(); });
             _cancelBtn.Dock = DockStyle.Right;
-            _cancelBtn.Width = S(84);
+            _cancelBtn.Width = S(78);
             _cancelBtn.Visible = false;
 
-            _runStatusLabel = MakeLabel(_controller.RunStatusText, null, ContentAlignment.MiddleLeft, _pal.InfoFg, _pal.StatusBg, null);
+            _runStatusLabel = MakeLabel(_controller.RunStatusText, ContentAlignment.MiddleLeft, _pal.InfoFg, _pal.StatusBg);
             _runStatusLabel.Dock = DockStyle.Fill;
             _runStatusLabel.AutoEllipsis = true;
             _runBar.Controls.Add(_runStatusLabel);
             _runBar.Controls.Add(_cancelBtn);
 
-            _runBarDivider = MakeTopSpacer(1);
+            _runBarDivider = new Panel();
             _runBarDivider.Dock = DockStyle.Bottom;
+            _runBarDivider.Height = 1;
             _runBarDivider.Visible = false;
 
-            // Top row: 2 compact side-by-side vector-icon cards (108px)
-            _cardsRow = new Panel();
-            _cardsRow.Dock = DockStyle.Top;
-            _cardsRow.Height = S(CARDS_HEIGHT);
-            _cardsRow.Resize += delegate { RelayoutCards(); };
-            Win32WindowHelper.EnableDoubleBuffer(_cardsRow);
+            // Scroll host
+            _scrollHost = new Panel();
+            _scrollHost.Dock = DockStyle.Fill;
+            _scrollHost.AutoScroll = true;
+            _scrollHost.Resize += delegate { RelayoutAll(); };
+            Win32WindowHelper.EnableDoubleBuffer(_scrollHost);
 
-            _cardGenerate = new JdpaintTaskCard("generate", "1", "设起点并生成刀路", "toolpath", true);
-            _cardGenerate.CardClicked += delegate { OnGenerateCardClicked(); };
-            _cardGenerate.GearClicked += delegate { RaiseSettingsTab("jdp.hotkey"); };
-            _cardGenerate.ChipClicked += delegate(object s, JdpaintChipClickEventArgs e) { OpenTemplateQuickMenu(e.ScreenBounds); };
+            _contentHost = new Panel();
+            _contentHost.Location = Point.Empty;
+            Win32WindowHelper.EnableDoubleBuffer(_contentHost);
+            _scrollHost.Controls.Add(_contentHost);
 
-            _cardFloatingBar = new JdpaintTaskCard("floating_bar", "2", "模板悬浮窗", "template_list", false);
-            _cardFloatingBar.CardClicked += delegate { ToggleFloatingBar(true); };
-            _cardFloatingBar.GearClicked += delegate { RaiseSettingsTab("jdp.method"); };
+            // 1. Top card: status + template switcher + primary button
+            _topCard = new SurfaceCard();
+            _topCard.CornerRadius = S(9);
+            _topCard.ShowShadow = false;
 
-            _cardsRow.Controls.Add(_cardGenerate);
-            _cardsRow.Controls.Add(_cardFloatingBar);
+            _statusRow = new Panel();
+            Win32WindowHelper.EnableDoubleBuffer(_statusRow);
 
-            // Control strip: light SurfaceCard with status indicator + 2 logical button groups
-            _controlStrip = new SurfaceCard();
-            _controlStrip.Dock = DockStyle.Top;
-            _controlStrip.Height = S(40);
-            _controlStrip.CornerRadius = S(8);
-            _controlStrip.ShowShadow = false;
-            _controlStrip.Resize += delegate { LayoutControlStrip(); };
-            _controlStrip.Paint += OnControlStripPaint;
+            _connDotBox = new Panel();
+            _connDotBox.Paint += OnConnDotPaint;
+            Win32WindowHelper.EnableDoubleBuffer(_connDotBox);
 
-            _connDotColor = _pal.Hint;
-            _connTextLabel = MakeLabel("未检测到窗口", null, ContentAlignment.MiddleLeft, _pal.Muted, _pal.CardBg, null);
+            _connTextLabel = MakeLabel(_connDisplayText, ContentAlignment.MiddleLeft, _pal.Muted, _pal.CardBg);
             _connTextLabel.AutoEllipsis = true;
 
-            _probeBtn = MakeStripButton("检测", UiButtonVariant.Ghost, delegate { _controller.RefreshJdpaintStatusAsync(true); });
-            _hotkeyToggleBtn = MakeStripButton("暂停触发", UiButtonVariant.Secondary, delegate { _controller.ToggleHotkeyPause(); });
-            _refreshTplBtn = MakeStripButton("刷新模板", UiButtonVariant.Ghost, delegate { _controller.ReadNativeTemplates(false, false); });
-            _calibrateBtn = MakeStripButton("核对精雕", UiButtonVariant.Soft, delegate { _controller.CalibrateNativeTemplate(); });
-            _schemeEditorBtn = MakeStripButton("方案编辑", UiButtonVariant.Ghost, delegate { OpenSchemeEditor(); });
-            _settingsBtn = MakeStripButton("精雕设置", UiButtonVariant.Ghost, delegate { RaiseSettingsTab("jdp.hotkey"); });
+            _triggerBadgeBox = new Panel();
+            _triggerBadgeBox.Paint += OnTriggerBadgePaint;
+            Win32WindowHelper.EnableDoubleBuffer(_triggerBadgeBox);
 
-            _controlStrip.Controls.AddRange(new Control[] {
-                _connTextLabel, _probeBtn, _hotkeyToggleBtn, _refreshTplBtn, _calibrateBtn, _schemeEditorBtn, _settingsBtn
+            _statusRow.Controls.Add(_connDotBox);
+            _statusRow.Controls.Add(_connTextLabel);
+            _statusRow.Controls.Add(_triggerBadgeBox);
+
+            _selectorRow = new Panel();
+            Win32WindowHelper.EnableDoubleBuffer(_selectorRow);
+
+            _prevTplBtn = new RoundedButton();
+            _prevTplBtn.Text = "";
+            _prevTplBtn.IconName = "chevron_left";
+            _prevTplBtn.IconSize = S(11);
+            _prevTplBtn.Variant = UiButtonVariant.Secondary;
+            _prevTplBtn.CornerRadius = S(6);
+            _prevTplBtn.Click += delegate { StepTemplate(-1); };
+
+            _nextTplBtn = new RoundedButton();
+            _nextTplBtn.Text = "";
+            _nextTplBtn.IconName = "chevron_right";
+            _nextTplBtn.IconSize = S(11);
+            _nextTplBtn.Variant = UiButtonVariant.Secondary;
+            _nextTplBtn.CornerRadius = S(6);
+            _nextTplBtn.Click += delegate { StepTemplate(1); };
+
+            _tplCombo = new ModernComboBox();
+            _tplCombo.IntegralHeight = false;
+            _tplCombo.MaxDropDownItems = 12;
+            _tplCombo.SelectedIndexChanged += OnTemplateComboChanged;
+
+            _selectorRow.Controls.Add(_prevTplBtn);
+            _selectorRow.Controls.Add(_tplCombo);
+            _selectorRow.Controls.Add(_nextTplBtn);
+
+            _generateBtn = MakeBtn("设起点并生成刀路 (Alt+左键)", UiButtonVariant.Primary, delegate { OnGenerateClicked(); });
+            _generateBtn.CornerRadius = S(7);
+
+            _topCard.Controls.Add(_statusRow);
+            _topCard.Controls.Add(_selectorRow);
+            _topCard.Controls.Add(_generateBtn);
+
+            // 2. 2x2 Safety-critical numeric dashboard
+            _dashHost = new Panel();
+            Win32WindowHelper.EnableDoubleBuffer(_dashHost);
+            string[] metricTitles = new string[] { "加工深度", "当前刀具", "切削直径", "转速/进给" };
+            for (int i = 0; i < 4; i++)
+            {
+                SurfaceCard card = new SurfaceCard();
+                card.CornerRadius = S(8);
+                card.ShowShadow = false;
+                Label t = MakeLabel(metricTitles[i], ContentAlignment.MiddleCenter, _pal.Muted, _pal.CardBg);
+                Label v = MakeLabel("--", ContentAlignment.MiddleCenter, (i % 2 == 0) ? _pal.Accent : _pal.AuxAccent, _pal.CardBg);
+                v.AutoEllipsis = true;
+                card.Controls.Add(v);
+                card.Controls.Add(t);
+                _dashCards[i] = card;
+                _dashTitles[i] = t;
+                _dashValues[i] = v;
+                _dashHost.Controls.Add(card);
+            }
+
+            // 3. Compact 3-row key process summary
+            _summaryCard = new SurfaceCard();
+            _summaryCard.CornerRadius = S(8);
+            _summaryCard.ShowShadow = false;
+            string[] sumKeys = new string[] { "半径补偿", "走刀方向", "表面高度/余量" };
+            for (int i = 0; i < 3; i++)
+            {
+                Label k = MakeLabel(sumKeys[i], ContentAlignment.MiddleLeft, _pal.Muted, _pal.CardBg);
+                Label v = MakeLabel("--", ContentAlignment.MiddleRight, _pal.Text, _pal.CardBg);
+                v.AutoEllipsis = true;
+                _sumLabels[i] = k;
+                _sumValues[i] = v;
+                _summaryCard.Controls.Add(k);
+                _summaryCard.Controls.Add(v);
+            }
+
+            // 4. 2x2 large action buttons + 2 bottom utility buttons
+            _actionsHost = new Panel();
+            Win32WindowHelper.EnableDoubleBuffer(_actionsHost);
+            _floatingBtn = MakeBtn("模板悬浮窗", UiButtonVariant.Soft, delegate { ToggleFloatingBar(true); });
+            _calibrateBtn = MakeBtn("核对精雕", UiButtonVariant.Soft, delegate { _controller.CalibrateNativeTemplate(); });
+            _schemeEditorBtn = MakeBtn("方案编辑", UiButtonVariant.Secondary, delegate { OpenSchemeEditor(); });
+            _hotkeyToggleBtn = MakeBtn("暂停触发", UiButtonVariant.Secondary, delegate { _controller.ToggleHotkeyPause(); });
+            _actionsHost.Controls.AddRange(new Control[] { _floatingBtn, _calibrateBtn, _schemeEditorBtn, _hotkeyToggleBtn });
+
+            _utilHost = new Panel();
+            Win32WindowHelper.EnableDoubleBuffer(_utilHost);
+            _refreshTplBtn = MakeBtn("刷新模板", UiButtonVariant.Secondary, delegate { _controller.ReadNativeTemplates(false, false); });
+            _settingsBtn = MakeBtn("精雕设置", UiButtonVariant.Secondary, delegate { RaiseSettingsTab("jdp.hotkey"); });
+            _utilHost.Controls.Add(_refreshTplBtn);
+            _utilHost.Controls.Add(_settingsBtn);
+
+            _contentHost.Controls.AddRange(new Control[] {
+                _topCard, _dashHost, _summaryCard, _actionsHost, _utilHost
             });
 
-            // Lower section: borderless header + 2x2 SurfaceCard process summary grid
-            _previewSection = new Panel();
-            _previewSection.Dock = DockStyle.Fill;
-            Win32WindowHelper.EnableDoubleBuffer(_previewSection);
-
-            _previewHeader = new Panel();
-            _previewHeader.Dock = DockStyle.Top;
-            _previewHeader.Height = S(30);
-            _previewHeader.Resize += delegate { LayoutPreviewHeader(); };
-            Win32WindowHelper.EnableDoubleBuffer(_previewHeader);
-
-            _previewTitleLabel = MakeLabel("当前方案工艺摘要", null, ContentAlignment.MiddleLeft, _pal.Text, _pal.Bg, null);
-            _previewTitleLabel.AutoSize = true;
-
-            _previewTplPill = new Panel();
-            _previewTplPill.Height = S(20);
-            _previewTplPill.Visible = false;
-            _previewTplPill.Paint += OnTemplatePillPaint;
-            Win32WindowHelper.EnableDoubleBuffer(_previewTplPill);
-
-            _previewCountLabel = MakeLabel("", null, ContentAlignment.MiddleRight, _pal.Muted, _pal.Bg, null);
-            _previewCountLabel.Dock = DockStyle.Right;
-            _previewCountLabel.Width = S(120);
-            _previewCountLabel.AutoEllipsis = true;
-
-            _previewHeader.Controls.Add(_previewCountLabel);
-            _previewHeader.Controls.Add(_previewTplPill);
-            _previewHeader.Controls.Add(_previewTitleLabel);
-
-            _previewBody = new Panel();
-            _previewBody.Dock = DockStyle.Fill;
-            _previewBody.AutoScroll = true;
-            _previewBody.Padding = new Padding(0, S(2), 0, S(8));
-            Win32WindowHelper.EnableDoubleBuffer(_previewBody);
-
-            _previewTable = new TableLayoutPanel();
-            _previewTable.Dock = DockStyle.Top;
-            _previewTable.AutoSize = true;
-            _previewTable.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            _previewTable.ColumnCount = 2;
-            _previewTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50.0f));
-            _previewTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50.0f));
-
-            _previewBody.Controls.Add(_previewTable);
-            _previewSection.Controls.Add(_previewBody);
-            _previewSection.Controls.Add(_previewHeader);
-
-            Controls.Add(_previewSection);
-            Controls.Add(MakeTopSpacer(S(10)));
-            Controls.Add(_controlStrip);
-            Controls.Add(MakeTopSpacer(S(8)));
-            Controls.Add(_cardsRow);
+            Controls.Add(_scrollHost);
             Controls.Add(_runBarDivider);
             Controls.Add(_runBar);
-
-            LayoutControlStrip();
-            LayoutPreviewHeader();
-            RelayoutCards();
         }
 
-        private static Panel MakeTopSpacer(int height)
-        {
-            Panel p = new Panel();
-            p.Dock = DockStyle.Top;
-            p.Height = height;
-            return p;
-        }
-
-        private static Label MakeLabel(string text, string tag, ContentAlignment align, Color fg, Color bg, Font font)
+        private static Label MakeLabel(string text, ContentAlignment align, Color fg, Color bg)
         {
             Label lbl = new Label();
             lbl.Text = text ?? "";
-            if (tag != null) lbl.Tag = tag;
             lbl.TextAlign = align;
             lbl.ForeColor = fg;
             lbl.BackColor = bg;
-            if (font != null) lbl.Font = font;
             return lbl;
         }
 
-        private RoundedButton MakeStripButton(string text, UiButtonVariant variant, EventHandler onClick)
+        private RoundedButton MakeBtn(string text, UiButtonVariant variant, EventHandler onClick)
         {
             RoundedButton btn = new RoundedButton();
             btn.Text = text;
@@ -285,146 +335,181 @@ namespace PureCS.Ui.Jdpaint
             return btn;
         }
 
-        private void OnControlStripPaint(object sender, PaintEventArgs e)
+        private void OnConnDotPaint(object sender, PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            SmoothingMode oldSmooth = g.SmoothingMode;
+            g.Clear(_pal.CardBg);
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            int d = S(9);
+            using (SolidBrush br = new SolidBrush(_connDotColor))
+            {
+                g.FillEllipse(br, (_connDotBox.Width - d) / 2, (_connDotBox.Height - d) / 2, d, d);
+            }
+        }
+
+        private void OnTriggerBadgePaint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(_pal.CardBg);
+            UiDrawHelper.ConfigureHighQuality(g);
+            Color bg, fg, bd;
+            if (_triggerBadgeKind == "enabled") { bg = _pal.AccentSoft; fg = _pal.InfoFg; bd = _pal.InfoBorder; }
+            else if (_triggerBadgeKind == "paused") { bg = _pal.WarningSoft; fg = _pal.Warning; bd = _pal.WarningBorder; }
+            else { bg = _pal.SurfaceAlt; fg = _pal.Muted; bd = _pal.CardBorder; }
+
+            Rectangle r = new Rectangle(0, 0, Math.Max(1, _triggerBadgeBox.Width - 1), Math.Max(1, _triggerBadgeBox.Height - 1));
+            UiDrawHelper.FillRoundedRect(g, bg, r, S(6));
+            UiDrawHelper.DrawRoundedRect(g, bd, r, S(6), 1.0f);
+            Font f = ThemePalette.CreateSizedFont(GetTierPt(7.8f, 8.3f, 8.8f), FontStyle.Bold);
+            TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+            TextRenderer.DrawText(g, _triggerBadgeText, f, r, fg, flags);
+        }
+
+        private void RelayoutAll()
+        {
+            if (_scrollHost == null || _scrollHost.IsDisposed) return;
+            int hostW = _scrollHost.ClientSize.Width;
+            if (hostW < S(120)) return;
+
+            int pad = S(OUTER_PAD);
+            int gap = S(SECTION_GAP);
+            int innerW = Math.Max(S(180), hostW - pad * 2);
+
+            // Pre-compute total height to reserve vertical scrollbar space cleanly
+            int statusH = S(GetTierPx(20, 22, 24));
+            int selH = S(GetTierPx(28, 30, 34));
+            int genH = S(GetTierPx(36, 40, 44));
+            int topCardH = S(8) + statusH + S(5) + selH + S(7) + genH + S(8);
+
+            int tileH = S(GetTierPx(50, 56, 64));
+            int tileGap = S(6);
+            int dashH = tileH * 2 + tileGap;
+
+            int sumRowH = S(GetTierPx(20, 21, 24));
+            int sumCardH = S(6) * 2 + sumRowH * 3;
+
+            int actH = S(GetTierPx(31, 33, 36));
+            int actGap = S(6);
+            int actionsH = actH * 2 + actGap;
+
+            int utilH = S(GetTierPx(29, 31, 34));
+            int totalH = pad * 2 + topCardH + gap + dashH + gap + sumCardH + gap + actionsH + S(5) + utilH;
+
+            if (totalH > _scrollHost.ClientSize.Height && !_scrollHost.VerticalScroll.Visible)
+            {
+                innerW = Math.Max(S(180), hostW - pad * 2 - SystemInformation.VerticalScrollBarWidth);
+            }
+
+            _contentHost.SuspendLayout();
             try
             {
-                int dotD = S(8);
-                using (SolidBrush db = new SolidBrush(_connDotColor))
+                _contentHost.Size = new Size(pad * 2 + innerW, totalH);
+                int y = pad;
+
+                // 1. Top card
+                _topCard.SetBounds(pad, y, innerW, topCardH);
+                int cx = S(10);
+                int cw = innerW - cx * 2;
+                int cy = S(8);
+
+                _statusRow.SetBounds(cx, cy, cw, statusH);
+                int badgeW = S(GetTierPx(74, 82, 92));
+                _connDotBox.SetBounds(0, 0, S(14), statusH);
+                _triggerBadgeBox.SetBounds(cw - badgeW, S(1), badgeW, statusH - S(2));
+                _connTextLabel.SetBounds(_connDotBox.Right + S(2), 0, Math.Max(S(60), cw - badgeW - _connDotBox.Right - S(6)), statusH);
+                cy += statusH + S(5);
+
+                _selectorRow.SetBounds(cx, cy, cw, selH);
+                int stepW = S(GetTierPx(26, 28, 32));
+                _prevTplBtn.SetBounds(0, 0, stepW, selH);
+                _nextTplBtn.SetBounds(cw - stepW, 0, stepW, selH);
+                int comboW = Math.Max(S(80), cw - (stepW + S(4)) * 2);
+                int comboY = Math.Max(0, (selH - _tplCombo.PreferredHeight) / 2);
+                _tplCombo.SetBounds(stepW + S(4), comboY, comboW, selH);
+                cy += selH + S(7);
+
+                _generateBtn.SetBounds(cx, cy, cw, genH);
+                y += topCardH + gap;
+
+                // 2. 2x2 Safety Dashboard
+                _dashHost.SetBounds(pad, y, innerW, dashH);
+                int halfW = (innerW - tileGap) / 2;
+                for (int i = 0; i < 4; i++)
                 {
-                    g.FillEllipse(db, S(10), _connDotCenterY - dotD / 2, dotD, dotD);
+                    int c = i % 2;
+                    int r = i / 2;
+                    int tw = (c == 1) ? (innerW - halfW - tileGap) : halfW;
+                    _dashCards[i].SetBounds(c * (halfW + tileGap), r * (tileH + tileGap), tw, tileH);
+                    int titleH = S(GetTierPx(16, 18, 20));
+                    _dashTitles[i].SetBounds(S(6), S(5), tw - S(12), titleH);
+                    _dashValues[i].SetBounds(S(6), S(5) + titleH, tw - S(12), tileH - titleH - S(8));
                 }
-                if (_drawGroupDivider && _groupDividerBottom > _groupDividerTop)
+                y += dashH + gap;
+
+                // 3. 3-row key summary
+                _summaryCard.SetBounds(pad, y, innerW, sumCardH);
+                int sy = S(6);
+                int lblW = S(GetTierPx(84, 92, 106));
+                int sx = S(10);
+                int sw = innerW - sx * 2;
+                for (int i = 0; i < 3; i++)
                 {
-                    using (Pen pen = new Pen(_pal.Divider, 1.0f))
-                    {
-                        g.DrawLine(pen, _groupDividerX, _groupDividerTop, _groupDividerX, _groupDividerBottom);
-                    }
+                    _sumLabels[i].SetBounds(sx, sy, lblW, sumRowH);
+                    _sumValues[i].SetBounds(sx + lblW + S(4), sy, Math.Max(S(50), sw - lblW - S(4)), sumRowH);
+                    sy += sumRowH;
                 }
+                y += sumCardH + gap;
+
+                // 4. 2x2 action buttons
+                _actionsHost.SetBounds(pad, y, innerW, actionsH);
+                int abw = (innerW - actGap) / 2;
+                int abwRight = innerW - abw - actGap;
+                _floatingBtn.SetBounds(0, 0, abw, actH);
+                _calibrateBtn.SetBounds(abw + actGap, 0, abwRight, actH);
+                _schemeEditorBtn.SetBounds(0, actH + actGap, abw, actH);
+                _hotkeyToggleBtn.SetBounds(abw + actGap, actH + actGap, abwRight, actH);
+                y += actionsH + S(5);
+
+                // 5. 2 bottom utility buttons
+                _utilHost.SetBounds(pad, y, innerW, utilH);
+                _refreshTplBtn.SetBounds(0, 0, abw, utilH);
+                _settingsBtn.SetBounds(abw + actGap, 0, abwRight, utilH);
             }
-            finally { g.SmoothingMode = oldSmooth; }
-        }
-
-        private void OnTemplatePillPaint(object sender, PaintEventArgs e)
-        {
-            if (string.IsNullOrEmpty(_previewTplName) || _previewTplPill.Width <= 4) return;
-            Graphics g = e.Graphics;
-            UiDrawHelper.ConfigureHighQuality(g);
-            Rectangle r = new Rectangle(0, 0, _previewTplPill.Width - 1, _previewTplPill.Height - 1);
-            UiDrawHelper.FillRoundedRect(g, _pal.AccentSoft, r, S(5));
-            UiDrawHelper.DrawRoundedRect(g, _pal.InfoBorder, r, S(5), 1.0f);
-            Font pf = ThemePalette.CreateFont("small", 8.0f, FontStyle.Bold, null);
-            TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
-                TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-            TextRenderer.DrawText(g, _previewTplName, pf, r, _pal.InfoFg, flags);
-        }
-
-        private void LayoutPreviewHeader()
-        {
-            if (_previewHeader == null || _previewTitleLabel == null) return;
-            int h = _previewHeader.Height;
-            int titleW = _previewTitleLabel.PreferredWidth;
-            _previewTitleLabel.Location = new Point(S(4), Math.Max(0, (h - _previewTitleLabel.PreferredHeight) / 2));
-
-            if (!string.IsNullOrEmpty(_previewTplName))
+            finally
             {
-                Font pf = ThemePalette.CreateFont("small", 8.0f, FontStyle.Bold, null);
-                int measured = TextRenderer.MeasureText(_previewTplName, pf, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
-                int maxPillW = Math.Max(S(60), _previewHeader.ClientSize.Width - titleW - S(150));
-                int pillH = S(20);
-                _previewTplPill.SetBounds(S(12) + titleW, (h - pillH) / 2, Math.Min(maxPillW, measured + S(16)), pillH);
-                _previewTplPill.Visible = true;
-                _previewTplPill.Invalidate();
+                _contentHost.ResumeLayout(false);
             }
-            else { _previewTplPill.Visible = false; }
         }
 
-        private void LayoutControlStrip()
+        private void StepTemplate(int delta)
         {
-            if (_controlStrip == null || _probeBtn == null) return;
-            int padX = S(10), topY = S(7), gapX = S(4), divGap = S(13), rowGapY = S(6);
-            int btnH = S(26), dotSlotW = S(14), labelH = S(24);
-            int stripW = _controlStrip.ClientSize.Width > 0 ? _controlStrip.ClientSize.Width : _controlStrip.Width;
-            int maxRight = stripW > S(40) ? (stripW - padX) : S(800);
-            int connTextX = padX + dotSlotW;
-
-            RoundedButton[] btns = new RoundedButton[] { _probeBtn, _hotkeyToggleBtn, _refreshTplBtn, _calibrateBtn, _schemeEditorBtn, _settingsBtn };
-            int[] minWidths = new int[] { 46, 68, 68, 68, 68, 68 };
-            int[] btnWidths = new int[btns.Length];
-            int totalBtnW = divGap;
-            for (int i = 0; i < btns.Length; i++)
-            {
-                int w = S(minWidths[i]);
-                if (btns[i].Font != null)
-                {
-                    int measured = TextRenderer.MeasureText(btns[i].Text ?? "", btns[i].Font).Width + S(14);
-                    if (measured > w) w = measured;
-                }
-                btnWidths[i] = w;
-                totalBtnW += w + ((i > 0 && i != 2) ? gapX : 0);
-            }
-
-            int desiredConnW = S(142), minConnW = S(108);
-            int availForConn = maxRight - connTextX - S(6) - totalBtnW;
-
-            if (availForConn >= minConnW || stripW <= S(40))
-            {
-                int connW = (stripW > S(40) && availForConn < desiredConnW) ? Math.Max(minConnW, availForConn) : desiredConnW;
-                int labelY = (S(40) - labelH) / 2;
-                _connTextLabel.SetBounds(connTextX, labelY, connW, labelH);
-                _connDotCenterY = labelY + labelH / 2;
-
-                int x = Math.Max(connTextX + connW + S(4), maxRight - totalBtnW);
-                for (int i = 0; i < btns.Length; i++)
-                {
-                    if (i == 2)
-                    {
-                        _drawGroupDivider = true;
-                        _groupDividerX = x + divGap / 2;
-                        _groupDividerTop = topY + S(4);
-                        _groupDividerBottom = topY + btnH - S(4);
-                        x += divGap;
-                    }
-                    btns[i].SetBounds(x, topY, btnWidths[i], btnH);
-                    x += btnWidths[i] + ((i == 1) ? 0 : gapX);
-                }
-                if (_controlStrip.Height != S(40)) _controlStrip.Height = S(40);
-            }
-            else
-            {
-                _drawGroupDivider = false;
-                _connTextLabel.SetBounds(connTextX, S(6), Math.Max(S(80), maxRight - connTextX), labelH);
-                _connDotCenterY = S(6) + labelH / 2;
-
-                int rowY = S(6) + labelH + rowGapY;
-                int x = padX;
-                for (int i = 0; i < btns.Length; i++)
-                {
-                    if (x > padX && x + btnWidths[i] > maxRight) { x = padX; rowY += btnH + rowGapY; }
-                    btns[i].SetBounds(x, rowY, btnWidths[i], btnH);
-                    x += btnWidths[i] + gapX;
-                }
-                int targetH = rowY + btnH + S(8);
-                if (_controlStrip.Height != targetH) _controlStrip.Height = targetH;
-            }
-            _controlStrip.Invalidate();
+            if (_controller.IsBusy) return;
+            List<string> labels = _controller.NativeTemplateLabels;
+            if (labels.Count <= 1) return;
+            int idx = labels.IndexOf(_controller.SelectedTemplate);
+            if (idx < 0) idx = 0;
+            int next = (idx + delta) % labels.Count;
+            if (next < 0) next += labels.Count;
+            _controller.SetSelectedTemplate(labels[next], true);
         }
 
-        private void RelayoutCards()
+        private void OnTemplateComboChanged(object sender, EventArgs e)
         {
-            int gap = S(CARD_GAP), h = S(CARDS_HEIGHT);
-            int availW = _cardsRow.ClientSize.Width >= S(100) ? _cardsRow.ClientSize.Width : S(640);
-            int cardW = (availW - gap) / 2;
-            _cardGenerate.SetBounds(0, 0, cardW, h);
-            _cardFloatingBar.SetBounds(cardW + gap, 0, availW - cardW - gap, h);
+            if (_suppressComboEvent || _controller.IsBusy || _tplCombo.SelectedItem == null) return;
+            string picked = Convert.ToString(_tplCombo.SelectedItem);
+            if (!string.IsNullOrEmpty(picked))
+            {
+                _controller.SetSelectedTemplate(picked, true);
+            }
         }
 
-        private void OnGenerateCardClicked()
+        private void OnGenerateClicked()
         {
-            if (_controller.IsBusy) { _controller.EmitLog("[精雕生成] 当前有精雕任务正在执行，已忽略重复点击。"); return; }
+            if (_controller.IsBusy)
+            {
+                _controller.EmitLog("[精雕生成] 当前有精雕任务正在执行，已忽略重复点击。");
+                return;
+            }
             _controller.GenerateToolpaths("card");
         }
 
@@ -441,36 +526,7 @@ namespace PureCS.Ui.Jdpaint
         public void OpenSchemeEditor()
         {
             JdpaintSchemeEditorForm editor = EnsureSchemeEditor();
-            Form owner = _hostMainForm != null ? _hostMainForm : FindForm();
-            Win32WindowHelper.PresentSmooth(editor, owner, !editor.Visible, _pal.IsDark);
-        }
-
-        private void OpenTemplateQuickMenu(Rectangle chipScreenRect)
-        {
-            if (_controller.IsBusy) return;
-            if (_templateMenu == null) _templateMenu = new ContextMenuStrip();
-            _templateMenu.Items.Clear();
-
-            List<string> labels = _controller.NativeTemplateLabels;
-            string current = _controller.SelectedTemplate;
-            if (labels.Count == 0)
-            {
-                ToolStripMenuItem empty = new ToolStripMenuItem("暂未读取到精雕模板（点此打开设置）");
-                empty.Click += delegate { RaiseSettingsTab("jdp.method"); };
-                _templateMenu.Items.Add(empty);
-            }
-            else
-            {
-                for (int i = 0; i < labels.Count; i++)
-                {
-                    string name = labels[i];
-                    ToolStripMenuItem item = new ToolStripMenuItem(name);
-                    item.Checked = (name == current);
-                    item.Click += delegate { _controller.SetSelectedTemplate(name, true); };
-                    _templateMenu.Items.Add(item);
-                }
-            }
-            _templateMenu.Show(chipScreenRect.Left, chipScreenRect.Bottom + 2);
+            Win32WindowHelper.PresentSmooth(editor, null, !editor.Visible, _pal.IsDark);
         }
 
         private void RaiseSettingsTab(string tabKey)
@@ -485,23 +541,57 @@ namespace PureCS.Ui.Jdpaint
             bool enabled = _controller.ClickStartpointEnabled;
             bool paused = _controller.IsHotkeyPaused;
             string tpl = (_controller.SelectedTemplate ?? "").Trim();
-            string shownTpl = tpl.Length > 18 ? (tpl.Substring(0, 18) + "…") : tpl;
-            string hkBadge = !enabled ? "未开启" : (paused ? "已暂停" : (_controller.EffectiveTriggerKey + "+左键"));
-            string badgeKind = !enabled ? "disabled" : (paused ? "paused" : "enabled");
+            _generateChipCache = tpl.Length > 0 ? ("模板：" + tpl) : "点击切换模板";
 
-            _cardGenerate.SetState(hkBadge, badgeKind, !string.IsNullOrEmpty(shownTpl) ? ("模板：" + shownTpl) : "点击切换模板", _controller.IsBusy);
+            _triggerBadgeText = !enabled ? "仅手动" : (paused ? "已暂停" : (_controller.EffectiveTriggerKey + "+左键"));
+            _triggerBadgeKind = !enabled ? "disabled" : (paused ? "paused" : "enabled");
+            _triggerBadgeBox.Invalidate();
+
+            string btnHint = !enabled ? "手动" : (paused ? "已暂停" : (_controller.EffectiveTriggerKey + "+左键"));
+            _generateBtn.Text = "设起点并生成刀路 (" + btnHint + ")";
+            _toolTip.SetToolTip(_generateBtn, _generateBtn.Text);
+
+            // Sync template dropdown
+            List<string> labels = _controller.NativeTemplateLabels;
+            _suppressComboEvent = true;
+            try
+            {
+                _tplCombo.Items.Clear();
+                for (int i = 0; i < labels.Count; i++) _tplCombo.Items.Add(labels[i]);
+                if (tpl.Length > 0)
+                {
+                    int idx = labels.IndexOf(tpl);
+                    if (idx >= 0) _tplCombo.SelectedIndex = idx;
+                }
+                else if (labels.Count > 0)
+                {
+                    _tplCombo.SelectedIndex = 0;
+                }
+            }
+            finally
+            {
+                _suppressComboEvent = false;
+            }
+            _toolTip.SetToolTip(_tplCombo, tpl.Length > 0 ? ("当前模板：" + tpl) : "暂无模板，请点「刷新模板」或「精雕设置」");
 
             bool barOn = _controller.FloatingBarEnabled;
-            _cardFloatingBar.SetState(barOn ? "已开启" : "已关闭", barOn ? "success" : "disabled",
-                barOn ? "吸附精雕窗口旁 · 点击收起" : "已关闭 · 点击重新开启", false);
+            _floatingBadgeCache = barOn ? "已开启" : "已关闭";
+            _floatingBtn.Variant = barOn ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
+            _floatingBtn.ApplyTheme(_pal);
 
             _hotkeyToggleBtn.Text = paused ? "恢复触发" : "暂停触发";
+            _hotkeyToggleBtn.Variant = paused ? UiButtonVariant.Soft : UiButtonVariant.Secondary;
+            _hotkeyToggleBtn.ApplyTheme(_pal);
+
             bool idle = !_controller.IsBusy;
+            _generateBtn.Enabled = idle;
+            _prevTplBtn.Enabled = idle && labels.Count > 1;
+            _nextTplBtn.Enabled = idle && labels.Count > 1;
+            _tplCombo.Enabled = idle && labels.Count > 0;
             _hotkeyToggleBtn.Enabled = idle;
             _refreshTplBtn.Enabled = idle;
             _calibrateBtn.Enabled = idle;
             _schemeEditorBtn.Enabled = idle;
-            _probeBtn.Enabled = idle;
             _cancelBtn.Visible = _controller.IsBusy;
 
             _runStatusLabel.Text = _controller.RunStatusText;
@@ -517,189 +607,92 @@ namespace PureCS.Ui.Jdpaint
             if (_runBarDivider.Visible != show) _runBarDivider.Visible = show;
         }
 
-        private static string ExtractTemplateLabel(string title)
+        private static string LookupMetric(Dictionary<string, string> kv, params string[] keys)
         {
-            string s = (title ?? "").Trim();
-            int idx = s.IndexOf('：');
-            if (idx < 0) idx = s.IndexOf(':');
-            return (idx >= 0 && idx + 1 < s.Length) ? s.Substring(idx + 1).Trim() : s;
-        }
-
-        private static bool IsHighlightKey(string key)
-        {
-            return key == "加工深度" || key == "名义直径" || key == "切削直径" ||
-                key == "主轴转速" || key == "进给速度" || key == "吃刀深度" || key == "补偿值";
-        }
-
-        private void RebuildPreviewUi(JdpaintTemplatePreviewSnapshot snap)
-        {
-            if (snap == null) return;
-            _previewTplName = ExtractTemplateLabel(snap.Title);
-            string tipText = (snap.Title ?? "") + (string.IsNullOrEmpty(snap.Note) ? "" : ("\r\n" + snap.Note));
-            _previewTip.SetToolTip(_previewTplPill, tipText);
-            _previewTip.SetToolTip(_previewTitleLabel, tipText);
-
-            int groupCount = (snap.Groups != null) ? snap.Groups.Count : 0;
-            _previewCountLabel.Text = groupCount > 0 ? (groupCount.ToString(CultureInfo.InvariantCulture) + " 组参数") : "未加载";
-            LayoutPreviewHeader();
-
-            _previewTable.SuspendLayout();
-            Win32WindowHelper.ClearAndDisposeChildren(_previewTable);
-            _previewTable.RowStyles.Clear();
-
-            if (groupCount == 0)
+            for (int i = 0; i < keys.Length; i++)
             {
-                _previewTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                SurfaceCard emptyCard = new SurfaceCard();
-                emptyCard.Tag = "preview_empty_card";
-                emptyCard.Dock = DockStyle.Fill;
-                emptyCard.ShowShadow = false;
-                emptyCard.CornerRadius = S(9);
-                emptyCard.Margin = new Padding(S(4), S(6), S(4), S(4));
-                emptyCard.Padding = new Padding(S(16), S(28), S(16), S(28));
-                emptyCard.AutoSize = true;
-
-                Label emptyTitle = MakeLabel("暂无工艺参数明细", "preview_empty_title", ContentAlignment.MiddleCenter,
-                    _pal.Text, _pal.CardBg, ThemePalette.CreateFont("section", 9.6f, FontStyle.Bold, null));
-                emptyTitle.Dock = DockStyle.Top;
-                emptyTitle.Height = S(24);
-
-                Label emptyHint = MakeLabel("请在「方案编辑」中配置 4 页参数，或在「精雕设置」中选择 Method.mth 加载模板。",
-                    "preview_empty_hint", ContentAlignment.MiddleCenter, _pal.Muted, _pal.CardBg,
-                    ThemePalette.CreateFont("small", 8.5f, FontStyle.Regular, null));
-                emptyHint.Dock = DockStyle.Top;
-                emptyHint.Height = S(24);
-
-                emptyCard.Controls.Add(emptyHint);
-                emptyCard.Controls.Add(emptyTitle);
-                emptyCard.ApplyTheme(_pal);
-                _previewTable.SetColumnSpan(emptyCard, 2);
-                _previewTable.Controls.Add(emptyCard, 0, 0);
-            }
-            else
-            {
-                int rowCount = (groupCount + 1) / 2;
-                for (int r = 0; r < rowCount; r++) _previewTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                for (int i = 0; i < groupCount; i++) _previewTable.Controls.Add(BuildPreviewGroupCard(snap.Groups[i]), i % 2, i / 2);
-            }
-            _previewTable.ResumeLayout();
-        }
-
-        private SurfaceCard BuildPreviewGroupCard(TemplateDetailGroup grp)
-        {
-            SurfaceCard box = new SurfaceCard();
-            box.Tag = "preview_card";
-            box.Dock = DockStyle.Fill;
-            box.CornerRadius = S(9);
-            box.ShowShadow = true;
-            box.Margin = new Padding(S(4));
-            box.Padding = new Padding(S(12), S(8), S(12), S(12));
-            box.AutoSize = true;
-            box.ApplyTheme(_pal);
-
-            TableLayoutPanel grid = new TableLayoutPanel();
-            grid.Tag = "preview_grid";
-            grid.Dock = DockStyle.Top;
-            grid.AutoSize = true;
-            grid.Padding = new Padding(0, S(5), 0, 0);
-            grid.BackColor = _pal.CardBg;
-            grid.ColumnCount = 2;
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44.0f));
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56.0f));
-
-            Font regularFont = ThemePalette.CreateFont("small", 8.4f, FontStyle.Regular, null);
-            Font boldFont = ThemePalette.CreateFont("small", 8.4f, FontStyle.Bold, null);
-            for (int r = 0; r < grp.Rows.Length; r++)
-            {
-                string keyText = grp.Rows[r].Key;
-                bool accentVal = IsHighlightKey(keyText);
-                Label k = MakeLabel(keyText, "preview_key", ContentAlignment.MiddleLeft, _pal.Muted, _pal.CardBg, regularFont);
-                k.Dock = DockStyle.Fill;
-                k.AutoSize = true;
-                k.Margin = new Padding(0, S(2), S(4), S(2));
-
-                Label v = MakeLabel(grp.Rows[r].Value, accentVal ? "preview_val_accent" : "preview_val",
-                    ContentAlignment.MiddleRight, accentVal ? _pal.Accent : _pal.Text, _pal.CardBg, accentVal ? boldFont : regularFont);
-                v.Dock = DockStyle.Fill;
-                v.AutoSize = true;
-                v.Margin = new Padding(S(4), S(2), 0, S(2));
-
-                grid.Controls.Add(k, 0, r);
-                grid.Controls.Add(v, 1, r);
-            }
-
-            Panel divider = MakeTopSpacer(1);
-            divider.Tag = "preview_divider";
-            divider.BackColor = _pal.Divider;
-
-            Label title = MakeLabel(grp.Section, "preview_section", ContentAlignment.MiddleLeft,
-                _pal.Accent, _pal.CardBg, ThemePalette.CreateFont("small", 8.9f, FontStyle.Bold, null));
-            title.Dock = DockStyle.Top;
-            title.Height = S(22);
-
-            box.Controls.Add(grid);
-            box.Controls.Add(divider);
-            box.Controls.Add(title);
-            return box;
-        }
-
-        private void ApplyPreviewThemeInPlace(bool updateFonts)
-        {
-            if (_previewSection == null || _previewSection.IsDisposed) return;
-            _previewSection.BackColor = _pal.Bg;
-            _previewHeader.BackColor = _pal.Bg;
-            _previewTitleLabel.ForeColor = _pal.Text;
-            _previewTitleLabel.BackColor = _pal.Bg;
-            _previewCountLabel.ForeColor = _pal.Muted;
-            _previewCountLabel.BackColor = _pal.Bg;
-            if (updateFonts)
-            {
-                _previewTitleLabel.Font = ThemePalette.CreateFont("section", 9.6f, FontStyle.Bold, null);
-                _previewCountLabel.Font = ThemePalette.CreateFont("small", 8.3f, FontStyle.Regular, null);
-            }
-            LayoutPreviewHeader();
-            _previewTplPill.Invalidate();
-
-            _previewBody.BackColor = _pal.Bg;
-            if (_previewTable != null && !_previewTable.IsDisposed)
-            {
-                _previewTable.BackColor = _pal.Bg;
-                Font secFont = updateFonts ? ThemePalette.CreateFont("small", 8.9f, FontStyle.Bold, null) : null;
-                Font emptyTitleFont = updateFonts ? ThemePalette.CreateFont("section", 9.6f, FontStyle.Bold, null) : null;
-                Font itemFont = updateFonts ? ThemePalette.CreateFont("small", 8.4f, FontStyle.Regular, null) : null;
-                Font accentFont = updateFonts ? ThemePalette.CreateFont("small", 8.4f, FontStyle.Bold, null) : null;
-                ApplyPreviewControlsTheme(_previewTable, secFont, emptyTitleFont, itemFont, accentFont);
-            }
-        }
-
-        private void ApplyPreviewControlsTheme(Control parent, Font secFont, Font emptyTitleFont, Font itemFont, Font accentFont)
-        {
-            for (int i = 0; i < parent.Controls.Count; i++)
-            {
-                Control c = parent.Controls[i];
-                string role = c.Tag as string;
-                if (role == "preview_card" || role == "preview_empty_card")
+                string val;
+                if (kv.TryGetValue(keys[i], out val) && !string.IsNullOrEmpty(val))
                 {
-                    SurfaceCard sc = c as SurfaceCard;
-                    if (sc != null) sc.ApplyTheme(_pal);
+                    return val.Trim();
                 }
-                else if (role == "preview_grid") c.BackColor = _pal.CardBg;
-                else if (role == "preview_divider") c.BackColor = _pal.Divider;
-                else if (role == "preview_section" || role == "preview_empty_title" || role == "preview_empty_hint" ||
-                         role == "preview_key" || role == "preview_val" || role == "preview_val_accent")
-                {
-                    c.BackColor = _pal.CardBg;
-                    if (role == "preview_section" || role == "preview_val_accent") c.ForeColor = _pal.Accent;
-                    else if (role == "preview_key" || role == "preview_empty_hint") c.ForeColor = _pal.Muted;
-                    else c.ForeColor = _pal.Text;
-
-                    if (role == "preview_section" && secFont != null) c.Font = secFont;
-                    else if (role == "preview_empty_title" && emptyTitleFont != null) c.Font = emptyTitleFont;
-                    else if (role == "preview_val_accent" && accentFont != null) c.Font = accentFont;
-                    else if (itemFont != null) c.Font = itemFont;
-                }
-                if (c.HasChildren) ApplyPreviewControlsTheme(c, secFont, emptyTitleFont, itemFont, accentFont);
             }
+            return "";
+        }
+
+        private static string CompactNumber(string raw)
+        {
+            string s = (raw ?? "").Trim();
+            string[] units = new string[] { "r/min", "转/分", "rpm", "mm/s", "mm/min", "mm" };
+            for (int i = 0; i < units.Length; i++)
+            {
+                if (s.EndsWith(units[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    s = s.Substring(0, s.Length - units[i].Length).Trim();
+                    break;
+                }
+            }
+            if (s.EndsWith(".00", StringComparison.Ordinal)) s = s.Substring(0, s.Length - 3);
+            else if (s.EndsWith(".0", StringComparison.Ordinal)) s = s.Substring(0, s.Length - 2);
+            return s;
+        }
+
+        private void UpdateDashboardFromPreview(JdpaintTemplatePreviewSnapshot snap)
+        {
+            Dictionary<string, string> kv = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (snap != null && snap.Groups != null)
+            {
+                for (int g = 0; g < snap.Groups.Count; g++)
+                {
+                    TemplateDetailGroup grp = snap.Groups[g];
+                    if (grp == null || grp.Rows == null) continue;
+                    for (int r = 0; r < grp.Rows.Length; r++)
+                    {
+                        string k = (grp.Rows[r].Key ?? "").Trim();
+                        string v = (grp.Rows[r].Value ?? "").Trim();
+                        if (k.Length > 0 && !kv.ContainsKey(k)) kv[k] = v;
+                    }
+                }
+            }
+
+            string depth = LookupMetric(kv, "加工深度");
+            string tool = LookupMetric(kv, "刀具名称", "刀具", "刀型", "名义直径");
+            string cutDia = LookupMetric(kv, "切削直径", "名义直径");
+            string rpm = CompactNumber(LookupMetric(kv, "主轴转速"));
+            string feed = CompactNumber(LookupMetric(kv, "进给速度"));
+
+            string rpmFeed = "--";
+            if (rpm.Length > 0 && feed.Length > 0) rpmFeed = rpm + "/" + feed;
+            else if (rpm.Length > 0) rpmFeed = rpm;
+            else if (feed.Length > 0) rpmFeed = feed;
+
+            SetDashTile(0, depth.Length > 0 ? depth : "--");
+            SetDashTile(1, tool.Length > 0 ? tool : "--");
+            SetDashTile(2, cutDia.Length > 0 ? cutDia : "--");
+            SetDashTile(3, rpmFeed);
+
+            string comp = LookupMetric(kv, "半径补偿", "补偿方式", "补偿值");
+            string dir = LookupMetric(kv, "走刀方向", "铣削方式");
+            string topZ = LookupMetric(kv, "表面高度", "顶部高度");
+            string margin = LookupMetric(kv, "底面余量", "侧壁余量", "加工余量");
+            string zSummary = "--";
+            if (topZ.Length > 0 && margin.Length > 0) zSummary = topZ + " / " + margin;
+            else if (topZ.Length > 0) zSummary = topZ;
+            else if (margin.Length > 0) zSummary = margin;
+
+            _sumValues[0].Text = comp.Length > 0 ? comp : "--";
+            _sumValues[1].Text = dir.Length > 0 ? dir : "--";
+            _sumValues[2].Text = zSummary;
+            for (int i = 0; i < 3; i++)
+            {
+                _toolTip.SetToolTip(_sumValues[i], _sumLabels[i].Text + "：" + _sumValues[i].Text);
+            }
+        }
+
+        private void SetDashTile(int idx, string text)
+        {
+            _dashValues[idx].Text = text;
+            _toolTip.SetToolTip(_dashValues[idx], _dashTitles[idx].Text + "：" + text);
         }
 
         private void ApplyRunStatusColor(string level)
@@ -733,25 +726,27 @@ namespace PureCS.Ui.Jdpaint
             {
                 if (e.Connected)
                 {
-                    string sel = e.SelectionCount.HasValue ? (" · 已选 " + e.SelectionCount.Value.ToString(CultureInfo.InvariantCulture) + " 个") : "";
-                    _connTextLabel.Text = "已连接" + sel;
+                    string sel = e.SelectionCount.HasValue ? (" · 选 " + e.SelectionCount.Value.ToString(CultureInfo.InvariantCulture)) : "";
+                    _connDisplayText = "已连接" + sel;
                     Color fg = (!e.SelectionCount.HasValue || e.SelectionCount.Value > 0) ? _pal.Success : _pal.Warning;
                     _connDotColor = fg;
                     _connTextLabel.ForeColor = fg;
                 }
                 else
                 {
-                    _connTextLabel.Text = "未检测到窗口";
+                    _connDisplayText = "未检测到窗口";
                     _connDotColor = _pal.Hint;
                     _connTextLabel.ForeColor = _pal.Muted;
                 }
-                _controlStrip.Invalidate();
+                _connTextLabel.Text = _connDisplayText;
+                _toolTip.SetToolTip(_connTextLabel, _connDisplayText);
+                _connDotBox.Invalidate();
             });
         }
 
         private void OnControllerPreviewUpdated(object sender, EventArgs e)
         {
-            if (!IsDisposed) InvokeUiSafe(delegate { RebuildPreviewUi(_controller.LastPreview); });
+            if (!IsDisposed) InvokeUiSafe(delegate { UpdateDashboardFromPreview(_controller.LastPreview); });
         }
 
         public void ApplyTheme(ThemePalette palette)
@@ -768,37 +763,93 @@ namespace PureCS.Ui.Jdpaint
                 try
                 {
                     BackColor = _pal.Bg;
-                    _cardsRow.BackColor = _pal.Bg;
-                    _cardGenerate.ApplyTheme(_pal);
-                    _cardFloatingBar.ApplyTheme(_pal);
+                    _scrollHost.BackColor = _pal.Bg;
+                    _contentHost.BackColor = _pal.Bg;
+                    _dashHost.BackColor = _pal.Bg;
+                    _actionsHost.BackColor = _pal.Bg;
+                    _utilHost.BackColor = _pal.Bg;
 
-                    _controlStrip.ApplyTheme(_pal);
+                    _topCard.ApplyTheme(_pal);
+                    _statusRow.BackColor = _pal.CardBg;
+                    _selectorRow.BackColor = _pal.CardBg;
+                    _connDotBox.BackColor = _pal.CardBg;
                     _connDotColor = _controller.IsConnected ? _pal.Success : _pal.Hint;
+                    _connDotBox.Invalidate();
                     _connTextLabel.BackColor = _pal.CardBg;
                     _connTextLabel.ForeColor = _controller.IsConnected ? _pal.Success : _pal.Muted;
-                    if (fontChanged) _connTextLabel.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
+                    _triggerBadgeBox.BackColor = _pal.CardBg;
+                    _triggerBadgeBox.Invalidate();
+                    _prevTplBtn.ApplyTheme(_pal);
+                    _nextTplBtn.ApplyTheme(_pal);
+                    _tplCombo.ApplyTheme(_pal);
+                    _generateBtn.ApplyTheme(_pal);
 
-                    RoundedButton[] btns = new RoundedButton[] { _probeBtn, _hotkeyToggleBtn, _refreshTplBtn, _calibrateBtn, _schemeEditorBtn, _settingsBtn };
-                    Font btnFont = fontChanged ? ThemePalette.CreateFont("small", 8.4f, FontStyle.Bold, null) : null;
-                    for (int i = 0; i < btns.Length; i++)
+                    for (int i = 0; i < 4; i++)
                     {
-                        if (fontChanged) btns[i].Font = btnFont;
-                        btns[i].ApplyTheme(_pal);
+                        _dashCards[i].ApplyTheme(_pal);
+                        _dashTitles[i].BackColor = _pal.CardBg;
+                        _dashTitles[i].ForeColor = _pal.Muted;
+                        _dashValues[i].BackColor = _pal.CardBg;
+                        _dashValues[i].ForeColor = (i % 2 == 0) ? _pal.Accent : _pal.AuxAccent;
                     }
-                    if (fontChanged) LayoutControlStrip();
-                    _controlStrip.Invalidate();
 
-                    ApplyPreviewThemeInPlace(fontChanged);
+                    _summaryCard.ApplyTheme(_pal);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        _sumLabels[i].BackColor = _pal.CardBg;
+                        _sumLabels[i].ForeColor = _pal.Muted;
+                        _sumValues[i].BackColor = _pal.CardBg;
+                        _sumValues[i].ForeColor = _pal.Text;
+                    }
+
+                    _floatingBtn.Variant = _controller.FloatingBarEnabled ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
+                    _floatingBtn.ApplyTheme(_pal);
+                    _calibrateBtn.ApplyTheme(_pal);
+                    _schemeEditorBtn.ApplyTheme(_pal);
+                    _hotkeyToggleBtn.Variant = _controller.IsHotkeyPaused ? UiButtonVariant.Soft : UiButtonVariant.Secondary;
+                    _hotkeyToggleBtn.ApplyTheme(_pal);
+                    _refreshTplBtn.ApplyTheme(_pal);
+                    _settingsBtn.ApplyTheme(_pal);
 
                     _runBarDivider.BackColor = _pal.Divider;
                     _runBar.BackColor = _pal.StatusBg;
-                    if (fontChanged)
-                    {
-                        _runStatusLabel.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Regular, null);
-                        _cancelBtn.Font = ThemePalette.CreateFont("small", 8.3f, FontStyle.Bold, null);
-                    }
+                    _runStatusLabel.BackColor = _pal.StatusBg;
                     ApplyRunStatusColor(_controller.RunStatusLevel);
                     _cancelBtn.ApplyTheme(_pal);
+
+                    if (fontChanged)
+                    {
+                        Font smallBold = ThemePalette.CreateSizedFont(GetTierPt(8.2f, 8.8f, 9.5f), FontStyle.Bold);
+                        Font smallReg = ThemePalette.CreateSizedFont(GetTierPt(8.2f, 8.8f, 9.5f), FontStyle.Regular);
+                        Font genFont = ThemePalette.CreateSizedFont(GetTierPt(9.6f, 10.4f, 11.4f), FontStyle.Bold);
+                        Font dashTitleFont = ThemePalette.CreateSizedFont(GetTierPt(8.2f, 8.8f, 9.5f), FontStyle.Regular);
+                        Font dashValFont = ThemePalette.CreateSizedFont(GetTierPt(13.0f, 14.0f, 15.0f), FontStyle.Bold);
+                        Font dashValCompact = ThemePalette.CreateSizedFont(GetTierPt(11.5f, 12.6f, 13.8f), FontStyle.Bold);
+
+                        _connTextLabel.Font = smallBold;
+                        _tplCombo.Font = smallBold;
+                        _tplCombo.ItemHeight = S(GetTierPx(22, 24, 26));
+                        _generateBtn.Font = genFont;
+                        for (int i = 0; i < 4; i++)
+                        {
+                            _dashTitles[i].Font = dashTitleFont;
+                            _dashValues[i].Font = (i == 3) ? dashValCompact : dashValFont;
+                        }
+                        for (int i = 0; i < 3; i++)
+                        {
+                            _sumLabels[i].Font = smallReg;
+                            _sumValues[i].Font = smallBold;
+                        }
+                        _floatingBtn.Font = smallBold;
+                        _calibrateBtn.Font = smallBold;
+                        _schemeEditorBtn.Font = smallBold;
+                        _hotkeyToggleBtn.Font = smallBold;
+                        _refreshTplBtn.Font = smallReg;
+                        _settingsBtn.Font = smallReg;
+                        _runStatusLabel.Font = smallReg;
+                        _cancelBtn.Font = smallBold;
+                        RelayoutAll();
+                    }
 
                     if (_floatingBar != null && !_floatingBar.IsDisposed) _floatingBar.ApplyTheme(_pal);
                     if (_schemeEditor != null && !_schemeEditor.IsDisposed) _schemeEditor.ApplyTheme(_pal);
@@ -834,179 +885,9 @@ namespace PureCS.Ui.Jdpaint
 
                 if (_floatingBar != null && !_floatingBar.IsDisposed) { _floatingBar.Dispose(); _floatingBar = null; }
                 if (_schemeEditor != null && !_schemeEditor.IsDisposed) { _schemeEditor.AllowRealClose(); _schemeEditor.Dispose(); _schemeEditor = null; }
-                if (_templateMenu != null) { _templateMenu.Dispose(); _templateMenu = null; }
-                if (_previewTip != null) { _previewTip.Dispose(); _previewTip = null; }
+                if (_toolTip != null) { _toolTip.Dispose(); _toolTip = null; }
             }
             base.Dispose(disposing);
-        }
-
-        /// <summary>
-        /// Compact custom-painted JDPaint home task card (108px height, soft dual shadow,
-        /// ClearType text, zero hover bounce, pure vector chevron chip).
-        /// </summary>
-        private sealed class JdpaintTaskCard : Control
-        {
-            private readonly string _cardKey, _numberText, _titleText, _iconKey;
-            private readonly bool _chipEditable;
-            private readonly float _dpiScale;
-            private ThemePalette _pal = ThemePalette.Current;
-            private string _rightBadgeText = "", _badgeKind = "enabled", _chipText = "";
-            private bool _busy, _hovered, _pressed, _gearHovered, _chipHovered;
-            private Rectangle _gearRect = Rectangle.Empty, _chipRect = Rectangle.Empty;
-
-            private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
-            private float Sf(float px) { return px * _dpiScale; }
-
-            public event EventHandler CardClicked;
-            public event EventHandler GearClicked;
-            public event EventHandler<JdpaintChipClickEventArgs> ChipClicked;
-
-            public JdpaintTaskCard(string cardKey, string numberText, string titleText, string iconKey, bool chipEditable)
-            {
-                _dpiScale = Win32WindowHelper.GetSystemDpiScale();
-                _cardKey = cardKey; _numberText = numberText; _titleText = titleText; _iconKey = iconKey; _chipEditable = chipEditable;
-                Cursor = Cursors.Hand;
-                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
-                    ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-                DoubleBuffered = true;
-            }
-
-            public string CardKey { get { return _cardKey; } }
-            public string ChipText { get { return _chipText; } }
-            public string RightBadgeText { get { return _rightBadgeText; } }
-
-            public void SetState(string badgeText, string badgeKind, string chipText, bool busy)
-            {
-                _rightBadgeText = badgeText ?? "";
-                _badgeKind = string.IsNullOrEmpty(badgeKind) ? "disabled" : badgeKind;
-                _chipText = chipText ?? "";
-                _busy = busy;
-                Cursor = busy ? Cursors.Arrow : Cursors.Hand;
-                Invalidate();
-            }
-
-            public void ApplyTheme(ThemePalette palette) { _pal = palette != null ? palette : ThemePalette.Current; Invalidate(); }
-
-            protected override void OnMouseEnter(EventArgs e) { _hovered = true; Invalidate(); base.OnMouseEnter(e); }
-            protected override void OnMouseLeave(EventArgs e)
-            {
-                _hovered = false; _pressed = false; _gearHovered = false; _chipHovered = false;
-                Invalidate(); base.OnMouseLeave(e);
-            }
-
-            protected override void OnMouseMove(MouseEventArgs e)
-            {
-                bool g = _hovered && !_busy && _gearRect.Contains(e.Location);
-                bool c = _chipEditable && !_busy && _chipRect.Contains(e.Location);
-                if (g != _gearHovered || c != _chipHovered) { _gearHovered = g; _chipHovered = c; Invalidate(); }
-                base.OnMouseMove(e);
-            }
-
-            protected override void OnMouseDown(MouseEventArgs e)
-            {
-                if (e.Button == MouseButtons.Left && !_busy) { _pressed = true; Invalidate(); }
-                base.OnMouseDown(e);
-            }
-
-            protected override void OnMouseUp(MouseEventArgs e)
-            {
-                bool wasPressed = _pressed;
-                _pressed = false;
-                Invalidate();
-                if (!wasPressed || _busy || e.Button != MouseButtons.Left) return;
-                if (_gearRect.Contains(e.Location)) { EventHandler gh = GearClicked; if (gh != null) gh(this, EventArgs.Empty); return; }
-                if (_chipEditable && _chipRect.Contains(e.Location))
-                {
-                    EventHandler<JdpaintChipClickEventArgs> ch = ChipClicked;
-                    if (ch != null) ch(this, new JdpaintChipClickEventArgs(RectangleToScreen(_chipRect)));
-                    return;
-                }
-                EventHandler h = CardClicked;
-                if (h != null) h(this, EventArgs.Empty);
-            }
-
-            private void ResolveBadgeColors(out Color bg, out Color fg, out Color bd)
-            {
-                if (_badgeKind == "enabled") { bg = _pal.AccentSoft; fg = _pal.InfoFg; bd = _pal.InfoBorder; }
-                else if (_badgeKind == "success") { bg = _pal.SuccessSoft; fg = _pal.Success; bd = _pal.SuccessBorder; }
-                else if (_badgeKind == "paused") { bg = _pal.WarningSoft; fg = _pal.Warning; bd = _pal.WarningBorder; }
-                else { bg = _pal.SurfaceAlt; fg = _pal.Muted; bd = _pal.CardBorder; }
-            }
-
-            protected override void OnPaint(PaintEventArgs e)
-            {
-                Graphics g = e.Graphics;
-                g.Clear(Parent != null ? Parent.BackColor : _pal.Bg);
-                int w = Width, h = Height;
-                if (w < S(60) || h < S(60)) return;
-
-                UiDrawHelper.ConfigureHighQuality(g);
-                Color fill = _pal.CardBg, border = _pal.CardBorder;
-                if (_busy) border = _pal.RunningBorder;
-                else if (_pressed) { fill = _pal.CardPress; border = _pal.CardPressBorder; }
-                else if (_hovered) { fill = _pal.CardHover; border = _pal.CardHoverBorder; }
-
-                int radius = S(10);
-                Rectangle cardRect = new Rectangle(0, 0, w - 1, h - 3);
-                UiDrawHelper.DrawSoftCardShadow(g, cardRect, radius, _pal.IsDark);
-                UiDrawHelper.FillRoundedRect(g, fill, cardRect, radius);
-                UiDrawHelper.DrawRoundedRect(g, border, cardRect, radius, 1.0f);
-
-                Color stripeCol = _busy ? _pal.RunningBorder : ((_cardKey == "generate") ? _pal.BrandBlue : _pal.AuxAccent);
-                UiDrawHelper.FillRoundedRect(g, stripeCol, new Rectangle(2, S(14), 3, Math.Max(8, h - S(30))), 1);
-
-                TextFormatFlags centerFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
-                TextFormatFlags leftFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-
-                Rectangle numRect = new Rectangle(S(13), S(10), S(22), S(18));
-                UiDrawHelper.FillRoundedRect(g, _pal.NumBg, numRect, S(5));
-                UiDrawHelper.DrawRoundedRect(g, _pal.NumBorder, numRect, S(5), 1.0f);
-                TextRenderer.DrawText(g, _numberText, ThemePalette.CreateFont("card_badge", 8.2f, FontStyle.Bold, null), numRect, _pal.NumFg, centerFlags);
-
-                // Fixed top-right hover gear slot (zero shift on hover)
-                _gearRect = new Rectangle(w - S(32), S(8), S(22), S(22));
-                if (_hovered && !_busy)
-                {
-                    Color gBg = _gearHovered ? _pal.GearHoverBg : fill;
-                    if (_gearHovered) UiDrawHelper.FillRoundedRect(g, gBg, _gearRect, S(5));
-                    VectorIcons.DrawGearIcon(g, _gearRect.X + _gearRect.Width * 0.5f, _gearRect.Y + _gearRect.Height * 0.5f,
-                        Sf(6.8f), Sf(4.6f), Sf(2.0f), _gearHovered ? _pal.GearHoverFg : _pal.GearFg, gBg);
-                }
-
-                if (!string.IsNullOrEmpty(_rightBadgeText))
-                {
-                    Color bBg, bFg, bBd;
-                    ResolveBadgeColors(out bBg, out bFg, out bBd);
-                    Font bf = ThemePalette.CreateFont("small", 7.9f, FontStyle.Bold, null);
-                    int bw = Math.Max(S(46), TextRenderer.MeasureText(_rightBadgeText, bf, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width + S(14));
-                    Rectangle br = new Rectangle(_gearRect.Left - S(5) - bw, S(10), bw, S(18));
-                    UiDrawHelper.FillRoundedRect(g, bBg, br, S(9));
-                    UiDrawHelper.DrawRoundedRect(g, bBd, br, S(9), 1.0f);
-                    TextRenderer.DrawText(g, _rightBadgeText, bf, br, bFg, centerFlags);
-                }
-
-                Color icoAcc = (_cardKey == "generate") ? _pal.BrandBlue : _pal.AuxAccent;
-                Color icoSoft = (_cardKey == "generate") ? _pal.BrandBlueSoft : _pal.AuxSoft;
-                VectorIcons.DrawTaskIcon(g, _iconKey, Sf(13), Sf(35), Sf(32), icoAcc, icoSoft, _pal);
-
-                Rectangle titleRect = new Rectangle(S(54), S(35), Math.Max(S(40), w - S(68)), S(32));
-                TextRenderer.DrawText(g, _titleText, ThemePalette.CreateFont("card_title", 11.2f, FontStyle.Bold, null), titleRect, _pal.Text, leftFlags);
-
-                _chipRect = new Rectangle(S(13), h - S(32), Math.Max(S(60), w - S(26)), S(22));
-                Color cBg = _chipEditable ? (_chipHovered ? _pal.QChipHoverBg : _pal.QChipBg) : _pal.SurfaceAlt;
-                Color cBd = _chipEditable ? (_chipHovered ? _pal.QChipHoverBorder : _pal.QChipBorder) : _pal.Divider;
-                Color cFg = _chipEditable ? _pal.QChipFg : _pal.Muted;
-                UiDrawHelper.FillRoundedRect(g, cBg, _chipRect, S(6));
-                UiDrawHelper.DrawRoundedRect(g, cBd, _chipRect, S(6), 1.0f);
-
-                Rectangle chipTextRect = new Rectangle(_chipRect.X + S(9), _chipRect.Y, Math.Max(S(20), _chipRect.Width - S(16) - (_chipEditable ? S(22) : 0)), _chipRect.Height);
-                TextRenderer.DrawText(g, _chipText, ThemePalette.CreateFont("card_chip", 8.4f, FontStyle.Regular, null), chipTextRect, cFg, leftFlags);
-
-                if (_chipEditable)
-                {
-                    UiDrawHelper.DrawChevronDown(g, new Rectangle(_chipRect.Right - S(22), _chipRect.Y, S(18), _chipRect.Height), cFg);
-                }
-            }
         }
     }
 }

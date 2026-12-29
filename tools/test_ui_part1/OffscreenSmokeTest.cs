@@ -169,10 +169,14 @@ namespace PureCS.UiSmokeTest
                         Check(HasNonUniformPixels(doneBmp), "CadHomeGrid done card renders");
                     }
                     grid.SetChipText("inset", "5.0mm · 青色");
-                    grid.EditMode = true;
-                    Check(grid.EditMode, "CadHomeGrid EditMode toggled");
-                    grid.EditMode = false;
-                    grid.ResetCardOrder();
+                    grid.ExpandInlineEditor("inset");
+                    Check(grid.ExpandedInlineTaskId == "inset", "CadHomeGrid expands inline inset editor");
+                    grid.ExpandInlineEditor("cut");
+                    Check(grid.ExpandedInlineTaskId == "cut", "CadHomeGrid switches inline editor mutually exclusively to cut");
+                    grid.ExpandInlineEditor("layout");
+                    Check(grid.ExpandedInlineTaskId == "layout", "CadHomeGrid expands inline layout editor");
+                    grid.CollapseInlineEditor();
+                    Check(grid.ExpandedInlineTaskId == null, "CadHomeGrid collapses inline editor");
                 }
 
                 // 5. LogViewerForm instantiation, append, filter, last task extraction, theme switch

@@ -304,26 +304,28 @@ namespace PureCS.UiPart2Test
             {
                 Rectangle wa = Win32WindowHelper.GetWorkArea(main);
                 float dpi = Win32WindowHelper.GetSystemDpiScale();
-                int expectedMinW = Math.Min((int)Math.Round(940 * dpi), Math.Max(480, wa.Width - (int)Math.Round(16 * dpi)));
-                int expectedMinH = Math.Min((int)Math.Round(600 * dpi), Math.Max(360, wa.Height - (int)Math.Round(16 * dpi)));
+                int expectedMinW = Math.Min((int)Math.Round(310 * dpi), Math.Max(260, wa.Width - (int)Math.Round(16 * dpi)));
+                int expectedMinH = Math.Min((int)Math.Round(520 * dpi), Math.Max(360, wa.Height - (int)Math.Round(16 * dpi)));
                 Assert(main.MinimumSize.Width == expectedMinW && main.MinimumSize.Height == expectedMinH,
                     "MainForm adaptive min size for large scale: got " + main.MinimumSize.Width + "x" + main.MinimumSize.Height +
                     " expected " + expectedMinW + "x" + expectedMinH);
                 Assert(main.CadGrid != null && main.CadGrid.CardCount == 8, "MainForm CadGrid has 8 cards");
-                Assert(!main.Rail.ShowThemeToggle, "MainForm SideRail hides standalone theme toggle per spec");
+                Assert(main.Rail == null, "MainForm no longer mounts SideRail in narrow shell");
 
-                // Verify adaptive min size shrinks for standard scale
+                // Verify adaptive min size shrinks for standard scale and grows for xlarge scale
                 Dictionary<string, object> stdSet = main.GetCurrentSettingsSnapshot();
                 stdSet["ui_font_scale"] = ThemePalette.FONT_SCALE_STANDARD;
                 main.ApplySettings(stdSet, false);
-                int expectedStdW = Math.Min((int)Math.Round(900 * dpi), Math.Max(480, wa.Width - (int)Math.Round(16 * dpi)));
-                int expectedStdH = Math.Min((int)Math.Round(580 * dpi), Math.Max(360, wa.Height - (int)Math.Round(16 * dpi)));
+                int expectedStdW = Math.Min((int)Math.Round(284 * dpi), Math.Max(260, wa.Width - (int)Math.Round(16 * dpi)));
+                int expectedStdH = Math.Min((int)Math.Round(490 * dpi), Math.Max(360, wa.Height - (int)Math.Round(16 * dpi)));
                 Assert(main.MinimumSize.Width == expectedStdW && main.MinimumSize.Height == expectedStdH,
                     "MainForm adaptive min size for standard scale");
                 stdSet["ui_font_scale"] = ThemePalette.FONT_SCALE_XLARGE;
                 main.ApplySettings(stdSet, false);
+                int expectedXlW = Math.Min((int)Math.Round(340 * dpi), Math.Max(260, wa.Width - (int)Math.Round(16 * dpi)));
+                int expectedXlH = Math.Min((int)Math.Round(550 * dpi), Math.Max(360, wa.Height - (int)Math.Round(16 * dpi)));
                 Assert(ThemePalette.ActiveFontScale == ThemePalette.FONT_SCALE_XLARGE, "MainForm applied xlarge scale");
-                Assert(main.MinimumSize.Width == expectedMinW && main.MinimumSize.Height == expectedMinH,
+                Assert(main.MinimumSize.Width == expectedXlW && main.MinimumSize.Height == expectedXlH,
                     "MainForm adaptive min size for xlarge scale");
 
                 // Verify all 8 card chips refresh dynamically (1:1 V2)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Windows.Forms;
 using PureCS.App;
@@ -9,14 +10,13 @@ using PureCS.Contracts;
 namespace PureCS.Ui
 {
     /// <summary>
-    /// Unified Pure C# main window shell.
-    /// Integrates:
-    /// - Minimal top header bar (brand logo, product title, version badge, CAD dot, sort toggle)
-    /// - Left SideRail (轮廓切割 / 精雕 switcher + 排错 / 日志 / 设置 utility buttons)
-    /// - Pre-mounted page stack (CadHomeGrid + reserved JDPaint host panel for Stage 4)
-    /// - Clickable 4-color bottom status strip (opens standalone LogViewerForm)
-    /// Exposes task/cancel/locate/settings events with ZERO AutoCAD / Infra.Cad dependencies.
-    /// Fits 800x600 work area (min 760x540). Compatible with C# 2.0 / .NET 2.0.
+    /// Minimal near-sighted-friendly narrow-bar main window shell.
+    /// 3-segment layout:
+    /// - Header bar: connection dot + bold title | dock [左|中|右] + theme [深/浅]
+    /// - Dual primary tab bar: [轮廓切割] | [精雕刀路]
+    /// - Workspace stack: CadHomeGrid (1-8 strips + inline editors) / JdpaintHomePanel
+    /// - Single unified bottom bar: idle [设置][日志][排错] + status; running progress + [取消 (Esc)]
+    /// Zero AutoCAD / Infra.Cad / Jdpaint dependencies. Compatible with C# 2.0 / .NET 2.0.
     /// </summary>
     public sealed partial class MainForm : Form
     {
@@ -34,48 +34,51 @@ namespace PureCS.Ui
         private ThemePalette _pal;
         private string _activePage = PAGE_CUT;
         private string _statusRole = STATUS_INFO;
+        private string _statusFullText = "就绪 · 按1~8";
         private bool _cadConnected = false;
+        private string _cadStatusText = "AutoCAD 未连接";
         private bool _busy = false;
         private FaultAdvice _lastFaultAdvice = null;
         private float _dpiScale = 1.0f;
+        private ToolTip _toolTip;
 
-        private int S(int px)
-        {
-            return Win32WindowHelper.ScalePx(px, _dpiScale);
-        }
+        private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
 
+        // Top header bar
         private Panel _headerBar;
-        private Panel _logoBox;
+        private Panel _connDotPanel;
         private Label _titleLabel;
-        private Panel _versionBadge;
-        private Panel _cadStatusPill;
-        private string _cadStatusText = "AutoCAD 未连接";
-        private Font _versionFont;
-        private Font _cadStatusFont;
-        private RoundedButton _sortToggleBtn;
-        private RoundedButton _resetOrderBtn;
+        private RoundedButton _dockLeftBtn;
+        private RoundedButton _dockCenterBtn;
+        private RoundedButton _dockRightBtn;
+        private RoundedButton _themeToggleBtn;
         private Panel _headerDivider;
 
-        private Panel _mainShell;
-        private SideRail _sideRail;
+        // Primary dual tab bar
+        private Panel _tabBar;
+        private RoundedButton _tabCutBtn;
+        private RoundedButton _tabJdpaintBtn;
+        private Panel _tabDivider;
+
+        // Workspace
         private Panel _pageStackHost;
         private CadHomeGrid _cadHomeGrid;
         private Panel _jdpaintHostPanel;
         private Label _jdpaintPlaceholderLabel;
 
-        private Panel _statusDivider;
-        private Panel _statusStrip;
-        private Panel _statusAccentBar;
-        private Label _statusDotLabel;
-        private Label _statusTextLabel;
-        private Label _statusLogHintLabel;
+        // Unified bottom bar (idle + running)
+        private Panel _bottomDivider;
+        private Panel _bottomBar;
+        private RoundedButton _settingsBtn;
+        private RoundedButton _logBtn;
+        private RoundedButton _advisorBtn;
+        private Label _bottomStatusLabel;
+        private RoundedButton _cancelBtn;
 
+        // Secondary large windows (centered on screen work area)
         private LogViewerForm _logViewer;
         private SettingsForm _settingsForm;
         private FaultAdvisorForm _faultAdvisorForm;
-        private QuickParamDialog _activeQuickParamDialog;
-        private string _lastDismissedQuickParamTaskId = null;
-        private int _lastDismissedQuickParamTick = 0;
         private string _cleanHotkeyStatusText = "● 未初始化";
         private string _cleanHotkeyStatusLevel = "muted";
         private bool _cadThemeDirty = false;
@@ -106,28 +109,29 @@ namespace PureCS.Ui
             _settingsService = settingsService;
             _settings = LoadInitialSettings(settingsService, initialSettings);
 
-            // Sync persisted theme & font scale before building child controls
             string savedTheme = GetSettingStr("ui_theme", ThemePalette.MODE_LIGHT);
             string savedFont = GetSettingStr("ui_font_scale", ThemePalette.DEFAULT_FONT_SCALE);
             ThemePalette.SetActiveMode(savedTheme);
             ThemePalette.SetActiveFontScale(savedFont);
             _pal = ThemePalette.Current;
             _dpiScale = Win32WindowHelper.GetSystemDpiScale();
+            _toolTip = new ToolTip();
+            _toolTip.InitialDelay = 380;
+            _toolTip.ReshowDelay = 160;
 
             Text = "CAD插件 " + VersionInfo.VERSION;
             AutoScaleMode = AutoScaleMode.None;
             KeyPreview = true;
             ShowInTaskbar = true;
-            int initMinW = (ThemePalette.ActiveFontScale == ThemePalette.FONT_SCALE_STANDARD) ? 900 : 940;
-            int initMinH = (ThemePalette.ActiveFontScale == ThemePalette.FONT_SCALE_STANDARD) ? 580 : 600;
-            Win32WindowHelper.FitToWorkArea(this, null, 1020, 640, initMinW, initMinH);
-            ApplyAdaptiveMinSize(false);
+            ApplyAdaptiveSize(true, false);
             Win32WindowHelper.EnableDoubleBuffer(this);
 
             BuildLayout();
             InitDockAndFocus();
+            _cadHomeGrid.SyncInlineEditorSettings(_settings);
             ApplyCardOrderFromSettings();
             RefreshQuickParamChips();
+            UpdateDockButtonVisuals();
 
             string lastPage = GetSettingStr("last_page", PAGE_CUT);
             SwitchPage(lastPage == PAGE_SAMECOLOR ? PAGE_SAMECOLOR : PAGE_CUT);
@@ -141,10 +145,9 @@ namespace PureCS.Ui
         public string ActivePage { get { return _activePage; } }
         public CadHomeGrid CadGrid { get { return _cadHomeGrid; } }
         public Panel JdpaintHostPanel { get { return _jdpaintHostPanel; } }
-        public SideRail Rail { get { return _sideRail; } }
+        public SideRail Rail { get { return null; } }
         public SettingsForm SettingsWindow { get { return _settingsForm; } }
         public LogViewerForm LogWindow { get { return _logViewer; } }
-        public QuickParamDialog ActiveQuickParamDialog { get { return _activeQuickParamDialog; } }
         public bool IsBusy { get { return _busy; } }
         public bool IsSettingsDialogOpen { get { return _settingsForm != null && !_settingsForm.IsDisposed && _settingsForm.Visible; } }
 
@@ -153,7 +156,9 @@ namespace PureCS.Ui
             _cleanHotkeyStatusText = string.IsNullOrEmpty(statusText) ? "● 未初始化" : statusText;
             _cleanHotkeyStatusLevel = string.IsNullOrEmpty(statusLevel) ? "muted" : statusLevel;
             if (_settingsForm != null && !_settingsForm.IsDisposed)
+            {
                 _settingsForm.UpdateCleanImpurityHotkeyStatus(_cleanHotkeyStatusText, _cleanHotkeyStatusLevel);
+            }
         }
 
         private static Dictionary<string, object> LoadInitialSettings(SettingsService service, Dictionary<string, object> provided)
@@ -165,6 +170,22 @@ namespace PureCS.Ui
                 foreach (KeyValuePair<string, object> kv in loaded) merged[kv.Key] = kv.Value;
             }
             return merged;
+        }
+
+        private static int GetTierPx(int stdPx, int largePx, int xlargePx)
+        {
+            string s = ThemePalette.ActiveFontScale;
+            if (s == ThemePalette.FONT_SCALE_XLARGE) return xlargePx;
+            if (s == ThemePalette.FONT_SCALE_STANDARD) return stdPx;
+            return largePx;
+        }
+
+        private static float GetTierPt(float stdPt, float largePt, float xlargePt)
+        {
+            string s = ThemePalette.ActiveFontScale;
+            if (s == ThemePalette.FONT_SCALE_XLARGE) return xlargePt;
+            if (s == ThemePalette.FONT_SCALE_STANDARD) return stdPt;
+            return largePt;
         }
 
         private string GetSettingStr(string key, string fallback)
@@ -188,149 +209,145 @@ namespace PureCS.Ui
             return fallback;
         }
 
-        private void ApplyAdaptiveMinSize(bool growIfTooSmall)
+        private void ApplyAdaptiveSize(bool applyDefaultSize, bool reposition)
         {
             if (IsDisposed) return;
-            string scale = ThemePalette.ActiveFontScale;
-            int baseW = (scale == ThemePalette.FONT_SCALE_STANDARD) ? 900 : 940;
-            int baseH = (scale == ThemePalette.FONT_SCALE_STANDARD) ? 580 : 600;
+            int defW = GetTierPx(300, 326, 360);
+            int defH = GetTierPx(570, 612, 656);
+            int minW = GetTierPx(284, 310, 340);
+            int minH = GetTierPx(490, 520, 550);
+
             Rectangle wa = Win32WindowHelper.GetWorkArea(this);
             int margin = S(8);
-            int maxW = Math.Max(480, wa.Width - margin * 2);
+            int maxW = Math.Max(260, wa.Width - margin * 2);
             int maxH = Math.Max(360, wa.Height - margin * 2);
-            int minW = Math.Min(S(baseW), maxW);
-            int minH = Math.Min(S(baseH), maxH);
-            if (MinimumSize.Width != minW || MinimumSize.Height != minH)
+
+            int fitMinW = Math.Min(S(minW), maxW);
+            int fitMinH = Math.Min(S(minH), maxH);
+            if (MinimumSize.Width != fitMinW || MinimumSize.Height != fitMinH)
             {
-                MinimumSize = new Size(minW, minH);
+                MinimumSize = new Size(fitMinW, fitMinH);
             }
-            if (growIfTooSmall && WindowState == FormWindowState.Normal)
+
+            if (WindowState == FormWindowState.Normal)
             {
-                int newW = Math.Min(Math.Max(Width, minW), maxW);
-                int newH = Math.Min(Math.Max(Height, minH), maxH);
-                if (newW != Width || newH != Height)
+                if (applyDefaultSize)
                 {
-                    Size = new Size(newW, newH);
+                    int w = Math.Min(Math.Max(S(defW), fitMinW), maxW);
+                    int h = Math.Min(Math.Max(S(defH), fitMinH), maxH);
+                    Size = new Size(w, h);
                 }
+                else
+                {
+                    int w = Math.Min(Math.Max(Width, fitMinW), maxW);
+                    int h = Math.Min(Math.Max(Height, fitMinH), maxH);
+                    if (w != Width || h != Height) Size = new Size(w, h);
+                }
+            }
+
+            if (reposition && WindowState == FormWindowState.Normal && !_isUiSmoke)
+            {
+                RepositionToDock();
             }
         }
 
         private void BuildLayout()
         {
-            // 1. Minimal Top Header Bar (no standalone theme toggle; theme lives in SettingsForm 1.3)
+            // 1. Header bar: connection dot + bold title | dock [左|中|右] + theme [深/浅]
             _headerBar = new Panel();
             _headerBar.Dock = DockStyle.Top;
-            _headerBar.Height = S(46);
+            _headerBar.Height = S(GetTierPx(40, 44, 48));
+            _headerBar.Resize += delegate { LayoutHeaderBar(); };
             Win32WindowHelper.EnableDoubleBuffer(_headerBar);
-            _headerBar.Resize += delegate { LayoutHeaderRight(); };
 
-            _logoBox = new Panel();
-            _logoBox.SetBounds(S(12), S(9), S(28), S(28));
-            _logoBox.Paint += delegate(object s, PaintEventArgs e)
-            {
-                VectorIcons.DrawBrandLogo(e.Graphics, new RectangleF(0, 0, _logoBox.Width, _logoBox.Height), _pal);
-            };
+            _connDotPanel = new Panel();
+            _connDotPanel.Paint += OnConnDotPaint;
+            Win32WindowHelper.EnableDoubleBuffer(_connDotPanel);
 
             _titleLabel = new Label();
             _titleLabel.Text = "CAD插件";
-            _titleLabel.SetBounds(S(48), 0, S(94), S(46));
             _titleLabel.TextAlign = ContentAlignment.MiddleLeft;
+            _titleLabel.AutoEllipsis = true;
 
-            _versionBadge = new Panel();
-            _versionBadge.SetBounds(S(142), S(12), S(74), S(22));
-            Win32WindowHelper.EnableDoubleBuffer(_versionBadge);
-            _versionBadge.Paint += OnVersionBadgePaint;
+            _dockLeftBtn = MakeCompactBtn("左", delegate { ApplyWindowDock("left", true); });
+            _dockCenterBtn = MakeCompactBtn("中", delegate { ApplyWindowDock("center", true); });
+            _dockRightBtn = MakeCompactBtn("右", delegate { ApplyWindowDock("right", true); });
+            _themeToggleBtn = MakeCompactBtn(_pal.IsDark ? "浅" : "深", delegate { ToggleThemeAndSave(); });
 
-            _resetOrderBtn = new RoundedButton();
-            _resetOrderBtn.Text = "恢复排序";
-            _resetOrderBtn.Variant = UiButtonVariant.Secondary;
-            _resetOrderBtn.CornerRadius = S(7);
-            _resetOrderBtn.Visible = false;
-            _resetOrderBtn.Click += delegate { _cadHomeGrid.ResetCardOrder(); };
+            _toolTip.SetToolTip(_dockLeftBtn, "贴靠屏幕/CAD 左侧");
+            _toolTip.SetToolTip(_dockCenterBtn, "居中停靠");
+            _toolTip.SetToolTip(_dockRightBtn, "贴靠屏幕/CAD 右侧");
+            _toolTip.SetToolTip(_themeToggleBtn, "切换浅色/深色主题");
+            _toolTip.SetToolTip(_connDotPanel, _cadStatusText);
+            _toolTip.SetToolTip(_titleLabel, "CAD插件 " + VersionInfo.VERSION + " · " + _cadStatusText);
 
-            _sortToggleBtn = new RoundedButton();
-            _sortToggleBtn.Text = "排序";
-            _sortToggleBtn.Variant = UiButtonVariant.Secondary;
-            _sortToggleBtn.CornerRadius = S(7);
-            _sortToggleBtn.Click += delegate { ToggleSortEditMode(); };
-
-            _cadStatusPill = new Panel();
-            Win32WindowHelper.EnableDoubleBuffer(_cadStatusPill);
-            _cadStatusPill.Paint += OnCadStatusPillPaint;
-
-            _headerBar.Controls.Add(_logoBox);
-            _headerBar.Controls.Add(_titleLabel);
-            _headerBar.Controls.Add(_versionBadge);
-            _headerBar.Controls.Add(_cadStatusPill);
-            _headerBar.Controls.Add(_sortToggleBtn);
-            _headerBar.Controls.Add(_resetOrderBtn);
-            LayoutHeaderRight();
+            _headerBar.Controls.AddRange(new Control[] {
+                _connDotPanel, _titleLabel, _dockLeftBtn, _dockCenterBtn, _dockRightBtn, _themeToggleBtn
+            });
 
             _headerDivider = new Panel();
             _headerDivider.Dock = DockStyle.Top;
             _headerDivider.Height = 1;
 
-            // 2. Clickable bottom status strip (4-color semantic indicator -> LogViewerForm)
-            _statusStrip = new Panel();
-            _statusStrip.Dock = DockStyle.Bottom;
-            _statusStrip.Height = S(28);
-            _statusStrip.Cursor = Cursors.Hand;
-            _statusStrip.Click += delegate { OpenLogViewer(false); };
-            Win32WindowHelper.EnableDoubleBuffer(_statusStrip);
+            // 2. Primary dual tab bar: [轮廓切割] | [精雕刀路]
+            _tabBar = new Panel();
+            _tabBar.Dock = DockStyle.Top;
+            _tabBar.Height = S(GetTierPx(38, 42, 46));
+            _tabBar.Resize += delegate { LayoutTabBar(); };
+            Win32WindowHelper.EnableDoubleBuffer(_tabBar);
 
-            _statusAccentBar = new Panel();
-            _statusAccentBar.Dock = DockStyle.Left;
-            _statusAccentBar.Width = S(4);
-            _statusAccentBar.Cursor = Cursors.Hand;
-            _statusAccentBar.Click += delegate { OpenLogViewer(false); };
+            _tabCutBtn = new RoundedButton();
+            _tabCutBtn.Text = "轮廓切割";
+            _tabCutBtn.CornerRadius = S(7);
+            _tabCutBtn.Click += delegate { SwitchPage(PAGE_CUT); };
 
-            _statusDotLabel = new Label();
-            _statusDotLabel.Dock = DockStyle.Left;
-            _statusDotLabel.Width = S(22);
-            _statusDotLabel.Text = "●";
-            _statusDotLabel.TextAlign = ContentAlignment.MiddleCenter;
-            _statusDotLabel.Cursor = Cursors.Hand;
-            _statusDotLabel.Click += delegate { OpenLogViewer(false); };
+            _tabJdpaintBtn = new RoundedButton();
+            _tabJdpaintBtn.Text = "精雕刀路";
+            _tabJdpaintBtn.CornerRadius = S(7);
+            _tabJdpaintBtn.Click += delegate { SwitchPage(PAGE_SAMECOLOR); };
 
-            _statusLogHintLabel = new Label();
-            _statusLogHintLabel.Dock = DockStyle.Right;
-            _statusLogHintLabel.Width = S(104);
-            _statusLogHintLabel.Text = "查看运行日志";
-            _statusLogHintLabel.TextAlign = ContentAlignment.MiddleRight;
-            _statusLogHintLabel.Padding = new Padding(0, 0, S(12), 0);
-            _statusLogHintLabel.Cursor = Cursors.Hand;
-            _statusLogHintLabel.Click += delegate { OpenLogViewer(false); };
+            _tabBar.Controls.Add(_tabCutBtn);
+            _tabBar.Controls.Add(_tabJdpaintBtn);
 
-            _statusTextLabel = new Label();
-            _statusTextLabel.Dock = DockStyle.Fill;
-            _statusTextLabel.Text = "就绪。原图安全保护已启用，所有任务均不自动保存图纸。";
-            _statusTextLabel.TextAlign = ContentAlignment.MiddleLeft;
-            _statusTextLabel.AutoEllipsis = true;
-            _statusTextLabel.Cursor = Cursors.Hand;
-            _statusTextLabel.Click += delegate { OpenLogViewer(false); };
+            _tabDivider = new Panel();
+            _tabDivider.Dock = DockStyle.Top;
+            _tabDivider.Height = 1;
 
-            _statusStrip.Controls.Add(_statusTextLabel);
-            _statusStrip.Controls.Add(_statusLogHintLabel);
-            _statusStrip.Controls.Add(_statusDotLabel);
-            _statusStrip.Controls.Add(_statusAccentBar);
+            // 3. Single unified bottom bar
+            _bottomBar = new Panel();
+            _bottomBar.Dock = DockStyle.Bottom;
+            _bottomBar.Height = S(GetTierPx(40, 44, 48));
+            _bottomBar.Resize += delegate { LayoutBottomBar(); };
+            Win32WindowHelper.EnableDoubleBuffer(_bottomBar);
 
-            _statusDivider = new Panel();
-            _statusDivider.Dock = DockStyle.Bottom;
-            _statusDivider.Height = 1;
+            _settingsBtn = MakeCompactBtn("设置", delegate { OpenSettingsByKey("general"); });
+            _logBtn = MakeCompactBtn("日志", delegate { OpenLogViewer(false); });
+            _advisorBtn = MakeCompactBtn("排错", delegate { OpenFaultAdvisor(); });
 
-            // 3. Main shell: Left SideRail + Page Stack
-            _mainShell = new Panel();
-            _mainShell.Dock = DockStyle.Fill;
-            Win32WindowHelper.EnableDoubleBuffer(_mainShell);
+            _cancelBtn = new RoundedButton();
+            _cancelBtn.Text = "取消 (Esc)";
+            _cancelBtn.Variant = UiButtonVariant.Danger;
+            _cancelBtn.CornerRadius = S(6);
+            _cancelBtn.Visible = false;
+            _cancelBtn.Click += delegate { RaiseCancelRequested(); };
 
-            _sideRail = new SideRail();
-            _sideRail.ShowThemeToggle = false;
-            _sideRail.ShowAdvisorButton = true;
-            _sideRail.PageSelected += OnSideRailPageSelected;
-            _sideRail.FaultAdvisorRequested += delegate { OpenFaultAdvisor(); };
-            _sideRail.LogRequested += delegate { OpenLogViewer(false); };
-            _sideRail.SettingsRequested += delegate { OpenActiveSettings(); };
+            _bottomStatusLabel = new Label();
+            _bottomStatusLabel.Text = _statusFullText;
+            _bottomStatusLabel.TextAlign = ContentAlignment.MiddleRight;
+            _bottomStatusLabel.AutoEllipsis = true;
+            _bottomStatusLabel.Cursor = Cursors.Hand;
+            _bottomStatusLabel.Click += delegate { OpenLogViewer(false); };
+            _toolTip.SetToolTip(_bottomStatusLabel, _statusFullText + "（点击查看运行日志）");
 
+            _bottomBar.Controls.AddRange(new Control[] {
+                _settingsBtn, _logBtn, _advisorBtn, _bottomStatusLabel, _cancelBtn
+            });
+
+            _bottomDivider = new Panel();
+            _bottomDivider.Dock = DockStyle.Bottom;
+            _bottomDivider.Height = 1;
+
+            // 4. Middle workspace stack
             _pageStackHost = new Panel();
             _pageStackHost.Dock = DockStyle.Fill;
             Win32WindowHelper.EnableDoubleBuffer(_pageStackHost);
@@ -339,8 +356,7 @@ namespace PureCS.Ui
             _cadHomeGrid.Dock = DockStyle.Fill;
             _cadHomeGrid.TaskRequested += OnCadTaskRequested;
             _cadHomeGrid.SettingsRequested += OnCadCardSettingsRequested;
-            _cadHomeGrid.QuickParamRequested += OnCadQuickParamRequested;
-            _cadHomeGrid.OrderChanged += OnCadOrderChanged;
+            _cadHomeGrid.InlineParamsSaved += OnCadInlineParamsSaved;
             _cadHomeGrid.CancelRequested += delegate { RaiseCancelRequested(); };
 
             _jdpaintHostPanel = new Panel();
@@ -351,25 +367,162 @@ namespace PureCS.Ui
             _jdpaintPlaceholderLabel = new Label();
             _jdpaintPlaceholderLabel.Dock = DockStyle.Fill;
             _jdpaintPlaceholderLabel.TextAlign = ContentAlignment.MiddleCenter;
-            _jdpaintPlaceholderLabel.Text = "精雕 5.21 同色刀路工作区（等待挂载精雕首页模块）";
+            _jdpaintPlaceholderLabel.Text = "精雕 5.21 同色刀路工作区";
             _jdpaintHostPanel.Controls.Add(_jdpaintPlaceholderLabel);
 
             _pageStackHost.Controls.Add(_cadHomeGrid);
             _pageStackHost.Controls.Add(_jdpaintHostPanel);
 
-            _mainShell.Controls.Add(_pageStackHost);
-            _mainShell.Controls.Add(_sideRail);
-
-            Controls.Add(_mainShell);
-            Controls.Add(_statusDivider);
-            Controls.Add(_statusStrip);
+            Controls.Add(_pageStackHost);
+            Controls.Add(_bottomDivider);
+            Controls.Add(_bottomBar);
+            Controls.Add(_tabDivider);
+            Controls.Add(_tabBar);
             Controls.Add(_headerDivider);
             Controls.Add(_headerBar);
+
+            LayoutHeaderBar();
+            LayoutTabBar();
+            LayoutBottomBar();
         }
 
-        /// <summary>
-        /// Mounts the JDPaint home control into the reserved container panel (used by Stage 4).
-        /// </summary>
+        private RoundedButton MakeCompactBtn(string text, EventHandler onClick)
+        {
+            RoundedButton btn = new RoundedButton();
+            btn.Text = text;
+            btn.Variant = UiButtonVariant.Secondary;
+            btn.CornerRadius = S(6);
+            btn.Click += onClick;
+            return btn;
+        }
+
+        private void LayoutHeaderBar()
+        {
+            if (_headerBar == null || _headerBar.IsDisposed) return;
+            int h = S(GetTierPx(40, 44, 48));
+            if (_headerBar.Height != h) _headerBar.Height = h;
+            int w = _headerBar.ClientSize.Width;
+            int padX = S(8);
+            int btnH = S(GetTierPx(26, 28, 30));
+            int btnY = (h - btnH) / 2;
+            int segW = S(GetTierPx(26, 28, 31));
+            int themeW = S(GetTierPx(28, 30, 34));
+            int gap = S(3);
+
+            int x = w - padX - themeW;
+            _themeToggleBtn.SetBounds(x, btnY, themeW, btnH);
+            x -= S(5) + segW;
+            _dockRightBtn.SetBounds(x, btnY, segW, btnH);
+            x -= gap + segW;
+            _dockCenterBtn.SetBounds(x, btnY, segW, btnH);
+            x -= gap + segW;
+            _dockLeftBtn.SetBounds(x, btnY, segW, btnH);
+
+            int dotSz = S(14);
+            _connDotPanel.SetBounds(padX, (h - dotSz) / 2, dotSz, dotSz);
+            int titleX = _connDotPanel.Right + S(4);
+            _titleLabel.SetBounds(titleX, 0, Math.Max(S(56), x - S(6) - titleX), h);
+        }
+
+        private void LayoutTabBar()
+        {
+            if (_tabBar == null || _tabBar.IsDisposed) return;
+            int h = S(GetTierPx(38, 42, 46));
+            if (_tabBar.Height != h) _tabBar.Height = h;
+            int padX = S(8);
+            int padY = S(5);
+            int gap = S(6);
+            int btnH = h - padY * 2;
+            int halfW = Math.Max(S(60), (_tabBar.ClientSize.Width - padX * 2 - gap) / 2);
+            _tabCutBtn.SetBounds(padX, padY, halfW, btnH);
+            _tabJdpaintBtn.SetBounds(padX + halfW + gap, padY, _tabBar.ClientSize.Width - padX * 2 - gap - halfW, btnH);
+        }
+
+        private void LayoutBottomBar()
+        {
+            if (_bottomBar == null || _bottomBar.IsDisposed) return;
+            int h = S(GetTierPx(40, 44, 48));
+            if (_bottomBar.Height != h) _bottomBar.Height = h;
+            int w = _bottomBar.ClientSize.Width;
+            int padX = S(8);
+            int btnH = S(GetTierPx(28, 30, 32));
+            int btnY = (h - btnH) / 2;
+            int gap = S(4);
+
+            if (_busy)
+            {
+                _settingsBtn.Visible = false;
+                _logBtn.Visible = false;
+                _advisorBtn.Visible = false;
+                _cancelBtn.Visible = true;
+                int cancelW = S(GetTierPx(86, 94, 102));
+                _cancelBtn.SetBounds(w - padX - cancelW, btnY, cancelW, btnH);
+                _bottomStatusLabel.TextAlign = ContentAlignment.MiddleLeft;
+                _bottomStatusLabel.SetBounds(padX, 0, Math.Max(S(60), w - padX * 2 - cancelW - gap), h);
+            }
+            else
+            {
+                _settingsBtn.Visible = true;
+                _logBtn.Visible = true;
+                _advisorBtn.Visible = true;
+                _cancelBtn.Visible = false;
+                int bw = S(GetTierPx(44, 48, 52));
+                _settingsBtn.SetBounds(padX, btnY, bw, btnH);
+                _logBtn.SetBounds(_settingsBtn.Right + gap, btnY, bw, btnH);
+                _advisorBtn.SetBounds(_logBtn.Right + gap, btnY, bw, btnH);
+                int leftEdge = _advisorBtn.Right + S(6);
+                _bottomStatusLabel.TextAlign = ContentAlignment.MiddleRight;
+                _bottomStatusLabel.SetBounds(leftEdge, 0, Math.Max(S(40), w - padX - leftEdge), h);
+            }
+        }
+
+        private void OnConnDotPaint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(_pal.HeadBg);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            int d = S(10);
+            int x = (_connDotPanel.Width - d) / 2;
+            int y = (_connDotPanel.Height - d) / 2;
+            Color c = _cadConnected ? _pal.Success : _pal.Hint;
+            using (SolidBrush br = new SolidBrush(c))
+            {
+                g.FillEllipse(br, x, y, d, d);
+            }
+        }
+
+        private void ToggleThemeAndSave()
+        {
+            ThemePalette next = ThemePalette.ToggleMode();
+            _settings["ui_theme"] = next.Mode;
+            if (_settingsService != null && !_settingsService.Save(_settings))
+            {
+                SetStatus("主题已切换，但保存失败。", STATUS_WARNING);
+            }
+            EventHandler<SettingsSavedEventArgs> sh = SettingsSaved;
+            if (sh != null) sh(this, new SettingsSavedEventArgs(_settings, false));
+        }
+
+        private void UpdateDockButtonVisuals()
+        {
+            if (_dockLeftBtn == null) return;
+            _dockLeftBtn.Variant = (_windowDockMode == "left") ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
+            _dockCenterBtn.Variant = (_windowDockMode == "center") ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
+            _dockRightBtn.Variant = (_windowDockMode == "right") ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
+            _dockLeftBtn.ApplyTheme(_pal);
+            _dockCenterBtn.ApplyTheme(_pal);
+            _dockRightBtn.ApplyTheme(_pal);
+        }
+
+        private void UpdateTabVisuals()
+        {
+            bool isCut = (_activePage == PAGE_CUT);
+            _tabCutBtn.Variant = isCut ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
+            _tabJdpaintBtn.Variant = isCut ? UiButtonVariant.Secondary : UiButtonVariant.Primary;
+            _tabCutBtn.ApplyTheme(_pal);
+            _tabJdpaintBtn.ApplyTheme(_pal);
+        }
+
         public void SetJdpaintHomeControl(Control control)
         {
             if (_jdpaintPlaceholderLabel != null && _jdpaintHostPanel.Controls.Contains(_jdpaintPlaceholderLabel))
@@ -417,13 +570,10 @@ namespace PureCS.Ui
             string norm = (pageKey == PAGE_SAMECOLOR) ? PAGE_SAMECOLOR : PAGE_CUT;
             if (_busy && norm != _activePage) return;
             _activePage = norm;
-            _sideRail.ActivePage = norm;
             _cadHomeGrid.Visible = (norm == PAGE_CUT);
             _jdpaintHostPanel.Visible = (norm == PAGE_SAMECOLOR);
-            _sortToggleBtn.Visible = (norm == PAGE_CUT);
-            _resetOrderBtn.Visible = (norm == PAGE_CUT && _cadHomeGrid.EditMode);
-            LayoutHeaderRight();
             _settings["last_page"] = norm;
+            UpdateTabVisuals();
 
             if (norm == PAGE_CUT && _cadThemeDirty)
             {
@@ -435,85 +585,6 @@ namespace PureCS.Ui
                 _jdpaintThemeDirty = false;
                 ApplyJdpaintControlTheme(_pal);
             }
-        }
-
-        private void ToggleSortEditMode()
-        {
-            bool next = !_cadHomeGrid.EditMode;
-            _cadHomeGrid.EditMode = next;
-            _sortToggleBtn.Text = next ? "完成排序" : "排序";
-            _resetOrderBtn.Visible = (next && _activePage == PAGE_CUT);
-            StyleHeaderButtons(false);
-            LayoutHeaderRight();
-        }
-
-        private void LayoutHeaderRight()
-        {
-            if (_headerBar == null || _headerBar.IsDisposed) return;
-            int right = _headerBar.ClientSize.Width - S(12);
-            int btnH = S(28);
-            int btnY = (_headerBar.Height - btnH) / 2;
-            bool showSort = (_activePage == PAGE_CUT);
-            bool showReset = (showSort && _cadHomeGrid != null && _cadHomeGrid.EditMode);
-            if (_resetOrderBtn != null && showReset)
-            {
-                int rw = S(76);
-                right -= rw;
-                _resetOrderBtn.SetBounds(right, btnY, rw, btnH);
-                right -= S(6);
-            }
-            if (_sortToggleBtn != null && showSort)
-            {
-                int sw = _cadHomeGrid != null && _cadHomeGrid.EditMode ? S(78) : S(60);
-                right -= sw;
-                _sortToggleBtn.SetBounds(right, btnY, sw, btnH);
-                right -= S(10);
-            }
-            if (_cadStatusPill != null)
-            {
-                Font f = _cadStatusFont != null ? _cadStatusFont : ThemePalette.CreateFont("small", 8.6f, FontStyle.Bold, null);
-                int maxW = Math.Max(S(110), right - (_versionBadge != null ? _versionBadge.Right + S(12) : S(220)));
-                Size measured = TextRenderer.MeasureText(_cadStatusText ?? "", f);
-                int pillW = Math.Min(maxW, Math.Max(S(126), measured.Width + S(30)));
-                int pillH = S(24);
-                _cadStatusPill.SetBounds(right - pillW, (_headerBar.Height - pillH) / 2, pillW, pillH);
-                _cadStatusPill.Invalidate();
-            }
-        }
-
-        private void OnVersionBadgePaint(object sender, PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            UiDrawHelper.ConfigureHighQuality(g);
-            Rectangle r = new Rectangle(0, 0, Math.Max(1, _versionBadge.Width - 1), Math.Max(1, _versionBadge.Height - 1));
-            int rad = Math.Max(4, r.Height / 2);
-            UiDrawHelper.FillRoundedRect(g, _pal.HeadBadgeBg, r, rad);
-            UiDrawHelper.DrawRoundedRect(g, _pal.BrandBlueBorder, r, rad, 1.0f);
-            Font f = _versionFont != null ? _versionFont : ThemePalette.CreateFont("small", 8.0f, FontStyle.Bold, null);
-            TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
-            TextRenderer.DrawText(g, VersionInfo.VERSION, f, r, _pal.HeadBadgeFg, flags);
-        }
-
-        private void OnCadStatusPillPaint(object sender, PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            UiDrawHelper.ConfigureHighQuality(g);
-            Color fill = _cadConnected ? _pal.SuccessSoft : _pal.SurfaceAlt;
-            Color border = _cadConnected ? _pal.SuccessBorder : _pal.Divider;
-            Color fg = _cadConnected ? _pal.Success : _pal.Muted;
-            Rectangle r = new Rectangle(0, 0, Math.Max(1, _cadStatusPill.Width - 1), Math.Max(1, _cadStatusPill.Height - 1));
-            int rad = Math.Max(4, r.Height / 2);
-            UiDrawHelper.FillRoundedRect(g, fill, r, rad);
-            UiDrawHelper.DrawRoundedRect(g, border, r, rad, 1.0f);
-            int dotSz = S(6);
-            using (SolidBrush db = new SolidBrush(fg))
-            {
-                g.FillEllipse(db, S(10), (r.Height - dotSz) / 2, dotSz, dotSz);
-            }
-            Font f = _cadStatusFont != null ? _cadStatusFont : ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
-            Rectangle txtRect = new Rectangle(S(21), 0, Math.Max(4, r.Width - S(28)), r.Height);
-            TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
-            TextRenderer.DrawText(g, _cadStatusText ?? "", f, txtRect, fg, flags);
         }
 
         public void SetCadConnected(bool connected, string drawingName)
@@ -528,17 +599,19 @@ namespace PureCS.Ui
             {
                 _cadStatusText = "AutoCAD 未连接";
             }
-            LayoutHeaderRight();
+            _toolTip.SetToolTip(_connDotPanel, _cadStatusText);
+            _toolTip.SetToolTip(_titleLabel, "CAD插件 " + VersionInfo.VERSION + " · " + _cadStatusText);
+            _connDotPanel.Invalidate();
         }
 
         public void SetTaskRunning(string taskId, int progressPercent, string message)
         {
             _busy = !string.IsNullOrEmpty(taskId);
-            _sideRail.Busy = _busy;
             _cadHomeGrid.SetTaskRunning(taskId, progressPercent, message);
+            LayoutBottomBar();
             if (_busy)
             {
-                SetStatus(string.IsNullOrEmpty(message) ? ("正在执行任务：" + taskId) : message, STATUS_RUNNING);
+                SetStatus(string.IsNullOrEmpty(message) ? ("执行中：" + taskId) : message, STATUS_RUNNING);
             }
         }
 
@@ -550,15 +623,18 @@ namespace PureCS.Ui
         public void ClearTaskRunning()
         {
             _busy = false;
-            _sideRail.Busy = false;
             _cadHomeGrid.ClearRunning();
+            LayoutBottomBar();
+            SetStatus("就绪 · 按1~8", STATUS_INFO);
         }
 
         public void SetStatus(string message, string role)
         {
             _statusRole = string.IsNullOrEmpty(role) ? STATUS_INFO : role;
-            _statusTextLabel.Text = message ?? "";
-            ApplyStatusBarColors();
+            _statusFullText = message ?? "";
+            _bottomStatusLabel.Text = _statusFullText;
+            _toolTip.SetToolTip(_bottomStatusLabel, _statusFullText + "（点击查看运行日志）");
+            ApplyStatusColors();
         }
 
         public void AppendLog(string line)
@@ -587,7 +663,8 @@ namespace PureCS.Ui
                 return;
             }
             _lastFaultAdvice = advice;
-            _sideRail.AdvisorHasAlert = (advice != null);
+            _advisorBtn.Variant = (advice != null) ? UiButtonVariant.Soft : UiButtonVariant.Secondary;
+            _advisorBtn.ApplyTheme(_pal);
             if (showImmediately && advice != null)
             {
                 OpenFaultAdvisor();
@@ -597,19 +674,13 @@ namespace PureCS.Ui
         public void OpenLogViewer(bool jumpToLastError)
         {
             EnsureLogViewer();
-            _logViewer.ShowAndFocus(this, jumpToLastError);
+            _logViewer.ShowAndFocus(null, jumpToLastError);
         }
 
         public void OpenActiveSettings()
         {
-            if (_activePage == PAGE_SAMECOLOR)
-            {
-                OpenSettingsByKey("jdp.hotkey");
-            }
-            else
-            {
-                OpenSettings(0);
-            }
+            if (_activePage == PAGE_SAMECOLOR) OpenSettingsByKey("jdp.hotkey");
+            else OpenSettingsByKey("general");
         }
 
         public void OpenSettings(int tabIndex)
@@ -617,7 +688,7 @@ namespace PureCS.Ui
             EnsureSettingsForm();
             _settingsForm.LoadFromSettings(_settings);
             _settingsForm.SelectPage(tabIndex);
-            Win32WindowHelper.PresentSmooth(_settingsForm, this, !_settingsForm.Visible, _pal.IsDark);
+            Win32WindowHelper.PresentSmooth(_settingsForm, null, !_settingsForm.Visible, _pal.IsDark);
         }
 
         public bool OpenSettingsByKey(string tabKey)
@@ -625,7 +696,7 @@ namespace PureCS.Ui
             EnsureSettingsForm();
             _settingsForm.LoadFromSettings(_settings);
             bool ok = _settingsForm.SelectPageByKey(tabKey);
-            Win32WindowHelper.PresentSmooth(_settingsForm, this, !_settingsForm.Visible, _pal.IsDark);
+            Win32WindowHelper.PresentSmooth(_settingsForm, null, !_settingsForm.Visible, _pal.IsDark);
             return ok;
         }
 
@@ -668,7 +739,7 @@ namespace PureCS.Ui
             {
                 _faultAdvisorForm.SetAdvice(advice);
             }
-            Win32WindowHelper.PresentSmooth(_faultAdvisorForm, this, !_faultAdvisorForm.Visible, _pal.IsDark);
+            Win32WindowHelper.PresentSmooth(_faultAdvisorForm, null, !_faultAdvisorForm.Visible, _pal.IsDark);
         }
 
         public Dictionary<string, object> GetCurrentSettingsSnapshot()
@@ -679,48 +750,20 @@ namespace PureCS.Ui
         public void ApplySettings(Dictionary<string, object> settings, bool saveToDisk)
         {
             if (settings == null) return;
-            bool orderChanged = !AreCardOrdersEqual(_settings, settings);
             _settings = SettingsForm.CloneSettingsDict(settings);
             SyncWindowDockFromSettings();
+            UpdateDockButtonVisuals();
             string theme = GetSettingStr("ui_theme", ThemePalette.ActiveMode);
             string fontScale = GetSettingStr("ui_font_scale", ThemePalette.ActiveFontScale);
             ThemePalette.SetActiveMode(theme);
             ThemePalette.SetActiveFontScale(fontScale);
-            if (orderChanged)
-            {
-                ApplyCardOrderFromSettings();
-            }
+            ApplyCardOrderFromSettings();
+            _cadHomeGrid.SyncInlineEditorSettings(_settings);
             RefreshQuickParamChips();
-            if (saveToDisk && _settingsService != null)
+            if (saveToDisk && _settingsService != null && !_settingsService.Save(_settings))
             {
-                bool ok = _settingsService.Save(_settings);
-                if (!ok)
-                {
-                    SetStatus("参数已应用，但写入磁盘失败。", STATUS_WARNING);
-                }
+                SetStatus("参数已应用，但写入磁盘失败。", STATUS_WARNING);
             }
-        }
-
-        private static System.Collections.IEnumerable ReadRawCardOrder(Dictionary<string, object> dict)
-        {
-            object raw;
-            if (dict != null && dict.TryGetValue("task_card_order", out raw))
-            {
-                return raw as System.Collections.IEnumerable;
-            }
-            return null;
-        }
-
-        private static bool AreCardOrdersEqual(Dictionary<string, object> a, Dictionary<string, object> b)
-        {
-            List<string> oa = SettingsSchema.NormalizeTaskCardOrder(ReadRawCardOrder(a));
-            List<string> ob = SettingsSchema.NormalizeTaskCardOrder(ReadRawCardOrder(b));
-            if (oa.Count != ob.Count) return false;
-            for (int i = 0; i < oa.Count; i++)
-            {
-                if (oa[i] != ob[i]) return false;
-            }
-            return true;
         }
 
         public void RefreshQuickParamChips()
@@ -810,25 +853,15 @@ namespace PureCS.Ui
 
         private void ApplyCardOrderFromSettings()
         {
-            object raw;
-            if (_settings.TryGetValue("task_card_order", out raw) && raw is System.Collections.IEnumerable)
-            {
-                List<string> list = new List<string>();
-                foreach (object item in (System.Collections.IEnumerable)raw)
-                {
-                    if (item != null) list.Add(Convert.ToString(item, CultureInfo.InvariantCulture));
-                }
-                _cadHomeGrid.SetCardOrder(list);
-            }
-            else
-            {
-                _cadHomeGrid.SetCardOrder(SettingsSchema.DEFAULT_TASK_CARD_ORDER);
-            }
+            _cadHomeGrid.SetCardOrder(SettingsSchema.DEFAULT_TASK_CARD_ORDER);
         }
 
         private void EnsureLogViewer()
         {
-            if (_logViewer == null || _logViewer.IsDisposed) _logViewer = new LogViewerForm("CAD插件 " + VersionInfo.VERSION);
+            if (_logViewer == null || _logViewer.IsDisposed)
+            {
+                _logViewer = new LogViewerForm("CAD插件 " + VersionInfo.VERSION);
+            }
         }
 
         private void EnsureSettingsForm()
@@ -846,8 +879,6 @@ namespace PureCS.Ui
             }
         }
 
-        private void OnSideRailPageSelected(object sender, SideRailEventArgs e) { SwitchPage(e.Key); }
-
         private void OnCadTaskRequested(object sender, TaskCardActionEventArgs e)
         {
             if (_busy) return;
@@ -860,72 +891,30 @@ namespace PureCS.Ui
             if (!OpenSettingsByKey(e.TaskId)) OpenSettings(0);
         }
 
-        private void CloseActiveQuickParamDialog()
+        private void OnCadInlineParamsSaved(object sender, InlineParamsSavedEventArgs e)
         {
-            QuickParamDialog dlg = _activeQuickParamDialog;
-            _activeQuickParamDialog = null;
-            if (dlg != null && !dlg.IsDisposed)
+            if (e == null || e.UpdatedValues == null) return;
+            foreach (KeyValuePair<string, object> kv in e.UpdatedValues)
             {
-                dlg.Close();
-                if (!dlg.IsDisposed) dlg.Dispose();
+                _settings[kv.Key] = kv.Value;
             }
-        }
-
-        private void OnCadQuickParamRequested(object sender, TaskCardActionEventArgs e)
-        {
-            if (_busy) return;
-            if (_activeQuickParamDialog != null && !_activeQuickParamDialog.IsDisposed)
+            if (_settingsService != null && !_settingsService.Save(_settings))
             {
-                string openTaskId = _activeQuickParamDialog.TaskId;
-                CloseActiveQuickParamDialog();
-                if (openTaskId == e.TaskId) { _lastDismissedQuickParamTaskId = null; return; }
+                SetStatus("参数已更新，但保存失败。", STATUS_WARNING);
             }
-            else if (!string.IsNullOrEmpty(_lastDismissedQuickParamTaskId) && _lastDismissedQuickParamTaskId == e.TaskId)
+            else
             {
-                int elapsed = unchecked(Environment.TickCount - _lastDismissedQuickParamTick);
-                _lastDismissedQuickParamTaskId = null;
-                if (elapsed >= 0 && elapsed <= 220) return;
+                SetStatus("已保存参数", STATUS_SUCCESS);
             }
-            _lastDismissedQuickParamTaskId = null;
-
-            QuickParamDialog dlg = new QuickParamDialog(e.TaskId, _settings, e.ScreenBounds);
-            _activeQuickParamDialog = dlg;
-            dlg.ParamsSaved += delegate(object s, QuickParamSavedEventArgs saved)
-            {
-                foreach (KeyValuePair<string, object> kv in saved.UpdatedValues) _settings[kv.Key] = kv.Value;
-                if (_settingsService != null) _settingsService.Save(_settings);
-                RefreshQuickParamChips();
-                SetStatus("已快捷更新参数（任务 " + saved.TaskId + "）", STATUS_SUCCESS);
-                EventHandler<SettingsSavedEventArgs> sh = SettingsSaved;
-                if (sh != null) sh(this, new SettingsSavedEventArgs(_settings, false));
-            };
-            dlg.FormClosed += delegate
-            {
-                if (dlg.DismissedByDeactivate)
-                {
-                    _lastDismissedQuickParamTaskId = dlg.TaskId;
-                    _lastDismissedQuickParamTick = Environment.TickCount;
-                }
-                if (_activeQuickParamDialog == dlg) _activeQuickParamDialog = null;
-                if (!dlg.IsDisposed) dlg.Dispose();
-            };
-            dlg.Show(this);
-        }
-
-        private void OnCadOrderChanged(object sender, TaskOrderChangedEventArgs e)
-        {
-            _settings["task_card_order"] = new List<string>(e.Order);
-            if (_settingsService != null)
-            {
-                _settingsService.Save(_settings);
-            }
-            SetStatus("已更新任务卡排列顺序", STATUS_SUCCESS);
+            RefreshQuickParamChips();
+            EventHandler<SettingsSavedEventArgs> sh = SettingsSaved;
+            if (sh != null) sh(this, new SettingsSavedEventArgs(_settings, false));
         }
 
         private void OnSettingsFormSaved(object sender, SettingsSavedEventArgs e)
         {
             ApplySettings(e.Settings, true);
-            SetStatus(e.Closed ? "参数设置已保存生效" : "已自动保存参数设置", STATUS_SUCCESS);
+            SetStatus(e.Closed ? "参数已保存生效" : "已自动保存参数", STATUS_SUCCESS);
             EventHandler<SettingsSavedEventArgs> handler = SettingsSaved;
             if (handler != null) handler(this, e);
         }
@@ -956,17 +945,13 @@ namespace PureCS.Ui
                 RaiseCancelRequested();
                 return;
             }
+            // Don't hijack digit keys while typing inside inline editor TextBox/ComboBox
+            if (ActiveControl is TextBox || ActiveControl is ComboBox) return;
             if (!e.Control && !e.Alt && !e.Shift && _activePage == PAGE_CUT && !_busy)
             {
                 int digit = -1;
-                if (e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D8)
-                {
-                    digit = (int)(e.KeyCode - Keys.D0);
-                }
-                else if (e.KeyCode >= Keys.NumPad1 && e.KeyCode <= Keys.NumPad8)
-                {
-                    digit = (int)(e.KeyCode - Keys.NumPad0);
-                }
+                if (e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D8) digit = (int)(e.KeyCode - Keys.D0);
+                else if (e.KeyCode >= Keys.NumPad1 && e.KeyCode <= Keys.NumPad8) digit = (int)(e.KeyCode - Keys.NumPad0);
                 if (digit >= 1 && digit <= 8)
                 {
                     e.SuppressKeyPress = true;
@@ -991,39 +976,61 @@ namespace PureCS.Ui
                     BackColor = _pal.Bg;
 
                     _headerBar.BackColor = _pal.HeadBg;
-                    _logoBox.BackColor = _pal.HeadBg;
-                    _logoBox.Invalidate();
+                    _connDotPanel.BackColor = _pal.HeadBg;
+                    _connDotPanel.Invalidate();
+                    _titleLabel.BackColor = _pal.HeadBg;
                     _titleLabel.ForeColor = _pal.HeadFg;
-                    _versionBadge.BackColor = _pal.HeadBg;
-                    _versionBadge.Invalidate();
-                    _cadStatusPill.BackColor = _pal.HeadBg;
-                    _cadStatusPill.Invalidate();
                     _headerDivider.BackColor = _pal.Divider;
 
-                    StyleHeaderButtons(fontChanged);
+                    _themeToggleBtn.Text = _pal.IsDark ? "浅" : "深";
+                    _themeToggleBtn.ApplyTheme(_pal);
+                    UpdateDockButtonVisuals();
 
-                    _mainShell.BackColor = _pal.Bg;
+                    _tabBar.BackColor = _pal.HeadBg;
+                    _tabDivider.BackColor = _pal.Divider;
+                    UpdateTabVisuals();
+
                     _pageStackHost.BackColor = _pal.Bg;
                     _jdpaintHostPanel.BackColor = _pal.Bg;
                     _jdpaintPlaceholderLabel.ForeColor = _pal.Muted;
 
-                    _statusDivider.BackColor = _pal.StatusBorder;
-                    _statusStrip.BackColor = _pal.StatusBg;
-                    _statusLogHintLabel.ForeColor = _pal.Accent;
+                    _bottomDivider.BackColor = _pal.StatusBorder;
+                    _bottomBar.BackColor = _pal.StatusBg;
+                    _bottomStatusLabel.BackColor = _pal.StatusBg;
+                    _settingsBtn.ApplyTheme(_pal);
+                    _logBtn.ApplyTheme(_pal);
+                    _advisorBtn.Variant = (_lastFaultAdvice != null) ? UiButtonVariant.Soft : UiButtonVariant.Secondary;
+                    _advisorBtn.ApplyTheme(_pal);
+                    _cancelBtn.ApplyTheme(_pal);
 
                     if (fontChanged)
                     {
-                        _titleLabel.Font = ThemePalette.CreateFont("header_title", 12.0f, FontStyle.Bold, null);
-                        _versionFont = ThemePalette.CreateFont("small", 8.0f, FontStyle.Bold, null);
-                        _cadStatusFont = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
-                        _jdpaintPlaceholderLabel.Font = ThemePalette.CreateFont("body", 10.0f, FontStyle.Regular, null);
-                        _statusTextLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
-                        _statusLogHintLabel.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
-                        LayoutHeaderRight();
-                    }
-                    ApplyStatusBarColors();
+                        Font titleFont = ThemePalette.CreateSizedFont(GetTierPt(11.0f, 12.0f, 13.0f), FontStyle.Bold);
+                        Font smallBold = ThemePalette.CreateSizedFont(GetTierPt(8.4f, 9.0f, 9.8f), FontStyle.Bold);
+                        Font tabFont = ThemePalette.CreateSizedFont(GetTierPt(10.0f, 10.8f, 11.8f), FontStyle.Bold);
+                        Font statusFont = ThemePalette.CreateSizedFont(GetTierPt(8.2f, 8.8f, 9.5f), FontStyle.Regular);
 
-                    _sideRail.ApplyTheme(_pal);
+                        _titleLabel.Font = titleFont;
+                        _dockLeftBtn.Font = smallBold;
+                        _dockCenterBtn.Font = smallBold;
+                        _dockRightBtn.Font = smallBold;
+                        _themeToggleBtn.Font = smallBold;
+                        _tabCutBtn.Font = tabFont;
+                        _tabJdpaintBtn.Font = tabFont;
+                        _settingsBtn.Font = smallBold;
+                        _logBtn.Font = smallBold;
+                        _advisorBtn.Font = smallBold;
+                        _cancelBtn.Font = smallBold;
+                        _bottomStatusLabel.Font = statusFont;
+                        _jdpaintPlaceholderLabel.Font = ThemePalette.CreateFont("body", 10.0f, FontStyle.Regular, null);
+
+                        LayoutHeaderBar();
+                        LayoutTabBar();
+                        LayoutBottomBar();
+                    }
+
+                    ApplyStatusColors();
+
                     if (_activePage == PAGE_CUT)
                     {
                         _cadHomeGrid.ApplyTheme(_pal);
@@ -1046,34 +1053,13 @@ namespace PureCS.Ui
             }
         }
 
-        private void StyleHeaderButtons(bool updateFonts)
+        private void ApplyStatusColors()
         {
-            bool edit = _cadHomeGrid.EditMode;
-            _sortToggleBtn.Variant = edit ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
-            _sortToggleBtn.ApplyTheme(_pal);
-
-            _resetOrderBtn.Variant = UiButtonVariant.Secondary;
-            _resetOrderBtn.ApplyTheme(_pal);
-
-            if (updateFonts)
-            {
-                _sortToggleBtn.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Bold, null);
-                _resetOrderBtn.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Regular, null);
-            }
-        }
-
-        private void ApplyStatusBarColors()
-        {
-            Color accent;
-            if (_statusRole == STATUS_SUCCESS) accent = _pal.Success;
-            else if (_statusRole == STATUS_WARNING) accent = _pal.Warning;
-            else if (_statusRole == STATUS_DANGER) accent = _pal.Danger;
-            else if (_statusRole == STATUS_RUNNING) accent = _pal.RunningBorder;
-            else accent = _pal.Muted;
-
-            _statusAccentBar.BackColor = accent;
-            _statusDotLabel.ForeColor = accent;
-            _statusTextLabel.ForeColor = (_statusRole == STATUS_INFO) ? _pal.StatusFg : accent;
+            if (_statusRole == STATUS_SUCCESS) _bottomStatusLabel.ForeColor = _pal.Success;
+            else if (_statusRole == STATUS_WARNING) _bottomStatusLabel.ForeColor = _pal.Warning;
+            else if (_statusRole == STATUS_DANGER) _bottomStatusLabel.ForeColor = _pal.Danger;
+            else if (_statusRole == STATUS_RUNNING) _bottomStatusLabel.ForeColor = _pal.RunningFg;
+            else _bottomStatusLabel.ForeColor = _pal.Muted;
         }
 
         private void OnGlobalThemeChanged(object sender, EventArgs e)
@@ -1085,7 +1071,7 @@ namespace PureCS.Ui
         {
             Win32WindowHelper.PostUiSafe(this, delegate
             {
-                ApplyAdaptiveMinSize(true);
+                ApplyAdaptiveSize(true, true);
                 ApplyTheme(_pal);
             });
         }
@@ -1093,12 +1079,11 @@ namespace PureCS.Ui
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            ApplyAdaptiveMinSize(false);
+            ApplyAdaptiveSize(false, false);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            CloseActiveQuickParamDialog();
             if (_logViewer != null && !_logViewer.IsDisposed)
             {
                 _logViewer.AllowRealClose();
@@ -1121,9 +1106,13 @@ namespace PureCS.Ui
             if (disposing)
             {
                 DetachDockAndFocusEvents();
-                CloseActiveQuickParamDialog();
                 ThemePalette.ThemeChanged -= OnGlobalThemeChanged;
                 ThemePalette.FontScaleChanged -= OnGlobalFontScaleChanged;
+                if (_toolTip != null)
+                {
+                    _toolTip.Dispose();
+                    _toolTip = null;
+                }
             }
             base.Dispose(disposing);
         }

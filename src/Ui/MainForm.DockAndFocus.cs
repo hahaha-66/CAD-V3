@@ -59,6 +59,7 @@ namespace PureCS.Ui
             {
                 _settings["ui_window_dock"] = normalized;
             }
+            UpdateDockButtonVisuals();
             if (saveSettings && _settingsService != null && _settings != null)
             {
                 if (!_settingsService.Save(_settings))

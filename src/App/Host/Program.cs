@@ -420,7 +420,6 @@ namespace PureCS.Host
                     MainForm main = coordinator.MainForm;
                     main.StartPosition = FormStartPosition.Manual;
                     main.Location = new Point(40, 40);
-                    Win32WindowHelper.FitToWorkArea(main, null, 1020, 640, 760, 540);
                     main.SwitchPage(MainForm.PAGE_CUT);
                     main.Show();
                     PumpFrames();
@@ -428,6 +427,14 @@ namespace PureCS.Host
                     // 1. CAD Home screenshot
                     string shotCad = Path.Combine(targetDir, "home_cad.png");
                     CaptureControlToPng(main, shotCad);
+
+                    // 1b. CAD Home with inline editor expanded (task 2 inset)
+                    main.CadGrid.ExpandInlineEditor("inset");
+                    PumpFrames();
+                    string shotCadExpanded = Path.Combine(targetDir, "home_cad_expanded.png");
+                    CaptureControlToPng(main, shotCadExpanded);
+                    main.CadGrid.CollapseInlineEditor();
+                    PumpFrames();
 
                     // 2. JDPaint Home screenshot
                     main.SwitchPage(MainForm.PAGE_SAMECOLOR);

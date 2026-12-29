@@ -21,54 +21,31 @@ namespace PureCS.Ui
         }
     }
 
-    public sealed class TaskOrderChangedEventArgs : EventArgs
-    {
-        public readonly string[] Order;
-
-        public TaskOrderChangedEventArgs(string[] order)
-        {
-            Order = order != null ? (string[])order.Clone() : new string[0];
-        }
-    }
-
     /// <summary>
-    /// 4x2 large-vector-icon CAD home task card grid.
-    /// Features: TaskRegistry ordering, drag-and-drop reorder, top-right hover gear icon,
-    /// bottom quick-param chip on tasks 2/3/5, left 3px state stripe, running indicator with cancel button.
-    /// Zero hover bounce, zero flicker, icon + title + chip bar only.
+    /// Single-column near-sighted-friendly CAD action strip list (tasks 1-8).
+    /// Replaces the old 4x2 grid and drag-sort mode with high-contrast full-width strips,
+    /// always-visible gear buttons, and inline accordion editors for tasks 2/3/5.
     /// Zero AutoCAD / Infra.Cad dependencies. Compatible with C# 2.0 / .NET 2.0.
     /// </summary>
-    public sealed class CadHomeGrid : UserControl
+    public sealed partial class CadHomeGrid : UserControl
     {
-        private const int COLS = 4;
-        private const int ROWS = 2;
-        private const int GRID_PAD = 10;
-        private const int CARD_GAP = 10;
-        private const int RUN_BAR_H = 34;
+        private const int OUTER_PAD_X = 8;
+        private const int OUTER_PAD_Y = 8;
+        private const int ROW_GAP = 6;
 
-        private readonly Dictionary<string, TaskCardControl> _cardsById;
+        private readonly Dictionary<string, TaskRowControl> _rowsById;
         private readonly List<string> _order;
-        private readonly Panel _runBar;
-        private readonly Label _runStatusLabel;
-        private readonly RoundedButton _cancelButton;
-        private readonly Panel _runDivider;
-        private readonly Panel _gridHost;
+        private readonly Panel _scrollHost;
         private readonly ToolTip _toolTip;
 
         private ThemePalette _pal;
         private readonly float _dpiScale;
-        private bool _editMode = false;
         private string _runningTaskId = null;
-        private int _runningProgress = -1;
-        private string _dragSourceId = null;
-        private bool _dragMoved = false;
 
         private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
 
         public event EventHandler<TaskCardActionEventArgs> TaskRequested;
         public event EventHandler<TaskCardActionEventArgs> SettingsRequested;
-        public event EventHandler<TaskCardActionEventArgs> QuickParamRequested;
-        public event EventHandler<TaskOrderChangedEventArgs> OrderChanged;
         public event EventHandler CancelRequested;
 
         public CadHomeGrid()
@@ -76,11 +53,11 @@ namespace PureCS.Ui
             _pal = ThemePalette.Current;
             _dpiScale = Win32WindowHelper.GetSystemDpiScale();
             AutoScaleMode = AutoScaleMode.None;
-            _cardsById = new Dictionary<string, TaskCardControl>(StringComparer.Ordinal);
+            _rowsById = new Dictionary<string, TaskRowControl>(StringComparer.Ordinal);
             _order = new List<string>();
             _toolTip = new ToolTip();
-            _toolTip.InitialDelay = 450;
-            _toolTip.ReshowDelay = 200;
+            _toolTip.InitialDelay = 420;
+            _toolTip.ReshowDelay = 180;
 
             SetStyle(
                 ControlStyles.AllPaintingInWmPaint |
@@ -90,83 +67,21 @@ namespace PureCS.Ui
             DoubleBuffered = true;
             BackColor = _pal.Bg;
 
-            _gridHost = new Panel();
-            _gridHost.Dock = DockStyle.Fill;
-            _gridHost.BackColor = _pal.Bg;
-            _gridHost.Resize += delegate { RelayoutCards(); };
-            Win32WindowHelper.EnableDoubleBuffer(_gridHost);
+            _scrollHost = new Panel();
+            _scrollHost.Dock = DockStyle.Fill;
+            _scrollHost.AutoScroll = true;
+            _scrollHost.BackColor = _pal.Bg;
+            _scrollHost.Resize += delegate { RelayoutRows(); };
+            Win32WindowHelper.EnableDoubleBuffer(_scrollHost);
 
-            _runDivider = new Panel();
-            _runDivider.Dock = DockStyle.Bottom;
-            _runDivider.Height = 1;
-            _runDivider.BackColor = _pal.Divider;
+            Controls.Add(_scrollHost);
 
-            _runBar = new Panel();
-            _runBar.Dock = DockStyle.Bottom;
-            _runBar.Height = S(RUN_BAR_H + 8);
-            _runBar.BackColor = _pal.Bg;
-            _runBar.Padding = new Padding(S(13), S(6), S(13), S(6));
-            _runBar.Paint += OnRunBarPaint;
-            Win32WindowHelper.EnableDoubleBuffer(_runBar);
-
-            Panel runInner = new Panel();
-            runInner.Dock = DockStyle.Fill;
-            runInner.BackColor = _pal.StatusBg;
-            runInner.Padding = new Padding(S(6), S(2), S(4), S(2));
-            Win32WindowHelper.EnableDoubleBuffer(runInner);
-
-            _cancelButton = new RoundedButton();
-            _cancelButton.Text = "取消任务 (Esc)";
-            _cancelButton.Variant = UiButtonVariant.Danger;
-            _cancelButton.CornerRadius = S(6);
-            _cancelButton.Dock = DockStyle.Right;
-            _cancelButton.Width = S(110);
-            _cancelButton.Visible = false;
-            _cancelButton.Click += delegate
-            {
-                EventHandler handler = CancelRequested;
-                if (handler != null) handler(this, EventArgs.Empty);
-            };
-
-            _runStatusLabel = new Label();
-            _runStatusLabel.Dock = DockStyle.Fill;
-            _runStatusLabel.TextAlign = ContentAlignment.MiddleLeft;
-            _runStatusLabel.Text = "就绪 · 数字键 1～8 启动任务 · 右键或点右上齿轮直达设置";
-            _runStatusLabel.AutoEllipsis = true;
-
-            runInner.Controls.Add(_runStatusLabel);
-            runInner.Controls.Add(_cancelButton);
-            _runBar.Controls.Add(runInner);
-
-            Controls.Add(_gridHost);
-            Controls.Add(_runDivider);
-            Controls.Add(_runBar);
-
-            BuildCardsFromRegistry(null);
+            BuildRowsFromRegistry();
             ApplyTheme(_pal);
             RefreshFonts();
 
             ThemePalette.ThemeChanged += OnGlobalThemeChanged;
             ThemePalette.FontScaleChanged += OnGlobalFontScaleChanged;
-        }
-
-        public bool EditMode
-        {
-            get { return _editMode; }
-            set
-            {
-                if (_editMode != value)
-                {
-                    _editMode = value;
-                    _dragSourceId = null;
-                    _dragMoved = false;
-                    foreach (KeyValuePair<string, TaskCardControl> kv in _cardsById)
-                    {
-                        kv.Value.EditMode = _editMode;
-                    }
-                    UpdateRunBarText();
-                }
-            }
         }
 
         public string RunningTaskId
@@ -181,7 +96,7 @@ namespace PureCS.Ui
 
         public int CardCount
         {
-            get { return _cardsById.Count; }
+            get { return _rowsById.Count; }
         }
 
         public void SetCardOrder(IEnumerable<string> rawOrder)
@@ -190,26 +105,19 @@ namespace PureCS.Ui
             _order.Clear();
             for (int i = 0; i < norm.Count; i++)
             {
-                if (_cardsById.ContainsKey(norm[i]))
+                if (_rowsById.ContainsKey(norm[i]))
                 {
                     _order.Add(norm[i]);
                 }
             }
-            // Append any registered CAD task missing from custom order
-            foreach (KeyValuePair<string, TaskCardControl> kv in _cardsById)
+            foreach (KeyValuePair<string, TaskRowControl> kv in _rowsById)
             {
                 if (!_order.Contains(kv.Key))
                 {
                     _order.Add(kv.Key);
                 }
             }
-            RelayoutCards();
-        }
-
-        public void ResetCardOrder()
-        {
-            SetCardOrder(SettingsSchema.DEFAULT_TASK_CARD_ORDER);
-            RaiseOrderChanged();
+            RelayoutRows();
         }
 
         public void SetChipText(string taskId, string summaryText)
@@ -219,19 +127,21 @@ namespace PureCS.Ui
 
         public void SetChipText(string taskId, string summaryText, Color dotColor)
         {
-            TaskCardControl card;
-            if (taskId != null && _cardsById.TryGetValue(taskId, out card))
+            TaskRowControl row;
+            if (taskId != null && _rowsById.TryGetValue(taskId, out row))
             {
-                card.SetChip(summaryText, dotColor);
+                row.SetChip(summaryText, dotColor);
+                string tip = BuildRowTooltip(row.TaskId, row.Title, summaryText, row.IsQuickEdit);
+                _toolTip.SetToolTip(row, tip);
             }
         }
 
         public string GetChipText(string taskId)
         {
-            TaskCardControl card;
-            if (taskId != null && _cardsById.TryGetValue(taskId, out card))
+            TaskRowControl row;
+            if (taskId != null && _rowsById.TryGetValue(taskId, out row))
             {
-                return card.ChipText;
+                return row.ChipText;
             }
             return "";
         }
@@ -239,30 +149,23 @@ namespace PureCS.Ui
         public void SetTaskRunning(string taskId, int progressPercent, string statusMessage)
         {
             _runningTaskId = string.IsNullOrEmpty(taskId) ? null : taskId;
-            _runningProgress = progressPercent;
-            foreach (KeyValuePair<string, TaskCardControl> kv in _cardsById)
+            if (_runningTaskId != null)
+            {
+                CollapseInlineEditor();
+            }
+            foreach (KeyValuePair<string, TaskRowControl> kv in _rowsById)
             {
                 bool isThis = (_runningTaskId != null && kv.Key == _runningTaskId);
                 kv.Value.SetRunning(isThis, isThis ? progressPercent : -1);
-            }
-            _cancelButton.Visible = (_runningTaskId != null);
-            if (!string.IsNullOrEmpty(statusMessage))
-            {
-                _runStatusLabel.Text = statusMessage;
-                _runStatusLabel.ForeColor = _runningTaskId != null ? _pal.RunningFg : _pal.Muted;
-            }
-            else
-            {
-                UpdateRunBarText();
             }
         }
 
         public void SetTaskDone(string taskId, bool done)
         {
-            TaskCardControl card;
-            if (taskId != null && _cardsById.TryGetValue(taskId, out card))
+            TaskRowControl row;
+            if (taskId != null && _rowsById.TryGetValue(taskId, out row))
             {
-                card.SetDone(done);
+                row.SetDone(done);
             }
         }
 
@@ -273,30 +176,35 @@ namespace PureCS.Ui
 
         public void SetIdleStatus(string message, Color foreColor)
         {
-            if (_runningTaskId != null) return;
-            _runStatusLabel.Text = message ?? "";
-            _runStatusLabel.ForeColor = foreColor.IsEmpty ? _pal.Muted : foreColor;
+            // Status bar is unified on MainForm in the narrow shell.
+        }
+
+        public void RequestCancelFromHost()
+        {
+            EventHandler h = CancelRequested;
+            if (h != null) h(this, EventArgs.Empty);
         }
 
         public bool TriggerByDigit(int digit)
         {
-            if (_runningTaskId != null || _editMode) return false;
+            if (_runningTaskId != null) return false;
             if (digit < 1 || digit > _order.Count) return false;
-            string taskId = _order[digit - 1];
-            RaiseTaskRequested(taskId);
+            RaiseTaskRequested(_order[digit - 1]);
             return true;
         }
 
         public void RefreshFonts()
         {
             if (IsDisposed) return;
-            _runStatusLabel.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
-            _cancelButton.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null);
-            foreach (KeyValuePair<string, TaskCardControl> kv in _cardsById)
+            foreach (KeyValuePair<string, TaskRowControl> kv in _rowsById)
             {
                 kv.Value.RefreshFonts();
             }
-            RelayoutCards();
+            if (!string.IsNullOrEmpty(_expandedTaskId) && _inlinePanel != null && !_inlinePanel.IsDisposed)
+            {
+                RebuildInlineEditorContent(_expandedTaskId);
+            }
+            RelayoutRows();
         }
 
         public void ApplyTheme(ThemePalette palette)
@@ -309,19 +217,12 @@ namespace PureCS.Ui
                 try
                 {
                     BackColor = _pal.Bg;
-                    _gridHost.BackColor = _pal.Bg;
-                    _runDivider.BackColor = _pal.Divider;
-                    _runBar.BackColor = _pal.Bg;
-                    if (_runStatusLabel.Parent != null) _runStatusLabel.Parent.BackColor = _pal.StatusBg;
-                    _runStatusLabel.BackColor = _pal.StatusBg;
-                    _runStatusLabel.ForeColor = _runningTaskId != null ? _pal.RunningFg : _pal.Muted;
-                    _runBar.Invalidate();
-                    _cancelButton.ApplyTheme(_pal);
-
-                    foreach (KeyValuePair<string, TaskCardControl> kv in _cardsById)
+                    _scrollHost.BackColor = _pal.Bg;
+                    foreach (KeyValuePair<string, TaskRowControl> kv in _rowsById)
                     {
                         kv.Value.ApplyTheme(_pal);
                     }
+                    ApplyInlinePanelTheme();
                 }
                 finally
                 {
@@ -330,23 +231,12 @@ namespace PureCS.Ui
             }
         }
 
-        private void OnRunBarPaint(object sender, PaintEventArgs e)
+        private static int GetTierPx(int stdPx, int largePx, int xlargePx)
         {
-            Graphics g = e.Graphics;
-            SmoothingMode oldS = g.SmoothingMode;
-            PixelOffsetMode oldP = g.PixelOffsetMode;
-            UiDrawHelper.ConfigureHighQuality(g);
-            try
-            {
-                Rectangle box = new Rectangle(S(10), S(3), Math.Max(1, _runBar.Width - S(21)), Math.Max(1, _runBar.Height - S(7)));
-                UiDrawHelper.FillRoundedRect(g, _pal.StatusBg, box, S(7));
-                UiDrawHelper.DrawRoundedRect(g, _pal.CardBorder, box, S(7), 1.0f);
-            }
-            finally
-            {
-                g.PixelOffsetMode = oldP;
-                g.SmoothingMode = oldS;
-            }
+            string s = ThemePalette.ActiveFontScale;
+            if (s == ThemePalette.FONT_SCALE_XLARGE) return xlargePx;
+            if (s == ThemePalette.FONT_SCALE_STANDARD) return stdPx;
+            return largePx;
         }
 
         private void OnGlobalThemeChanged(object sender, EventArgs e)
@@ -360,49 +250,44 @@ namespace PureCS.Ui
             Win32WindowHelper.PostUiSafe(this, delegate { RefreshFonts(); });
         }
 
-        private void BuildCardsFromRegistry(IList<string> customOrder)
+        private void BuildRowsFromRegistry()
         {
-            List<TaskSpec> specs = TaskRegistry.ListCadTaskSpecs(customOrder);
-            _cardsById.Clear();
+            List<TaskSpec> specs = TaskRegistry.ListCadTaskSpecs(SettingsSchema.DEFAULT_TASK_CARD_ORDER);
+            _rowsById.Clear();
             _order.Clear();
-            Win32WindowHelper.ClearAndDisposeChildren(_gridHost);
+            Win32WindowHelper.ClearAndDisposeChildren(_scrollHost);
+            _inlinePanel = null;
 
             for (int i = 0; i < specs.Count; i++)
             {
                 TaskSpec spec = specs[i];
                 bool isAux = (spec.TaskId == "dimension" || spec.TaskId == "overlap" || spec.TaskId == "clean_impurity");
-                bool isQuickEdit = (spec.TaskId == "inset" || spec.TaskId == "cut" || spec.TaskId == "layout");
+                bool isQuickEdit = IsInlineEditableTask(spec.TaskId);
+                string defChip = DefaultChipText(spec.TaskId);
 
-                TaskCardControl card = new TaskCardControl(spec.TaskId, spec.Title, i + 1, isAux, isQuickEdit, _pal);
-                card.SetChip(DefaultChipText(spec.TaskId), Color.Empty);
-                card.TaskClicked += OnCardTaskClicked;
-                card.GearClicked += OnCardGearClicked;
-                card.ChipClicked += OnCardChipClicked;
-                card.DragStarted += OnCardDragStarted;
-                card.DragMoved += OnCardDragMoved;
-                card.DragFinished += OnCardDragFinished;
+                TaskRowControl row = new TaskRowControl(spec.TaskId, spec.Title, i + 1, isAux, isQuickEdit, _pal);
+                row.SetChip(defChip, Color.Empty);
+                row.TaskClicked += OnRowTaskClicked;
+                row.GearClicked += OnRowGearClicked;
+                row.ChipClicked += OnRowChipClicked;
 
-                string tip;
-                if (spec.TaskId == "layout")
-                {
-                    tip = "点击运行「" + spec.Title + "」；点击底部参数栏快捷改材质/数量/客户；点右上齿轮或右键直达设置";
-                }
-                else if (isQuickEdit)
-                {
-                    tip = "点击运行「" + spec.Title + "」；点击底部参数栏快捷改数值；点右上齿轮或右键直达设置";
-                }
-                else
-                {
-                    tip = "点击运行「" + spec.Title + "」（点右上齿轮或右键卡片直达设置）";
-                }
-                _toolTip.SetToolTip(card, tip);
-
-                _cardsById[spec.TaskId] = card;
+                _toolTip.SetToolTip(row, BuildRowTooltip(spec.TaskId, spec.Title, defChip, isQuickEdit));
+                _rowsById[spec.TaskId] = row;
                 _order.Add(spec.TaskId);
-                _gridHost.Controls.Add(card);
+                _scrollHost.Controls.Add(row);
             }
 
-            RelayoutCards();
+            RelayoutRows();
+        }
+
+        private static string BuildRowTooltip(string taskId, string title, string chipText, bool isQuickEdit)
+        {
+            string baseTip = title + (string.IsNullOrEmpty(chipText) ? "" : (" (" + chipText + ")"));
+            if (isQuickEdit)
+            {
+                return baseTip + "\r\n点击左侧运行；点击蓝色参数胶囊原地展开快改；点击右侧齿轮打开设置";
+            }
+            return baseTip + "\r\n点击运行；点击右侧齿轮打开设置";
         }
 
         private static string DefaultChipText(string taskId)
@@ -418,210 +303,112 @@ namespace PureCS.Ui
             return "";
         }
 
-        private void RelayoutCards()
+        private void UpdateRowExpandedStates()
         {
-            if (_gridHost == null || _gridHost.IsDisposed) return;
-            int totalW = _gridHost.ClientSize.Width;
-            int totalH = _gridHost.ClientSize.Height;
-            if (totalW < 100 || totalH < 100) return;
-
-            int pad = S(GRID_PAD);
-            int gap = S(CARD_GAP);
-            int availW = totalW - pad * 2 - gap * (COLS - 1);
-            int availH = totalH - pad * 2 - gap * (ROWS - 1);
-            int cardW = Math.Max(S(120), availW / COLS);
-            int cardH = Math.Max(S(136), availH / ROWS);
-
-            int gridUsedH = cardH * ROWS + gap * (ROWS - 1);
-            int startY = pad;
-            if (totalH - pad * 2 > gridUsedH + S(40))
+            foreach (KeyValuePair<string, TaskRowControl> kv in _rowsById)
             {
-                // Gentle vertical cap so very tall monitors keep balanced card proportions
-                int maxCardH = S(230);
-                if (cardH > maxCardH)
-                {
-                    cardH = maxCardH;
-                }
+                kv.Value.SetExpanded(_expandedTaskId != null && kv.Key == _expandedTaskId);
+            }
+        }
+
+        private void RelayoutRows()
+        {
+            if (_scrollHost == null || _scrollHost.IsDisposed) return;
+            int hostW = _scrollHost.ClientSize.Width;
+            if (hostW < S(80)) return;
+
+            int padX = S(OUTER_PAD_X);
+            int padY = S(OUTER_PAD_Y);
+            int gap = S(ROW_GAP);
+            int rowH = S(GetTierPx(44, 48, 54));
+            int inlineH = MeasureInlineEditorHeight();
+            int innerW = Math.Max(S(160), hostW - padX * 2);
+
+            // Account for vertical scrollbar width when content exceeds viewport height
+            int totalContentH = padY * 2 + _order.Count * rowH + Math.Max(0, _order.Count - 1) * gap;
+            if (inlineH > 0) totalContentH += gap + inlineH;
+            if (totalContentH > _scrollHost.ClientSize.Height && !_scrollHost.VerticalScroll.Visible)
+            {
+                innerW = Math.Max(S(160), hostW - padX * 2 - SystemInformation.VerticalScrollBarWidth);
             }
 
-            _gridHost.SuspendLayout();
+            Point scrollPos = _scrollHost.AutoScrollPosition;
+            int y = padY + scrollPos.Y;
+
+            _scrollHost.SuspendLayout();
             try
             {
                 for (int i = 0; i < _order.Count; i++)
                 {
-                    TaskCardControl card;
-                    if (!_cardsById.TryGetValue(_order[i], out card)) continue;
-                    int r = i / COLS;
-                    int c = i % COLS;
-                    int x = pad + c * (cardW + gap);
-                    int y = startY + r * (cardH + gap);
-                    card.DisplayNumber = i + 1;
-                    card.SetBounds(x, y, cardW, cardH);
+                    TaskRowControl row;
+                    if (!_rowsById.TryGetValue(_order[i], out row)) continue;
+                    row.DisplayNumber = i + 1;
+                    row.SetBounds(padX, y, innerW, rowH);
+                    y += rowH + gap;
+
+                    if (_expandedTaskId != null && _order[i] == _expandedTaskId && _inlinePanel != null && !_inlinePanel.IsDisposed)
+                    {
+                        _inlinePanel.SetBounds(padX, y - S(2), innerW, inlineH);
+                        LayoutInlineEditorControls();
+                        y += inlineH + gap - S(2);
+                    }
                 }
             }
             finally
             {
-                _gridHost.ResumeLayout(false);
+                _scrollHost.ResumeLayout(false);
             }
         }
 
-        private void UpdateRunBarText()
+        private void OnRowTaskClicked(object sender, TaskCardActionEventArgs e)
         {
-            if (_runningTaskId != null)
-            {
-                TaskSpec spec = TaskRegistry.GetTaskSpec(_runningTaskId);
-                string title = spec != null ? spec.Title : _runningTaskId;
-                if (_runningProgress >= 0)
-                {
-                    _runStatusLabel.Text = "正在执行：「" + title + "」 " + _runningProgress + "%";
-                }
-                else
-                {
-                    _runStatusLabel.Text = "正在执行：「" + title + "」…（按 Esc 或点击右侧取消）";
-                }
-                _runStatusLabel.ForeColor = _pal.RunningFg;
-                return;
-            }
-            if (_editMode)
-            {
-                _runStatusLabel.Text = "【排序模式】按住任务卡拖动换位，完成后退出排序模式";
-                _runStatusLabel.ForeColor = _pal.Warning;
-                return;
-            }
-            _runStatusLabel.Text = "就绪 · 数字键 1～8 启动任务 · 右键或点右上齿轮直达设置";
-            _runStatusLabel.ForeColor = _pal.Muted;
-        }
-
-        private void OnCardTaskClicked(object sender, TaskCardActionEventArgs e)
-        {
-            if (_editMode) return;
+            if (_runningTaskId != null) return;
             RaiseTaskRequested(e.TaskId);
         }
 
-        private void OnCardGearClicked(object sender, TaskCardActionEventArgs e)
+        private void OnRowGearClicked(object sender, TaskCardActionEventArgs e)
         {
-            if (_editMode) return;
-            EventHandler<TaskCardActionEventArgs> handler = SettingsRequested;
-            if (handler != null) handler(this, e);
+            EventHandler<TaskCardActionEventArgs> h = SettingsRequested;
+            if (h != null) h(this, e);
         }
 
-        private void OnCardChipClicked(object sender, TaskCardActionEventArgs e)
+        private void OnRowChipClicked(object sender, TaskCardActionEventArgs e)
         {
-            if (_editMode) return;
-            EventHandler<TaskCardActionEventArgs> handler = QuickParamRequested;
-            if (handler != null) handler(this, e);
-        }
-
-        private void OnCardDragStarted(object sender, TaskCardActionEventArgs e)
-        {
-            if (!_editMode) return;
-            _dragSourceId = e.TaskId;
-            _dragMoved = false;
-            TaskCardControl src;
-            if (_cardsById.TryGetValue(e.TaskId, out src))
-            {
-                src.SetDragHighlight(true);
-            }
-        }
-
-        private void OnCardDragMoved(object sender, MouseEventArgs e)
-        {
-            if (!_editMode || string.IsNullOrEmpty(_dragSourceId)) return;
-            TaskCardControl src;
-            if (!_cardsById.TryGetValue(_dragSourceId, out src)) return;
-
-            Point screenPt = src.PointToScreen(e.Location);
-            Point hostPt = _gridHost.PointToClient(screenPt);
-
-            string targetId = null;
-            for (int i = 0; i < _order.Count; i++)
-            {
-                string candId = _order[i];
-                TaskCardControl cand;
-                if (!_cardsById.TryGetValue(candId, out cand)) continue;
-                if (cand.Bounds.Contains(hostPt))
-                {
-                    targetId = candId;
-                    break;
-                }
-            }
-            if (targetId != null && targetId != _dragSourceId)
-            {
-                int srcIdx = _order.IndexOf(_dragSourceId);
-                int dstIdx = _order.IndexOf(targetId);
-                if (srcIdx >= 0 && dstIdx >= 0)
-                {
-                    _order.RemoveAt(srcIdx);
-                    _order.Insert(dstIdx, _dragSourceId);
-                    _dragMoved = true;
-                    RelayoutCards();
-                }
-            }
-        }
-
-        private void OnCardDragFinished(object sender, TaskCardActionEventArgs e)
-        {
-            if (string.IsNullOrEmpty(_dragSourceId)) return;
-            TaskCardControl src;
-            if (_cardsById.TryGetValue(_dragSourceId, out src))
-            {
-                src.SetDragHighlight(false);
-            }
-            bool moved = _dragMoved;
-            _dragSourceId = null;
-            _dragMoved = false;
-            if (moved)
-            {
-                RaiseOrderChanged();
-            }
+            if (_runningTaskId != null) return;
+            ToggleInlineEditor(e.TaskId);
         }
 
         private void RaiseTaskRequested(string taskId)
         {
-            TaskCardControl card;
+            TaskRowControl row;
             Rectangle bounds = Rectangle.Empty;
-            if (_cardsById.TryGetValue(taskId, out card))
+            if (_rowsById.TryGetValue(taskId, out row))
             {
-                bounds = card.RectangleToScreen(card.ClientRectangle);
+                bounds = row.RectangleToScreen(row.ClientRectangle);
             }
-            EventHandler<TaskCardActionEventArgs> handler = TaskRequested;
-            if (handler != null)
-            {
-                handler(this, new TaskCardActionEventArgs(taskId, bounds));
-            }
+            EventHandler<TaskCardActionEventArgs> h = TaskRequested;
+            if (h != null) h(this, new TaskCardActionEventArgs(taskId, bounds));
         }
 
-        private void RaiseOrderChanged()
-        {
-            EventHandler<TaskOrderChangedEventArgs> handler = OrderChanged;
-            if (handler != null)
-            {
-                handler(this, new TaskOrderChangedEventArgs(_order.ToArray()));
-            }
-        }
-
-        /// <summary>
-        /// Renders a single card directly into a bitmap for headless/offscreen verification.
-        /// </summary>
         public Bitmap RenderCardToBitmap(string taskId, int width, int height)
         {
-            TaskCardControl card;
-            if (taskId == null || !_cardsById.TryGetValue(taskId, out card))
+            TaskRowControl row;
+            if (taskId == null || !_rowsById.TryGetValue(taskId, out row))
             {
                 throw new ArgumentException("Unknown taskId: " + (taskId ?? ""));
             }
-            int w = Math.Max(S(120), width);
-            int h = Math.Max(S(136), height);
-            Rectangle oldBounds = card.Bounds;
+            int w = Math.Max(S(200), width);
+            int h = Math.Max(S(44), height);
+            Rectangle oldBounds = row.Bounds;
             Bitmap bmp = new Bitmap(w, h);
             try
             {
-                card.Size = new Size(w, h);
-                card.DrawToBitmap(bmp, new Rectangle(0, 0, w, h));
+                row.Size = new Size(w, h);
+                row.DrawToBitmap(bmp, new Rectangle(0, 0, w, h));
             }
             finally
             {
-                card.Bounds = oldBounds;
+                row.Bounds = oldBounds;
             }
             return bmp;
         }
@@ -638,12 +425,11 @@ namespace PureCS.Ui
         }
 
         /// <summary>
-        /// Single-HWND double-buffered owner-drawn task card.
-        /// Strictly zero geometric bounce on hover, icon + title + chip bar only.
+        /// High-contrast single-row action strip (double-buffered, ClearTypeGridFit, zero hover bounce).
         /// </summary>
-        private sealed class TaskCardControl : Control
+        private sealed class TaskRowControl : Control
         {
-            private const int CARD_RADIUS = 9;
+            private const int ROW_RADIUS = 8;
 
             public readonly string TaskId;
             public readonly string Title;
@@ -653,16 +439,13 @@ namespace PureCS.Ui
             private ThemePalette _pal;
             private float _dpiScale;
             private int _displayNumber;
-            private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
-            private float Sf(float px) { return px * _dpiScale; }
             private string _chipText = "";
             private Color _chipDotColor = Color.Empty;
             private bool _hovered = false;
             private bool _pressed = false;
             private bool _gearHot = false;
             private bool _chipHot = false;
-            private bool _editMode = false;
-            private bool _dragHighlight = false;
+            private bool _expanded = false;
             private bool _running = false;
             private int _progress = -1;
             private bool _done = false;
@@ -672,16 +455,15 @@ namespace PureCS.Ui
             private Font _badgeFont;
             private Font _titleFont;
             private Font _chipFont;
-            private Font _arrowFont;
+
+            private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
+            private float Sf(float px) { return px * _dpiScale; }
 
             public event EventHandler<TaskCardActionEventArgs> TaskClicked;
             public event EventHandler<TaskCardActionEventArgs> GearClicked;
             public event EventHandler<TaskCardActionEventArgs> ChipClicked;
-            public event EventHandler<TaskCardActionEventArgs> DragStarted;
-            public event EventHandler<MouseEventArgs> DragMoved;
-            public event EventHandler<TaskCardActionEventArgs> DragFinished;
 
-            public TaskCardControl(string taskId, string title, int displayNumber, bool isAux, bool isQuickEdit, ThemePalette pal)
+            public TaskRowControl(string taskId, string title, int displayNumber, bool isAux, bool isQuickEdit, ThemePalette pal)
             {
                 TaskId = taskId ?? "";
                 Title = title ?? "";
@@ -700,14 +482,10 @@ namespace PureCS.Ui
                 DoubleBuffered = true;
                 Cursor = Cursors.Hand;
                 BackColor = _pal.Bg;
-
                 RebuildFonts();
             }
 
-            public string ChipText
-            {
-                get { return _chipText ?? ""; }
-            }
+            public string ChipText { get { return _chipText ?? ""; } }
 
             public int DisplayNumber
             {
@@ -722,28 +500,20 @@ namespace PureCS.Ui
                 }
             }
 
-            public bool EditMode
-            {
-                get { return _editMode; }
-                set
-                {
-                    if (_editMode != value)
-                    {
-                        _editMode = value;
-                        Cursor = value ? Cursors.SizeAll : Cursors.Hand;
-                        _hovered = false;
-                        _gearHot = false;
-                        _chipHot = false;
-                        Invalidate();
-                    }
-                }
-            }
-
             public void SetChip(string text, Color dotColor)
             {
                 _chipText = text ?? "";
                 _chipDotColor = dotColor;
                 Invalidate();
+            }
+
+            public void SetExpanded(bool expanded)
+            {
+                if (_expanded != expanded)
+                {
+                    _expanded = expanded;
+                    Invalidate();
+                }
             }
 
             public void SetRunning(bool running, int progress)
@@ -760,15 +530,6 @@ namespace PureCS.Ui
                 Invalidate();
             }
 
-            public void SetDragHighlight(bool active)
-            {
-                if (_dragHighlight != active)
-                {
-                    _dragHighlight = active;
-                    Invalidate();
-                }
-            }
-
             public void ApplyTheme(ThemePalette pal)
             {
                 _pal = pal != null ? pal : ThemePalette.Current;
@@ -777,81 +538,61 @@ namespace PureCS.Ui
                 Invalidate();
             }
 
-            private void DisposeFonts()
-            {
-                // Shared cached fonts are owned by ThemePalette; never Dispose() them.
-                _badgeFont = null;
-                _titleFont = null;
-                _chipFont = null;
-                _arrowFont = null;
-            }
-
             public void RefreshFonts()
             {
-                DisposeFonts();
                 RebuildFonts();
                 Invalidate();
             }
 
             private void RebuildFonts()
             {
-                float titlePt = ThemePalette.GetFontSizePt("card_title");
-                if (Title.Length >= 7 && titlePt >= 12.0f)
-                {
-                    titlePt -= 1.0f;
-                }
-                _badgeFont = ThemePalette.CreateFont("card_badge", 9.0f, FontStyle.Bold, null);
+                float titlePt = GetTierPt(10.5f, 11.5f, 13.0f);
+                float badgePt = GetTierPt(9.5f, 10.2f, 11.2f);
+                float chipPt = GetTierPt(8.0f, 8.6f, 9.2f);
+                _badgeFont = ThemePalette.CreateSizedFont(badgePt, FontStyle.Bold);
                 _titleFont = ThemePalette.CreateSizedFont(titlePt, FontStyle.Bold);
-                _chipFont = ThemePalette.CreateFont("card_chip", 8.8f, FontStyle.Bold, null);
-                _arrowFont = ThemePalette.CreateFont("card_arrow", 8.2f, FontStyle.Bold, null);
+                _chipFont = ThemePalette.CreateSizedFont(chipPt, FontStyle.Bold);
+            }
+
+            private static float GetTierPt(float stdVal, float largeVal, float xlargeVal)
+            {
+                string s = ThemePalette.ActiveFontScale;
+                if (s == ThemePalette.FONT_SCALE_XLARGE) return xlargeVal;
+                if (s == ThemePalette.FONT_SCALE_STANDARD) return stdVal;
+                return largeVal;
             }
 
             private bool HitGear(Point p)
             {
-                if (_editMode || _running) return false;
+                if (_running) return false;
                 return !_gearRect.IsEmpty && _gearRect.Contains(p);
             }
 
             private bool HitChip(Point p)
             {
-                if (!IsQuickEdit || _editMode || _running) return false;
+                if (!IsQuickEdit || _running) return false;
                 return !_chipRect.IsEmpty && _chipRect.Contains(p);
             }
 
             protected override void OnMouseEnter(EventArgs e)
             {
                 base.OnMouseEnter(e);
-                if (_editMode) return;
-                if (!_hovered)
-                {
-                    _hovered = true;
-                    Invalidate();
-                }
+                if (!_hovered) { _hovered = true; Invalidate(); }
             }
 
             protected override void OnMouseLeave(EventArgs e)
             {
                 base.OnMouseLeave(e);
-                bool changed = _hovered || _gearHot || _chipHot || _pressed;
-                _hovered = false;
-                _gearHot = false;
-                _chipHot = false;
-                _pressed = false;
-                if (changed) Invalidate();
+                if (_hovered || _gearHot || _chipHot || _pressed)
+                {
+                    _hovered = false; _gearHot = false; _chipHot = false; _pressed = false;
+                    Invalidate();
+                }
             }
 
             protected override void OnMouseMove(MouseEventArgs e)
             {
                 base.OnMouseMove(e);
-                if (_editMode)
-                {
-                    if (e.Button == MouseButtons.Left)
-                    {
-                        EventHandler<MouseEventArgs> dm = DragMoved;
-                        if (dm != null) dm(this, e);
-                    }
-                    return;
-                }
                 bool gHot = HitGear(e.Location);
                 bool cHot = HitChip(e.Location);
                 if (gHot != _gearHot || cHot != _chipHot)
@@ -872,13 +613,6 @@ namespace PureCS.Ui
                     return;
                 }
                 if (e.Button != MouseButtons.Left) return;
-                if (_editMode)
-                {
-                    Capture = true;
-                    EventHandler<TaskCardActionEventArgs> ds = DragStarted;
-                    if (ds != null) ds(this, new TaskCardActionEventArgs(TaskId, RectangleToScreen(ClientRectangle)));
-                    return;
-                }
                 if (HitGear(e.Location))
                 {
                     EventHandler<TaskCardActionEventArgs> g = GearClicked;
@@ -898,15 +632,7 @@ namespace PureCS.Ui
             protected override void OnMouseUp(MouseEventArgs e)
             {
                 base.OnMouseUp(e);
-                if (e.Button != MouseButtons.Left) return;
-                if (_editMode)
-                {
-                    Capture = false;
-                    EventHandler<TaskCardActionEventArgs> df = DragFinished;
-                    if (df != null) df(this, new TaskCardActionEventArgs(TaskId, RectangleToScreen(ClientRectangle)));
-                    return;
-                }
-                if (!_pressed) return;
+                if (e.Button != MouseButtons.Left || !_pressed) return;
                 _pressed = false;
                 bool inside = ClientRectangle.Contains(e.Location);
                 Invalidate();
@@ -917,147 +643,197 @@ namespace PureCS.Ui
                 }
             }
 
+            private static void DrawChevronUp(Graphics g, Rectangle rect, Color color)
+            {
+                float cx = rect.X + rect.Width * 0.5f;
+                float cy = rect.Y + rect.Height * 0.5f;
+                float halfW = Math.Max(3.0f, Math.Min(rect.Width, rect.Height) * 0.30f);
+                float halfH = Math.Max(1.8f, halfW * 0.55f);
+                PointF[] pts = new PointF[]
+                {
+                    new PointF(cx - halfW, cy + halfH),
+                    new PointF(cx, cy - halfH),
+                    new PointF(cx + halfW, cy + halfH),
+                };
+                using (Pen pen = new Pen(color, 1.6f))
+                {
+                    pen.StartCap = LineCap.Round;
+                    pen.EndCap = LineCap.Round;
+                    pen.LineJoin = LineJoin.Round;
+                    g.DrawLines(pen, pts);
+                }
+            }
+
+            private string BuildCompactChipText()
+            {
+                string raw = _chipText ?? "";
+                if (TaskId == "cut" && raw.StartsWith("切割留量 ", StringComparison.Ordinal))
+                {
+                    return "留量 " + raw.Substring(5);
+                }
+                if (TaskId == "align")
+                {
+                    int sep = raw.IndexOf(" · ", StringComparison.Ordinal);
+                    if (sep > 0) return raw.Substring(0, sep);
+                }
+                if (TaskId == "overlap")
+                {
+                    int sep = raw.IndexOf(" · ", StringComparison.Ordinal);
+                    if (sep > 0) return raw.Substring(sep + 3);
+                }
+                if (TaskId == "clean_impurity")
+                {
+                    int sep = raw.IndexOf(" · ", StringComparison.Ordinal);
+                    if (sep > 0) return raw.Substring(sep + 3);
+                }
+                if (TaskId == "layout" && raw.StartsWith("未选材质 · ", StringComparison.Ordinal))
+                {
+                    return "待选 · " + raw.Substring(7);
+                }
+                return raw;
+            }
+
             protected override void OnPaint(PaintEventArgs e)
             {
                 Graphics g = e.Graphics;
                 ThemePalette pal = _pal;
-                int w = Width;
-                int h = Height;
-
                 using (SolidBrush bgBr = new SolidBrush(pal.Bg))
                 {
                     g.FillRectangle(bgBr, ClientRectangle);
                 }
 
                 Color accent = IsAux ? pal.AuxAccent : pal.Accent;
-                Color fillBg = _dragHighlight ? pal.BrandBlueSoft : (_running ? pal.RunningSoft : (_pressed ? pal.CardPress : (_hovered ? pal.CardHover : pal.CardBg)));
-                Color border = _dragHighlight ? pal.BrandBlue : (_running ? pal.RunningBorder : (_editMode ? pal.RunningBorder : (_pressed ? pal.CardPressBorder : (_hovered ? pal.CardHoverBorder : pal.CardBorder))));
+                Color fillBg = _running ? pal.RunningSoft
+                    : (_pressed ? pal.CardPress
+                    : (_hovered ? pal.CardHover : pal.CardBg));
+                Color border = _running ? pal.RunningBorder
+                    : (_expanded ? pal.Accent
+                    : (_pressed ? pal.CardPressBorder
+                    : (_hovered ? pal.CardHoverBorder : pal.CardBorder)));
                 Color stripeColor = _running ? pal.RunningBorder : (_done ? pal.Success : accent);
 
-                SmoothingMode oldMode = g.SmoothingMode;
-                PixelOffsetMode oldPixel = g.PixelOffsetMode;
-                TextRenderingHint oldTextHint = g.TextRenderingHint;
+                SmoothingMode oldS = g.SmoothingMode;
+                PixelOffsetMode oldP = g.PixelOffsetMode;
+                TextRenderingHint oldT = g.TextRenderingHint;
                 UiDrawHelper.ConfigureHighQuality(g);
                 g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
                 try
                 {
-                    int radius = S(CARD_RADIUS);
-                    Rectangle cardRect = new Rectangle(S(1), S(1), Math.Max(1, w - S(3)), Math.Max(1, h - S(4)));
-                    if (!_pressed)
-                    {
-                        UiDrawHelper.DrawSoftCardShadow(g, cardRect, radius, pal.IsDark);
-                    }
-                    UiDrawHelper.FillRoundedRect(g, fillBg, cardRect, radius);
-                    UiDrawHelper.DrawRoundedRect(g, border, cardRect, radius, 1.0f);
+                    int rad = S(ROW_RADIUS);
+                    Rectangle rect = new Rectangle(0, 0, Math.Max(1, Width - 1), Math.Max(1, Height - 1));
+                    UiDrawHelper.FillRoundedRect(g, fillBg, rect, rad);
+                    UiDrawHelper.DrawRoundedRect(g, border, rect, rad, _expanded ? 1.5f : 1.0f);
 
-                    // Left 3px rounded state/group accent bar
-                    int stripeH = Math.Max(S(16), cardRect.Height - S(24));
-                    Rectangle stripeRect = new Rectangle(cardRect.X + 1, cardRect.Y + S(12), Math.Max(3, S(3)), stripeH);
+                    // Left 4px bold accent stripe
+                    int stripeH = Math.Max(S(18), rect.Height - S(14));
+                    Rectangle stripeRect = new Rectangle(rect.X + 2, rect.Y + (rect.Height - stripeH) / 2, Math.Max(4, S(4)), stripeH);
                     UiDrawHelper.FillRoundedRect(g, stripeColor, stripeRect, S(2));
 
                     TextFormatFlags centerFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
-                    int topY = cardRect.Y + S(12);
-                    int badgeSize = S(22);
-                    int badgeX = cardRect.X + S(12);
-                    Rectangle numRect = new Rectangle(badgeX, topY + S(1), S(24), badgeSize);
-                    Color numBg = _running ? pal.RunningSoft : (IsAux ? pal.AuxSoft : (_hovered ? accent : pal.NumBg));
-                    Color numBd = _running ? pal.RunningBorder : (IsAux ? UiDrawHelper.MixColor(pal.AuxSoft, pal.AuxAccent, 0.30f) : (_hovered ? accent : pal.NumBorder));
-                    Color numFg = _running ? pal.RunningFg : (IsAux ? pal.AuxAccent : (_hovered ? pal.BadgeOnAccentFg : pal.NumFg));
-                    UiDrawHelper.FillRoundedRect(g, numBg, numRect, S(5));
-                    UiDrawHelper.DrawRoundedRect(g, numBd, numRect, S(5), 1.0f);
-                    TextRenderer.DrawText(g, _displayNumber.ToString("00"), _badgeFont, numRect, numFg, centerFlags);
+                    TextFormatFlags leftFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
 
-                    // Adjacent 24x24 soft rounded icon container
-                    int iconBoxSz = S(24);
-                    Rectangle iconBox = new Rectangle(numRect.Right + S(6), topY, iconBoxSz, iconBoxSz);
-                    UiDrawHelper.FillRoundedRect(g, pal.SurfaceAlt, iconBox, S(6));
-                    VectorIcons.DrawTaskIcon(g, TaskId, iconBox.X + S(1), iconBox.Y + S(1), iconBoxSz - S(2), accent, pal.SurfaceAlt, pal);
+                    // Large bold numeric badge 1-8
+                    int badgeSz = S(GetTierPx(24, 26, 28));
+                    Rectangle badgeRect = new Rectangle(stripeRect.Right + S(6), (rect.Height - badgeSz) / 2, badgeSz, badgeSz);
+                    Color bBg = _running ? pal.RunningSoft : (IsAux ? pal.AuxSoft : pal.NumBg);
+                    Color bBd = _running ? pal.RunningBorder : (IsAux ? UiDrawHelper.MixColor(pal.AuxSoft, pal.AuxAccent, 0.35f) : pal.NumBorder);
+                    Color bFg = _running ? pal.RunningFg : (IsAux ? pal.AuxAccent : pal.NumFg);
+                    UiDrawHelper.FillRoundedRect(g, bBg, badgeRect, S(6));
+                    UiDrawHelper.DrawRoundedRect(g, bBd, badgeRect, S(6), 1.0f);
+                    TextRenderer.DrawText(g, _displayNumber.ToString(), _badgeFont, badgeRect, bFg, centerFlags);
 
-                    // Fixed gear hit rect (hover-only rounded button)
-                    int gearSz = S(24);
-                    _gearRect = new Rectangle(cardRect.Right - S(10) - gearSz, topY, gearSz, gearSz);
-                    if (_hovered && !_editMode && !_running)
+                    // Always-visible right gear button (28x28 or 30x30)
+                    int gearSz = S(GetTierPx(28, 28, 30));
+                    _gearRect = new Rectangle(rect.Right - S(4) - gearSz, (rect.Height - gearSz) / 2, gearSz, gearSz);
+                    if (_running)
                     {
-                        Color gBg = _gearHot ? pal.GearHoverBg : pal.SurfaceAlt;
-                        Color gBd = _gearHot ? pal.BrandBlueBorder : pal.Divider;
+                        _gearRect = Rectangle.Empty;
+                        Rectangle runBadge = new Rectangle(rect.Right - S(58), (rect.Height - S(22)) / 2, S(52), S(22));
+                        UiDrawHelper.FillRoundedRect(g, pal.RunningSoft, runBadge, S(6));
+                        TextRenderer.DrawText(g, _progress >= 0 ? (_progress + "%") : "运行中", _chipFont, runBadge, pal.RunningFg, centerFlags);
+                    }
+                    else
+                    {
+                        Color gBg = _gearHot ? pal.GearHoverBg : Color.Transparent;
                         Color gFg = _gearHot ? pal.GearHoverFg : pal.GearFg;
-                        UiDrawHelper.FillRoundedRect(g, gBg, _gearRect, S(6));
-                        UiDrawHelper.DrawRoundedRect(g, gBd, _gearRect, S(6), 1.0f);
-                        VectorIcons.DrawGearIcon(g, _gearRect.X + gearSz * 0.5f, _gearRect.Y + gearSz * 0.5f, Sf(6.0f), Sf(4.2f), Sf(1.9f), gFg, gBg);
+                        if (_gearHot)
+                        {
+                            UiDrawHelper.FillRoundedRect(g, gBg, _gearRect, S(6));
+                            UiDrawHelper.DrawRoundedRect(g, pal.BrandBlueBorder, _gearRect, S(6), 1.0f);
+                        }
+                        VectorIcons.DrawGearIcon(g, _gearRect.X + gearSz * 0.5f, _gearRect.Y + gearSz * 0.5f,
+                            Sf(6.4f), Sf(4.4f), Sf(2.0f), gFg, _gearHot ? gBg : fillBg);
                     }
-                    else if (_running)
+
+                    int rightEdge = _running ? (rect.Right - S(62)) : (_gearRect.Left - S(4));
+                    int titleX = badgeRect.Right + S(7);
+                    int availW = Math.Max(S(60), rightEdge - titleX);
+
+                    // Give full priority to bold task title; use compact chip label when row is narrow
+                    Size titleMeasure = TextRenderer.MeasureText(g, Title, _titleFont, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+                    int arrowSpace = IsQuickEdit ? S(15) : 0;
+                    string fullChip = _chipText ?? "";
+                    Size fullChipMeasure = TextRenderer.MeasureText(g, fullChip, _chipFont, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+                    int fullChipW = fullChipMeasure.Width + S(12) + arrowSpace;
+
+                    string drawnChip = fullChip;
+                    int desiredChipW = fullChipW;
+                    if (titleMeasure.Width + S(8) + fullChipW > availW)
                     {
-                        Rectangle runRect = new Rectangle(cardRect.Right - S(58), topY + S(2), S(48), S(20));
-                        UiDrawHelper.FillRoundedRect(g, pal.RunningSoft, runRect, S(6));
-                        TextRenderer.DrawText(g, _progress >= 0 ? (_progress + "%") : "运行中", _arrowFont, runRect, pal.RunningFg, centerFlags);
+                        drawnChip = BuildCompactChipText();
+                        Size compactMeasure = TextRenderer.MeasureText(g, drawnChip, _chipFont, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+                        desiredChipW = compactMeasure.Width + S(12) + arrowSpace;
                     }
-                    else if (_done)
+
+                    int maxChipW = Math.Max(S(46), availW - titleMeasure.Width - S(6));
+                    int chipW = Math.Min(desiredChipW, maxChipW);
+                    if (chipW < S(40)) chipW = 0;
+
+                    if (chipW > 0)
                     {
-                        Rectangle doneRect = new Rectangle(cardRect.Right - S(62), topY + S(2), S(52), S(20));
-                        UiDrawHelper.FillRoundedRect(g, pal.SuccessSoft, doneRect, S(6));
-                        VectorIcons.DrawUiIcon(g, "check", doneRect.X + Sf(10.0f), doneRect.Y + doneRect.Height * 0.5f, Sf(10.5f), pal.Success, pal.SuccessSoft, pal.Success);
-                        Rectangle doneTxtRect = new Rectangle(doneRect.X + S(17), doneRect.Y, doneRect.Width - S(19), doneRect.Height);
-                        TextRenderer.DrawText(g, "完成", _arrowFont, doneTxtRect, pal.Success, centerFlags);
+                        int chipH = S(GetTierPx(24, 26, 28));
+                        _chipRect = new Rectangle(rightEdge - chipW, (rect.Height - chipH) / 2, chipW, chipH);
+                        Color cBg = IsQuickEdit
+                            ? ((_expanded || _chipHot) ? pal.QChipHoverBg : pal.QChipBg)
+                            : pal.SurfaceAlt;
+                        Color cBd = IsQuickEdit
+                            ? ((_expanded || _chipHot) ? pal.Accent : pal.QChipBorder)
+                            : Color.Empty;
+                        Color cFg = IsQuickEdit ? pal.QChipFg : pal.TextSecondary;
+                        UiDrawHelper.FillRoundedRect(g, cBg, _chipRect, S(6));
+                        if (!cBd.IsEmpty)
+                        {
+                            UiDrawHelper.DrawRoundedRect(g, cBd, _chipRect, S(6), 1.0f);
+                        }
+                        Rectangle txtRect = new Rectangle(
+                            _chipRect.X + S(6),
+                            _chipRect.Y,
+                            Math.Max(S(10), _chipRect.Width - S(10) - arrowSpace),
+                            _chipRect.Height);
+                        TextRenderer.DrawText(g, drawnChip, _chipFont, txtRect, cFg, leftFlags);
+
+                        if (IsQuickEdit)
+                        {
+                            Rectangle arrRect = new Rectangle(_chipRect.Right - S(15), _chipRect.Y, S(12), _chipRect.Height);
+                            if (_expanded) DrawChevronUp(g, arrRect, pal.Accent);
+                            else UiDrawHelper.DrawChevronDown(g, arrRect, cFg);
+                        }
                     }
-
-                    // Bottom parameter chip bar
-                    int chipH = S(26);
-                    int chipY = cardRect.Bottom - S(11) - chipH;
-                    _chipRect = new Rectangle(badgeX, chipY, Math.Max(S(60), cardRect.Width - S(24)), chipH);
-
-                    // Centered-vertically bold task title in middle zone
-                    int titleTop = iconBox.Bottom + S(6);
-                    int titleH = Math.Max(S(24), chipY - titleTop - S(6));
-                    Rectangle titleRect = new Rectangle(badgeX, titleTop, Math.Max(S(40), cardRect.Width - S(24)), titleH);
-                    TextFormatFlags titleFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
-                    TextRenderer.DrawText(g, Title, _titleFont, titleRect, pal.Text, titleFlags);
-
-                    // Bottom chip surface: editable blue-tint + GDI+ pencil vs read-only soft gray
-                    Color chipBg = IsQuickEdit ? (_chipHot ? pal.QChipHoverBg : pal.QChipBg) : pal.SurfaceAlt;
-                    Color chipBd = IsQuickEdit ? (_chipHot ? pal.QChipHoverBorder : pal.QChipBorder) : Color.Empty;
-                    Color chipFg = IsQuickEdit ? pal.QChipFg : pal.TextSecondary;
-                    Color dotCol = _chipDotColor.IsEmpty ? accent : _chipDotColor;
-
-                    UiDrawHelper.FillRoundedRect(g, chipBg, _chipRect, S(6));
-                    if (!chipBd.IsEmpty)
+                    else
                     {
-                        UiDrawHelper.DrawRoundedRect(g, chipBd, _chipRect, S(6), 1.0f);
+                        _chipRect = Rectangle.Empty;
                     }
 
-                    float dotSz = Sf(5.0f);
-                    using (SolidBrush dotBr = new SolidBrush(dotCol))
-                    {
-                        g.FillEllipse(dotBr, _chipRect.X + Sf(7.0f), _chipRect.Y + chipH * 0.5f - dotSz * 0.5f, dotSz, dotSz);
-                    }
-
-                    int textRightPad = S(7);
-                    if (IsQuickEdit)
-                    {
-                        int penSz = S(13);
-                        Rectangle penRect = new Rectangle(_chipRect.Right - S(6) - penSz, _chipRect.Y + (chipH - penSz) / 2, penSz, penSz);
-                        UiDrawHelper.DrawPencilHint(g, penRect, pal.QChipFg);
-                        textRightPad = penSz + S(10);
-                    }
-
-                    Rectangle chipTxtRect = new Rectangle(_chipRect.X + S(16), _chipRect.Y, Math.Max(S(16), _chipRect.Width - S(16) - textRightPad), _chipRect.Height);
-                    TextFormatFlags chipFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
-                    TextRenderer.DrawText(g, _chipText, _chipFont, chipTxtRect, chipFg, chipFlags);
+                    int titleW = Math.Max(S(40), (chipW > 0 ? (_chipRect.Left - S(5)) : rightEdge) - titleX);
+                    Rectangle titleRect = new Rectangle(titleX, 0, titleW, rect.Height);
+                    TextRenderer.DrawText(g, Title, _titleFont, titleRect, pal.Text, leftFlags);
                 }
                 finally
                 {
-                    g.TextRenderingHint = oldTextHint;
-                    g.PixelOffsetMode = oldPixel;
-                    g.SmoothingMode = oldMode;
+                    g.TextRenderingHint = oldT;
+                    g.PixelOffsetMode = oldP;
+                    g.SmoothingMode = oldS;
                 }
-            }
-
-            protected override void Dispose(bool disposing)
-            {
-                if (disposing)
-                {
-                    DisposeFonts();
-                }
-                base.Dispose(disposing);
             }
         }
     }

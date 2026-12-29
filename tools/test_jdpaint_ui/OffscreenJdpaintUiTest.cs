@@ -133,7 +133,11 @@ namespace PureCS.Tests
                     // 3. Test JdpaintFloatingBarForm (offscreen, never calling Show!)
                     using (JdpaintFloatingBarForm bar = new JdpaintFloatingBarForm(100, 120))
                     {
-                        AssertEqual(JdpaintFloatingBarForm.CARD_WIDTH, bar.Width, "Floating bar width 215");
+                        float barDpi = Win32WindowHelper.GetSystemDpiScale();
+                        int expBarW = Win32WindowHelper.ScalePx(JdpaintFloatingBarForm.GetTierCardWidth(), barDpi);
+                        int expExpH = Win32WindowHelper.ScalePx(JdpaintFloatingBarForm.GetTierExpandedHeight(), barDpi);
+                        int expColH = Win32WindowHelper.ScalePx(JdpaintFloatingBarForm.GetTierCollapsedHeight(), barDpi);
+                        AssertEqual(expBarW, bar.Width, "Floating bar adaptive tier width");
                         AssertEqual(FormBorderStyle.None, bar.FormBorderStyle, "Floating bar borderless");
                         AssertTrue(bar.TopMost, "Floating bar TopMost");
                         AssertTrue(!bar.ShowInTaskbar, "Floating bar hidden from taskbar");
@@ -148,20 +152,20 @@ namespace PureCS.Tests
 
                         bar.SetCollapsed(true);
                         AssertTrue(bar.IsCollapsed, "Bar collapsed");
-                        AssertEqual(JdpaintFloatingBarForm.COLLAPSED_HEIGHT, bar.Height, "Bar collapsed height");
+                        AssertEqual(expColH, bar.Height, "Bar collapsed height");
                         bar.SetCollapsed(false);
                         AssertTrue(!bar.IsCollapsed, "Bar expanded");
-                        AssertEqual(JdpaintFloatingBarForm.EXPANDED_HEIGHT, bar.Height, "Bar expanded height");
+                        AssertEqual(expExpH, bar.Height, "Bar expanded height");
 
                         bar.SetTriggerStatus(true, true, "Q");
                         AssertTrue(bar.TriggerPaused, "Bar trigger paused");
                         AssertEqual("Q", bar.TriggerKey, "Bar trigger key Q");
 
                         Rectangle wa = new Rectangle(0, 0, 1024, 728);
-                        Point snapped = JdpaintFloatingBarForm.SnapToNearestEdge(8, 100, 215, 128, wa, 16);
+                        Point snapped = JdpaintFloatingBarForm.SnapToNearestEdge(8, 100, expBarW, expExpH, wa, 16);
                         AssertEqual(0, snapped.X, "Snapped to left edge");
                         Point clamped = bar.ClampToWorkArea(2000, -50, wa);
-                        AssertEqual(1024 - 215, clamped.X, "Clamped X inside work area");
+                        AssertEqual(1024 - expBarW, clamped.X, "Clamped X inside work area");
                         AssertEqual(0, clamped.Y, "Clamped Y inside work area");
 
                         // Dual theme switch on floating bar
@@ -228,34 +232,35 @@ namespace PureCS.Tests
                         AssertEqual(180, ctrl.Config.FloatingBarY.Value, "Saved floating bar Y");
                     }
 
-                    // 5b. Verify _controlStrip wraps cleanly at narrow width (680px) with zero clipping or overlap
+                    // 5b. Verify narrow-bar action & utility buttons fit cleanly at 300px width with zero clipping or overlap
                     using (JdpaintHomePanel narrowHome = new JdpaintHomePanel(ctrl))
                     {
                         narrowHome.CreateControl();
-                        narrowHome.Size = new Size(680, 500);
+                        narrowHome.Size = new Size(300, 560);
                         narrowHome.PerformLayout();
                         string[] expectedBtnTexts = new string[]
                         {
-                            "检测", "暂停触发", "刷新模板", "核对精雕", "方案编辑", "精雕设置"
+                            "模板悬浮窗", "核对精雕", "方案编辑", "暂停触发", "刷新模板", "精雕设置"
                         };
-                        List<Button> stripButtons = new List<Button>();
-                        CollectStripButtons(narrowHome, expectedBtnTexts, stripButtons);
-                        AssertEqual(expectedBtnTexts.Length, stripButtons.Count, "Found all 6 control strip buttons");
-                        Control stripParent = stripButtons[0].Parent;
-                        AssertTrue(stripParent != null, "Control strip parent exists");
-                        int stripW = stripParent.ClientSize.Width;
-                        int stripH = stripParent.ClientSize.Height;
-                        for (int i = 0; i < stripButtons.Count; i++)
+                        List<Button> panelButtons = new List<Button>();
+                        CollectStripButtons(narrowHome, expectedBtnTexts, panelButtons);
+                        AssertEqual(expectedBtnTexts.Length, panelButtons.Count, "Found all 6 narrow action/utility buttons");
+                        for (int i = 0; i < panelButtons.Count; i++)
                         {
-                            Button b = stripButtons[i];
-                            AssertTrue(b.Left >= 0, "Strip button Left >= 0: " + b.Text);
-                            AssertTrue(b.Top >= 0, "Strip button Top >= 0: " + b.Text);
-                            AssertTrue(b.Right <= stripW, "Strip button Right <= strip ClientWidth: " + b.Text + " (" + b.Right + ">" + stripW + ")");
-                            AssertTrue(b.Bottom <= stripH, "Strip button Bottom <= strip ClientHeight: " + b.Text + " (" + b.Bottom + ">" + stripH + ")");
-                            for (int j = i + 1; j < stripButtons.Count; j++)
+                            Button b = panelButtons[i];
+                            Control p = b.Parent;
+                            AssertTrue(p != null, "Button parent exists: " + b.Text);
+                            AssertTrue(b.Left >= 0, "Button Left >= 0: " + b.Text);
+                            AssertTrue(b.Top >= 0, "Button Top >= 0: " + b.Text);
+                            AssertTrue(b.Right <= p.ClientSize.Width, "Button Right <= parent ClientWidth: " + b.Text + " (" + b.Right + ">" + p.ClientSize.Width + ")");
+                            AssertTrue(b.Bottom <= p.ClientSize.Height, "Button Bottom <= parent ClientHeight: " + b.Text + " (" + b.Bottom + ">" + p.ClientSize.Height + ")");
+                            for (int j = i + 1; j < panelButtons.Count; j++)
                             {
-                                AssertTrue(!b.Bounds.IntersectsWith(stripButtons[j].Bounds),
-                                    "Strip buttons do not overlap: " + b.Text + " vs " + stripButtons[j].Text);
+                                if (panelButtons[j].Parent == p)
+                                {
+                                    AssertTrue(!b.Bounds.IntersectsWith(panelButtons[j].Bounds),
+                                        "Buttons do not overlap: " + b.Text + " vs " + panelButtons[j].Text);
+                                }
                             }
                         }
                     }

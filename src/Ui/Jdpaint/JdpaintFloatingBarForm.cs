@@ -39,12 +39,36 @@ namespace PureCS.Ui.Jdpaint
     /// </summary>
     public sealed class JdpaintFloatingBarForm : Form
     {
-        public const int CARD_WIDTH = 215;
-        public const int EXPANDED_HEIGHT = 140;
-        public const int COLLAPSED_HEIGHT = 34;
+        public const int CARD_WIDTH = 256;
+        public const int EXPANDED_HEIGHT = 160;
+        public const int COLLAPSED_HEIGHT = 40;
         public const int BODY_PAD_X = 10;
         public const int BODY_PAD_Y = 8;
         public const int SNAP_EDGE_THRESHOLD = 16;
+
+        public static int GetTierCardWidth()
+        {
+            string s = ThemePalette.ActiveFontScale;
+            if (s == ThemePalette.FONT_SCALE_XLARGE) return 286;
+            if (s == ThemePalette.FONT_SCALE_STANDARD) return 230;
+            return 256;
+        }
+
+        public static int GetTierExpandedHeight()
+        {
+            string s = ThemePalette.ActiveFontScale;
+            if (s == ThemePalette.FONT_SCALE_XLARGE) return 176;
+            if (s == ThemePalette.FONT_SCALE_STANDARD) return 148;
+            return 160;
+        }
+
+        public static int GetTierCollapsedHeight()
+        {
+            string s = ThemePalette.ActiveFontScale;
+            if (s == ThemePalette.FONT_SCALE_XLARGE) return 44;
+            if (s == ThemePalette.FONT_SCALE_STANDARD) return 36;
+            return 40;
+        }
 
         private const int CORNER_RADIUS = 9;
         private const int WS_EX_TOPMOST = 0x00000008;
@@ -92,6 +116,7 @@ namespace PureCS.Ui.Jdpaint
 
         private Panel _bodyPanel;
         private Panel _selectorRow;
+        private Panel _comboFrame;
         private RoundedButton _prevBtn;
         private ModernComboBox _templateCombo;
         private RoundedButton _nextBtn;
@@ -99,6 +124,7 @@ namespace PureCS.Ui.Jdpaint
         private Panel _statusBar;
         private Label _statusLabel;
         private Label _triggerLabel;
+        private ToolTip _toolTip;
 
         public event EventHandler<JdpaintTemplateSelectedEventArgs> TemplateSelected;
         public event EventHandler<JdpaintTemplateSelectedEventArgs> ApplyTemplateRequested;
@@ -124,7 +150,7 @@ namespace PureCS.Ui.Jdpaint
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
             KeyPreview = false;
-            Size = new Size(S(CARD_WIDTH), S(EXPANDED_HEIGHT));
+            Size = new Size(S(GetTierCardWidth()), S(GetTierExpandedHeight()));
             SetStyle(
                 ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.UserPaint |
@@ -132,6 +158,9 @@ namespace PureCS.Ui.Jdpaint
                 ControlStyles.ResizeRedraw,
                 true);
             DoubleBuffered = true;
+            _toolTip = new ToolTip();
+            _toolTip.InitialDelay = 380;
+            _toolTip.ReshowDelay = 160;
 
             BuildLayout();
             ApplyTheme(_pal);
@@ -170,10 +199,10 @@ namespace PureCS.Ui.Jdpaint
         {
             Padding = new Padding(S(2), S(3), S(2), S(2));
 
-            int cardW = S(CARD_WIDTH);
+            int cardW = S(GetTierCardWidth());
             _headerPanel = new Panel();
             _headerPanel.Dock = DockStyle.Top;
-            _headerPanel.Height = S(29);
+            _headerPanel.Height = S(GetTierCollapsedHeight() - 6);
             _headerPanel.Cursor = Cursors.SizeAll;
             Win32WindowHelper.EnableDoubleBuffer(_headerPanel);
 
@@ -253,15 +282,19 @@ namespace PureCS.Ui.Jdpaint
             _nextBtn.SetBounds(contentW - stepW, 0, stepW, S(28));
             _nextBtn.Click += delegate { StepChoice(1); };
 
+            _comboFrame = new Panel();
+            _comboFrame.Paint += OnComboFramePaint;
+            Win32WindowHelper.EnableDoubleBuffer(_comboFrame);
+
             _templateCombo = new ModernComboBox();
             _templateCombo.IntegralHeight = false;
             _templateCombo.MaxDropDownItems = 10;
-            _templateCombo.ItemHeight = S(20);
-            _templateCombo.SetBounds(stepW + S(4), 0, Math.Max(S(40), contentW - (stepW + S(4)) * 2), S(28));
+            _templateCombo.ItemHeight = S(22);
             _templateCombo.SelectedIndexChanged += OnComboSelectedChanged;
+            _comboFrame.Controls.Add(_templateCombo);
 
             _selectorRow.Controls.Add(_prevBtn);
-            _selectorRow.Controls.Add(_templateCombo);
+            _selectorRow.Controls.Add(_comboFrame);
             _selectorRow.Controls.Add(_nextBtn);
 
             _applyBtn = new RoundedButton();
@@ -318,6 +351,16 @@ namespace PureCS.Ui.Jdpaint
             _statusLabel.MouseWheel += OnBarMouseWheel;
             _triggerLabel.MouseWheel += OnBarMouseWheel;
             _selectorRow.MouseWheel += OnBarMouseWheel;
+        }
+
+        private void OnComboFramePaint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(_pal.CardBg);
+            UiDrawHelper.ConfigureHighQuality(g);
+            Rectangle r = new Rectangle(0, 0, Math.Max(1, _comboFrame.Width - 1), Math.Max(1, _comboFrame.Height - 1));
+            UiDrawHelper.FillRoundedRect(g, _pal.InputBg, r, S(6));
+            UiDrawHelper.DrawRoundedRect(g, _pal.CardBorder, r, S(6), 1.0f);
         }
 
         private void OnStatusBarPaint(object sender, PaintEventArgs e)
@@ -484,7 +527,7 @@ namespace PureCS.Ui.Jdpaint
             _collapsedBadgeLabel.Visible = collapsed;
             _collapsedBadgeLabel.Text = ShortenBadge(_selectedTemplate);
             _collapseBtn.IconName = collapsed ? "chevron_right" : "chevron_down";
-            Height = collapsed ? S(COLLAPSED_HEIGHT) : S(EXPANDED_HEIGHT);
+            Height = collapsed ? S(GetTierCollapsedHeight()) : S(GetTierExpandedHeight());
             UpdateRoundedRegion();
             Location = ClampToWorkArea(Location.X, Location.Y, GetWorkArea());
             EventHandler h = CollapsedChanged;
@@ -568,6 +611,12 @@ namespace PureCS.Ui.Jdpaint
         private void SyncChoiceControlStates()
         {
             _collapsedBadgeLabel.Text = ShortenBadge(_selectedTemplate);
+            if (_toolTip != null)
+            {
+                string fullTip = string.IsNullOrEmpty(_selectedTemplate) ? "暂无模板" : _selectedTemplate;
+                _toolTip.SetToolTip(_templateCombo, fullTip);
+                _toolTip.SetToolTip(_collapsedBadgeLabel, fullTip);
+            }
             bool canStep = _choices.Count > 1;
             _prevBtn.Enabled = canStep;
             _nextBtn.Enabled = canStep;
@@ -682,68 +731,94 @@ namespace PureCS.Ui.Jdpaint
             _pal = palette != null ? palette : ThemePalette.Current;
 
             BackColor = _pal.CardBg;
+            int targetW = S(GetTierCardWidth());
+            if (Width != targetW) Width = targetW;
             _headerPanel.BackColor = _pal.CardBg;
+            _headerPanel.Height = S(GetTierCollapsedHeight() - 6);
             _gripIcon.BackColor = _pal.CardBg;
             _gripIcon.Invalidate();
+
+            string sMode = ThemePalette.ActiveFontScale;
+            float basePt = (sMode == ThemePalette.FONT_SCALE_XLARGE) ? 10.2f
+                : ((sMode == ThemePalette.FONT_SCALE_STANDARD) ? 8.6f : 9.4f);
+
+            int hdrH = _headerPanel.Height;
+            _gripIcon.SetBounds(S(4), (hdrH - S(21)) / 2, S(16), S(21));
+            _closeBtn.SetBounds(targetW - S(29), (hdrH - S(22)) / 2, S(22), S(22));
+            _collapseBtn.SetBounds(targetW - S(53), (hdrH - S(22)) / 2, S(22), S(22));
+            _titleLabel.SetBounds(S(22), 0, S(78), hdrH);
+            _collapsedBadgeLabel.SetBounds(S(100), 0, Math.Max(S(32), _collapseBtn.Left - S(104)), hdrH);
+
             _titleLabel.BackColor = _pal.CardBg;
             _titleLabel.ForeColor = _pal.Text;
-            _titleLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
+            _titleLabel.Font = ThemePalette.CreateSizedFont(basePt + 0.2f, FontStyle.Bold);
             _collapsedBadgeLabel.BackColor = _pal.CardBg;
             _collapsedBadgeLabel.ForeColor = _pal.Accent;
-            _collapsedBadgeLabel.Font = ThemePalette.CreateFont("small", 8.1f, FontStyle.Regular, null);
+            _collapsedBadgeLabel.Font = ThemePalette.CreateSizedFont(basePt - 0.6f, FontStyle.Regular);
 
             _collapseBtn.ApplyTheme(_pal);
-            _closeBtn.Font = ThemePalette.CreateFont("small", 9.5f, FontStyle.Bold, null);
+            _closeBtn.Font = ThemePalette.CreateSizedFont(basePt + 0.6f, FontStyle.Bold);
             _closeBtn.ApplyTheme(_pal);
 
             _bodyPanel.BackColor = _pal.CardBg;
             _selectorRow.BackColor = _pal.CardBg;
-            _templateCombo.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
-            _templateCombo.ItemHeight = S(20);
+            _comboFrame.BackColor = _pal.CardBg;
+            _comboFrame.Invalidate();
+            _templateCombo.Font = ThemePalette.CreateSizedFont(basePt, FontStyle.Regular);
+            _templateCombo.ItemHeight = S((sMode == ThemePalette.FONT_SCALE_XLARGE) ? 24 : 22);
             _templateCombo.ApplyTheme(_pal);
             LayoutBodyRows();
 
             _prevBtn.ApplyTheme(_pal);
             _nextBtn.ApplyTheme(_pal);
 
-            _applyBtn.Font = ThemePalette.CreateFont("small", 8.7f, FontStyle.Bold, null);
+            _applyBtn.Font = ThemePalette.CreateSizedFont(basePt, FontStyle.Bold);
             _applyBtn.ApplyTheme(_pal);
 
-            _statusLabel.Font = ThemePalette.CreateFont("small", 8.2f, FontStyle.Regular, null);
-            _triggerLabel.Font = ThemePalette.CreateFont("small", 8.2f, FontStyle.Bold, null);
+            _statusLabel.Font = ThemePalette.CreateSizedFont(basePt - 0.4f, FontStyle.Regular);
+            _triggerLabel.Font = ThemePalette.CreateSizedFont(basePt - 0.4f, FontStyle.Bold);
             UpdateTriggerVisuals();
+            UpdateRoundedRegion();
             Invalidate();
         }
 
         private void LayoutBodyRows()
         {
+            string sMode = ThemePalette.ActiveFontScale;
             int padX = S(BODY_PAD_X);
-            int padY = S(BODY_PAD_Y);
-            int stepW = S(24);
-            int contentW = S(CARD_WIDTH) - S(4) - padX * 2;
-            int rowH = S(28);
+            int stepW = S((sMode == ThemePalette.FONT_SCALE_XLARGE) ? 28 : 26);
+            int contentW = S(GetTierCardWidth()) - S(4) - padX * 2;
+            int rowH = S((sMode == ThemePalette.FONT_SCALE_XLARGE) ? 34 : ((sMode == ThemePalette.FONT_SCALE_STANDARD) ? 28 : 31));
             int rowTop = S(6);
-            int gap = S(6);
+            int gap = S(7);
 
             _selectorRow.SetBounds(padX, rowTop, contentW, rowH);
             _prevBtn.SetBounds(0, 0, stepW, rowH);
             _nextBtn.SetBounds(contentW - stepW, 0, stepW, rowH);
-            _templateCombo.SetBounds(stepW + S(4), Math.Max(0, (rowH - _templateCombo.PreferredHeight) / 2),
-                Math.Max(S(40), contentW - (stepW + S(4)) * 2), rowH);
+            int frameW = Math.Max(S(60), contentW - (stepW + S(4)) * 2);
+            _comboFrame.SetBounds(stepW + S(4), 0, frameW, rowH);
+            int cbH = _templateCombo.PreferredHeight;
+            int cbW = Math.Max(S(40), frameW - S(4));
+            _templateCombo.SetBounds(S(2), Math.Max(0, (rowH - cbH) / 2), cbW, cbH);
+            Region prevClip = _templateCombo.Region;
+            _templateCombo.Region = new Region(new Rectangle(1, 1, Math.Max(1, cbW - 2), Math.Max(1, cbH - 2)));
+            if (prevClip != null) prevClip.Dispose();
 
             int applyTop = rowTop + rowH + gap;
-            int applyH = S(28);
+            int applyH = S((sMode == ThemePalette.FONT_SCALE_XLARGE) ? 34 : ((sMode == ThemePalette.FONT_SCALE_STANDARD) ? 28 : 31));
             _applyBtn.SetBounds(padX, applyTop, contentW, applyH);
 
             int statusTop = applyTop + applyH + gap;
-            int statusH = S(24);
+            int statusH = S((sMode == ThemePalette.FONT_SCALE_XLARGE) ? 28 : ((sMode == ThemePalette.FONT_SCALE_STANDARD) ? 24 : 26));
             _statusBar.SetBounds(padX, statusTop, contentW, statusH);
 
             if (!_collapsed)
             {
-                int neededBodyH = statusTop + statusH + padY;
-                int targetH = Math.Max(S(EXPANDED_HEIGHT), S(5) + _headerPanel.Height + neededBodyH);
-                if (Height != targetH) Height = targetH;
+                Height = S(GetTierExpandedHeight());
+            }
+            else
+            {
+                Height = S(GetTierCollapsedHeight());
             }
         }
 
@@ -763,6 +838,11 @@ namespace PureCS.Ui.Jdpaint
             {
                 ThemePalette.ThemeChanged -= OnGlobalThemeChanged;
                 ThemePalette.FontScaleChanged -= OnGlobalFontScaleChanged;
+                if (_toolTip != null)
+                {
+                    _toolTip.Dispose();
+                    _toolTip = null;
+                }
                 if (Region != null)
                 {
                     Region r = Region;
