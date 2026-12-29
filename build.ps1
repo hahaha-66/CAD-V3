@@ -7,38 +7,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $root "tools\_common.ps1")
 $csc = "C:\Windows\Microsoft.NET\Framework\v2.0.50727\csc.exe"
 
 if (-not (Test-Path -LiteralPath $csc)) {
     throw "Missing .NET 2.0 csc.exe: $csc"
-}
-
-function Get-FileSha256Upper {
-    param([string]$Path)
-    $sha = [System.Security.Cryptography.SHA256]::Create()
-    $stream = [System.IO.File]::OpenRead($Path)
-    try {
-        $hashBytes = $sha.ComputeHash($stream)
-    }
-    finally {
-        $stream.Close()
-        $sha.Clear()
-    }
-    return ([System.BitConverter]::ToString($hashBytes).Replace("-", "").ToUpperInvariant())
-}
-
-function Get-FileMd5Lower {
-    param([string]$Path)
-    $md5 = [System.Security.Cryptography.MD5]::Create()
-    $stream = [System.IO.File]::OpenRead($Path)
-    try {
-        $hashBytes = $md5.ComputeHash($stream)
-    }
-    finally {
-        $stream.Close()
-        $md5.Clear()
-    }
-    return ([System.BitConverter]::ToString($hashBytes).Replace("-", "").ToLowerInvariant())
 }
 
 function Get-SourceStats {
@@ -175,46 +148,8 @@ function Get-CombinedSha256Lower {
     }
 }
 
-function Get-SourceSha256Lower {
-    $srcDir = Join-Path $root "src"
-    if (-not (Test-Path -LiteralPath $srcDir)) {
-        throw "Missing src directory: $srcDir"
-    }
-    $rels = @()
-    foreach ($f in (Get-ChildItem -LiteralPath $srcDir -Recurse -Filter "*.cs" | Sort-Object FullName)) {
-        $rels += $f.FullName.Substring($root.Length + 1).Replace("\", "/")
-    }
-    return Get-CombinedSha256Lower -RelPaths $rels
-}
-
 function Get-BuildInputsSha256Lower {
     return Get-CombinedSha256Lower -RelPaths @("build.ps1", "tools/parity_gate.ps1", "README_TEMPLATE.txt", "resources/app.ico")
-}
-
-function Write-Utf8Atomic {
-    param(
-        [string]$Path,
-        [string]$Content
-    )
-    $parentDir = Split-Path -Parent $Path
-    if ($parentDir -and (-not (Test-Path -LiteralPath $parentDir))) {
-        New-Item -ItemType Directory -Force -Path $parentDir | Out-Null
-    }
-    $tmp = Join-Path $parentDir (".tmp_build_" + [Guid]::NewGuid().ToString("N") + ".tmp")
-    try {
-        [System.IO.File]::WriteAllText($tmp, $Content, (New-Object System.Text.UTF8Encoding($false)))
-        if (Test-Path -LiteralPath $Path) {
-            [System.IO.File]::Replace($tmp, $Path, [System.Management.Automation.Language.NullString]::Value)
-        } else {
-            Move-Item -LiteralPath $tmp -Destination $Path -Force
-        }
-    }
-    catch {
-        if (Test-Path -LiteralPath $tmp) {
-            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
-        }
-        throw
-    }
 }
 
 function Escape-CSharpStringLiteral {
@@ -281,7 +216,7 @@ if ($Incremental) {
             Write-Host ("[BUILD WARN] Incremental state parse failed, rebuilding: " + $_.Exception.Message)
         }
         if ($null -ne $lb) {
-            $curSrcSha = Get-SourceSha256Lower
+            $curSrcSha = Get-SourceSha256Lower -RootDir $root
             $curBuildInputsSha = Get-BuildInputsSha256Lower
             $recVer = [string]$lb.version
             $recSrcSha = ([string]$lb.source_sha256).ToLowerInvariant()
@@ -586,8 +521,12 @@ if (Test-Path -LiteralPath $legacyHostExe) {
 }
 $pluginExeFilter = $pluginLabel + "*.exe"
 foreach ($staleExe in (Get-ChildItem -LiteralPath $distDir -Filter $pluginExeFilter | Where-Object { (-not $_.PSIsContainer) -and ($_.Name -ne $hostExeName) })) {
-    Remove-Item -LiteralPath $staleExe.FullName -Force
-    Write-Host ("CLEANUP_OK removed=" + $staleExe.FullName)
+    try {
+        Remove-Item -LiteralPath $staleExe.FullName -Force -ErrorAction Stop
+        Write-Host ("CLEANUP_OK removed=" + $staleExe.FullName)
+    } catch {
+        Write-Warning ("CLEANUP_WARN locked_stale_exe=" + $staleExe.FullName + " (" + $_.Exception.Message + ")")
+    }
 }
 
 $engineInfo = Get-Item -LiteralPath $engineDll
@@ -595,7 +534,7 @@ $hostInfo = Get-Item -LiteralPath $hostExe
 $hostHash = Get-FileSha256Upper -Path $hostExe
 $engineMd5 = Get-FileMd5Lower -Path $engineDll
 $hostMd5 = Get-FileMd5Lower -Path $hostExe
-$srcSha = Get-SourceSha256Lower
+$srcSha = Get-SourceSha256Lower -RootDir $root
 $srcStats = Get-SourceStats
 $buildInputsSha = Get-BuildInputsSha256Lower
 

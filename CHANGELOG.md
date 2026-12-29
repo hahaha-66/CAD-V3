@@ -1,5 +1,16 @@
 # CAD插件 PureCS — 变更日志（CHANGELOG.md）
 
+## [V3.0.2] - 2026-12-29（开发联调中 / 未封版）
+
+### 已完成（Phase 0 护栏与 Phase 1 前置收口）
+- **能力白名单棘轮与门禁加固**：新增 `tools\capability_baseline.json` 并接入 `tools\arch_rules.ps1`、`tools\parity_gate.ps1` 与 `tools\static_check.ps1`，收紧分层与防走样检查。
+- **文档同步单源化（SSOT）**：在 `tools\_common.ps1` 集中维护 `Get-ProjectDocSyncConfig`，联动 `tools\bump_version.ps1`、`tools\release.ps1` 与 `tools\static_check.ps1`。
+- **14 套离线单元测试套件**：补齐 `test_align_part1`、`test_app_contracts`、`test_cut_part1`、`test_cut_part2`、`test_dimension_core`、`test_gdi_text`、`test_impurity_part1`、`test_inset_core`、`test_jdpaint_data`、`test_layout_gapbands`、`test_layout_labels`、`test_layout_part1`、`test_layout_part2`、`test_overlap_core` 并接入 `tools\run_tests.ps1`。
+- **升号与构建脚本收口**：升号至 `V3.0.2`（开发联调中 / 未封版）；`build.ps1` 改为 dot-source 复用 `tools\_common.ps1` 中的 `Get-FileSha256Upper`、`Get-FileMd5Lower`、`Get-SourceSha256Lower`、`Write-Utf8Atomic`，消除重复实现。
+
+### 计划中（Phase 1）
+- 落地四大统一底座与能力白名单棘轮迁移。
+
 ## [V3.0.1] — 2026-12-29（已封版正式版）
 
 ### 新增与优化
