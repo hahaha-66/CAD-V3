@@ -167,9 +167,17 @@ function Get-ProjectDocSyncConfig {
             'PRODUCT_SPEC_AND_BOUNDARIES.md',
             'DESIGN.md'
         )
+        SealedBodyCheckDocs   = @(
+            'AI_HANDOFF.md',
+            'VERSION_SUMMARY.md',
+            'CURRENT_TASK.md',
+            'README_ARCHITECTURE.md'
+        )
         SettingsPageCountDocs = @(
             'DESIGN.md',
-            'PRODUCT_SPEC_AND_BOUNDARIES.md'
+            'PRODUCT_SPEC_AND_BOUNDARIES.md',
+            'README.md',
+            'README_ARCHITECTURE.md'
         )
     }
 }

@@ -1,6 +1,6 @@
 # CAD 插件 PureCS — 工程架构与实测结论
 
-> 当前版本：**V3.0.0（开发联调中 / 未封版）**。
+> 当前版本：**V3.0.2（已封版正式版）**。
 > 交付形态：全功能单文件便携版 `dist\CAD插件.exe`（内嵌只读引擎 `build\PureCS.Engine.dll`）+ 12 条防走样门禁（[`PARITY_CONTRACT.md`](PARITY_CONTRACT.md) / `tools\parity_gate.ps1`）+ 统一门禁入口 `tools\gate.ps1`。
 > 目标运行环境：Windows XP SP3 + AutoCAD 2007 + JDPaint 5.21 + `.NET Framework 2.0`。
 > 编译工具链：`C:\Windows\Microsoft.NET\Framework\v2.0.50727\csc.exe`，`/platform:x86 /warn:4 /warnaserror+ /optimize+ /codepage:65001`，C# 2.0。
@@ -60,7 +60,7 @@ CAD插件/
       AppStateMachine.cs ...      # L4 应用状态机、设置服务与任务注册表
     Jdpaint/                      # 独立特性域：精雕 5.21（刀库、模板、方案、向导、热键、Win32）
     Ui/
-      *.cs                        # L5 WinForms UI（主窗、4×2 任务卡、11 页设置窗、排错窗、日志窗）
+      *.cs                        # L5 WinForms UI（主窗、4×2 任务卡、13 页设置窗、排错窗、日志窗）
       Jdpaint/                    # L5 精雕首页、悬浮条、方案编辑与工作区控制器
   tests/golden/                   # 冻结的 V2.0 黄金 JSON 对拍基线（14/14 0 差异）
   tools/                          # 门禁、防走样、静态检查、对拍与编译/回归测试集
@@ -70,7 +70,7 @@ CAD插件/
 
 > 注：`CadScanner.cs` / `CadScanner.Part2.cs` 已归位至 `src\Tasks\Common\`，`build.ps1` 与 `tools\arch_rules.ps1` 已同步更新，彻底消除 `Infra -> Core` 分层倒挂。
 
-## 3. V3.0.0 两段式构建与统一门禁体系
+## 3. 两段式构建与统一门禁体系
 
 ```powershell
 # 一键两段式构建（构建末尾自动执行 parity_gate.ps1 + arch_rules.ps1 + static_check.ps1 三重门禁）
@@ -88,7 +88,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 verify
 3. 编译宿主侧目录（`Contracts`、`Infra\Storage`、`App` 核心三文件、`Jdpaint`、`Ui`、`Ui\Jdpaint`、`App\Host` 与 `EmbeddedPluginHash.cs`），并以资源名 `PureCS.Engine.dll` 内嵌引擎 DLL，产出单文件 `dist\CAD插件.exe`；
 4. 任何编译警告均直接阻断构建；构建末尾自动执行 `tools\parity_gate.ps1` + `tools\arch_rules.ps1` + `tools\static_check.ps1` 三重门禁。
 
-版本信息以 `src\Contracts\Version.cs` 为唯一单源（`V3.0.0` / `3.0.0` / `3.0.0.0`，当前开发联调中 / 未封版）。
+版本信息以 `src\Contracts\Version.cs` 为唯一单源（`V3.0.2` / `3.0.2` / `3.0.2.0`，已封版正式版）。
 
 ## 4. 永久红线
 

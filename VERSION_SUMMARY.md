@@ -6,7 +6,7 @@
 
 - **Phase 0 已完成**：新增能力白名单棘轮基线（`tools\capability_baseline.json`）、文档同步单源化（`tools\_common.ps1` / `static_check.ps1` / `bump_version.ps1` / `release.ps1` / `build.ps1`）及 14 组离线单元测试脱钩，离线测试达 **24/24（0 SKIP）**。
 - **Phase 1 已完成**：落地四大统一底座（新增 9 个源码文件：`Core\Common\{GeometryMath,MTextNormalizer}.cs`、`JdpaintWaitOps.cs`、`Tasks\Common\{CadTaskRunner,CadLayerOps,CadPickOps}.cs`、`Ui\Controls\{ThemedMessageDialog,InlineBanner}.cs`、`JdpaintSchemeEditorForm.Layout.cs`）并完成首批痛点迁移；能力基线存量从 **154** 压低至 **103**，全库 `message_box` 与 `dup_ensure_layer` 归零；`JdpaintSchemeEditorForm.cs` 从 **1,200** 降至 **828** 行（移出 ≥1,100 行高危表）。随后提交 `24d5dbb` 将基线进一步压低至 **80**（`154 → 103 → 80`）：`regex_compiled` 21 处清零（4/7 类归零）、`Win32WindowHelper.cs` 收口 UI 剩余 2 处 `DllImport`（`dll_import` 4→2 仅剩 `SettingsSchema.cs` 原子落盘）、`tools\jdpaint_regression_live.ps1` 移除旧 V2 Python 路径并切至离线 `jd_data_unit`。
-- **下一步待办**：本机 AutoCAD 2007 / JDPaint 5.21 交互实测（Task05 超板材命令行确认、Task07 受保护层跳过提示、Task03/06 点选参考线、UI 主题确认弹窗与日志内联条）；封版前按规范走 Windows XP SP3 全自动实测。
+- **当前状态**：已完成本机与 Windows XP SP3 全自动端到端实测 21/21 + 4 截图人工验图，已于 `2026-12-29T16:16:22Z` 同号转正封版并完成 GitHub / Gitee 双端双包发布。
 
 ## V3.0.1（已封版正式版 · 2026-12-29）
 

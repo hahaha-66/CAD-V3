@@ -712,6 +712,52 @@ if (-not $SkipCopyFreshness) {
                     Add-CheckError ("[Check 4 Unsealed] " + $docName + " header must contain '" + $devLabel1 + "' or '" + $devLabel2 + "' while " + $curVer + " is unsealed")
                 }
             }
+        } else {
+            $devLabel1 = [regex]::Unescape('\u5F00\u53D1\u8054\u8C03\u4E2D')
+            $devLabel2 = [regex]::Unescape('\u672A\u5C01\u7248')
+            $sealedDocs = @()
+            if ($null -ne $docSyncCfg.SealedBodyCheckDocs) {
+                $sealedDocs = @($docSyncCfg.SealedBodyCheckDocs)
+            } else {
+                $sealedDocs = @('AI_HANDOFF.md', 'VERSION_SUMMARY.md', 'CURRENT_TASK.md', 'README_ARCHITECTURE.md')
+            }
+            foreach ($docName in $sealedDocs) {
+                $docPath = Join-Path $root $docName
+                if (-not (Test-Path -LiteralPath $docPath)) { continue }
+                $lines = @(Get-Content -LiteralPath $docPath -Encoding UTF8 -TotalCount 25)
+                if ($docName -eq "VERSION_SUMMARY.md" -or $docName -eq "CHANGELOG.md") {
+                    $sectionLines = New-Object System.Collections.ArrayList
+                    $seenHeading = $false
+                    foreach ($ln in $lines) {
+                        if ($ln -match '^##\s+\[?V\d') {
+                            if ($seenHeading) { break }
+                            $seenHeading = $true
+                        }
+                        if ($seenHeading) {
+                            [void]$sectionLines.Add($ln)
+                        }
+                    }
+                    $lines = @($sectionLines.ToArray())
+                }
+                $head = ($lines -join "`n")
+                if ($head.Contains($devLabel1) -or $head.Contains($devLabel2)) {
+                    Add-CheckError ("[Check 4 Sealed] " + $docName + " header/section still contains unsealed wording ('" + $devLabel1 + "' or '" + $devLabel2 + "') after " + $curVer + " is sealed")
+                }
+            }
+            $handoffSealedPath = Join-Path $root "AI_HANDOFF.md"
+            if (Test-Path -LiteralPath $handoffSealedPath) {
+                $handoffFullText = [System.IO.File]::ReadAllText($handoffSealedPath, [System.Text.Encoding]::UTF8)
+                $rxCurStatus = [regex]([regex]::Unescape('\u5F53\u524D\u7248\u672C\u72B6\u6001') + '.*?(?:' + $devLabel1 + '|' + $devLabel2 + ')')
+                $rxCurVerUnsealed = [regex]([regex]::Escape($curVer) + '.*?(?:' + [regex]::Unescape('\u4ECD\u672A\u5C01\u7248') + '|' + [regex]::Unescape('\u5904\u4E8E') + '.*?' + $devLabel2 + ')')
+                if ($rxCurStatus.IsMatch($handoffFullText)) {
+                    $mCs = $rxCurStatus.Match($handoffFullText)
+                    Add-CheckError ("[Check 4 Sealed] AI_HANDOFF.md body still contains stale unsealed status for " + $curVer + ": '" + $mCs.Value + "'")
+                }
+                if ($rxCurVerUnsealed.IsMatch($handoffFullText)) {
+                    $mCv = $rxCurVerUnsealed.Match($handoffFullText)
+                    Add-CheckError ("[Check 4 Sealed] AI_HANDOFF.md body still marks sealed " + $curVer + " as unsealed: '" + $mCv.Value + "'")
+                }
+            }
         }
     }
 
@@ -724,7 +770,7 @@ if (-not $SkipCopyFreshness) {
         if ($actualPageCount -le 0) {
             Add-CheckError "[Check 4 SettingsPageCountSync] Unable to parse _pageKeys entries in src\Ui\SettingsForm.cs"
         } else {
-            $pageCountRx = [regex]([regex]::Unescape('\u7EDF\u4E00') + '\s*(\d+)\s*' + [regex]::Unescape('\u9875'))
+            $pageCountRx = [regex]('(?:' + [regex]::Unescape('\u7EDF\u4E00') + '\s*(\d+)\s*' + [regex]::Unescape('\u9875') + '|(\d+)\s*' + [regex]::Unescape('\u9875\u8BBE\u7F6E\u7A97') + ')')
             foreach ($docName in $docSyncCfg.SettingsPageCountDocs) {
                 $docPath = Join-Path $root $docName
                 if (-not (Test-Path -LiteralPath $docPath)) {
@@ -738,7 +784,8 @@ if (-not $SkipCopyFreshness) {
                     continue
                 }
                 foreach ($pm in $pMatches) {
-                    $docCount = [int]$pm.Groups[1].Value
+                    $docCountStr = if ($pm.Groups[1].Success) { $pm.Groups[1].Value } else { $pm.Groups[2].Value }
+                    $docCount = [int]$docCountStr
                     if ($docCount -ne $actualPageCount) {
                         Add-CheckError ("[Check 4 SettingsPageCountSync] " + $docName + ": found '" + $pm.Value + "' (" + $docCount + ") != actual SettingsForm._pageKeys count (" + $actualPageCount + ")")
                     }

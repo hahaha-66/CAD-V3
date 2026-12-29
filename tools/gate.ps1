@@ -19,11 +19,11 @@ $root = Split-Path -Parent $toolsDir
 
 function Show-Usage {
     Write-Host "Usage: tools\gate.ps1 <fast|verify|release> [options]"
-    Write-Host "  fast     Pre-commit gate: staged static_check + arch_rules + parity_gate"
+    Write-Host "  fast     Pre-commit gate: staged static_check + floor_guard + arch_rules + parity_gate"
     Write-Host "           Options: -SkipCopyFreshness -Quiet"
-    Write-Host "  verify   Full offline gate: static_check + arch_rules + parity_gate + run_tests"
+    Write-Host "  verify   Full offline gate: static_check + floor_guard + arch_rules + parity_gate + run_tests"
     Write-Host "           Options: -Fast -SkipSelfCheck -SkipCopyFreshness -Quiet"
-    Write-Host "  release  Preflight gate (static_check + arch_rules + parity_gate) then tools\release.ps1 -GatesAlreadyPassed"
+    Write-Host "  release  Preflight gate (static_check + floor_guard + arch_rules + parity_gate) then tools\release.ps1 -GatesAlreadyPassed"
     Write-Host "           Options: -SkipCopyFreshness -Quiet [extra args forwarded to tools\release.ps1]"
 }
 
@@ -89,6 +89,7 @@ if (-not $Command) {
 
 $cmdLower = $Command.Trim().ToLowerInvariant()
 $staticScript = Join-Path $toolsDir "static_check.ps1"
+$floorScript = Join-Path $toolsDir "floor_guard.ps1"
 $archScript = Join-Path $toolsDir "arch_rules.ps1"
 $parityScript = Join-Path $toolsDir "parity_gate.ps1"
 $testsScript = Join-Path $toolsDir "run_tests.ps1"
@@ -116,6 +117,7 @@ switch ($cmdLower) {
         $sArgs = @("-Staged", "-DiffGuard")
         if ($SkipCopyFreshness) { $sArgs += "-SkipCopyFreshness" }
         Invoke-Stage -Label "static_check" -ScriptPath $staticScript -Arguments $sArgs
+        Invoke-Stage -Label "floor_guard" -ScriptPath $floorScript -Arguments @("-Staged")
         Invoke-Stage -Label "arch_rules" -ScriptPath $archScript -Arguments @("-Staged")
         Invoke-Stage -Label "parity_gate" -ScriptPath $parityScript -Arguments @()
         Write-GateSummary -Mode "fast"
@@ -128,6 +130,7 @@ switch ($cmdLower) {
         $sArgs = @("-DiffGuard")
         if ($SkipCopyFreshness) { $sArgs += "-SkipCopyFreshness" }
         Invoke-Stage -Label "static_check" -ScriptPath $staticScript -Arguments $sArgs
+        Invoke-Stage -Label "floor_guard" -ScriptPath $floorScript -Arguments @()
         Invoke-Stage -Label "arch_rules" -ScriptPath $archScript -Arguments @()
         Invoke-Stage -Label "parity_gate" -ScriptPath $parityScript -Arguments @("-SkipDuplicateStaticChecks")
         $tArgs = @("-Strict")
@@ -142,6 +145,7 @@ switch ($cmdLower) {
         $sArgs = @("-DiffGuard")
         if ($SkipCopyFreshness) { $sArgs += "-SkipCopyFreshness" }
         Invoke-Stage -Label "static_check" -ScriptPath $staticScript -Arguments $sArgs
+        Invoke-Stage -Label "floor_guard" -ScriptPath $floorScript -Arguments @()
         Invoke-Stage -Label "arch_rules" -ScriptPath $archScript -Arguments @()
         Invoke-Stage -Label "parity_gate" -ScriptPath $parityScript -Arguments @("-SkipDuplicateStaticChecks")
         $rArgs = @()

@@ -72,5 +72,5 @@
 ## 四、版本与发布红线
 
 - 唯一版本源：`src\Contracts\Version.cs`，执行“测试版与正式版同号，验收通过后转正封版”。
-- 未完成 Windows XP SP3 虚拟机实测并产出 `build\state\xp_pass_receipt.json` 前，当前版本 `V3.0.0` 必须标注“开发联调中 / 未封版”，严禁提前发布。
+- 未完成 Windows XP SP3 虚拟机实测并产出 `build\state\xp_pass_receipt.json` 前，当前待发版本必须标注“开发联调中 / 未封版”，严禁提前发布；封版后须同步去除对应未封版标记。
 - 发布包与 AI 交接存档不得包含本机用户配置 `settings.json`（及 `.bak`、历史 `gui_settings_*.json`）、`logs\`、临时 `.tmp` 文件。

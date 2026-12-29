@@ -1,6 +1,6 @@
 # DESIGN.md — CAD插件 PureCS（V3.0.2，已封版正式版）UI 设计系统规范
 
-> 本文件定义 V3.0.1 **T3 Code 纯中性 Zinc 双主题设计系统**（浅色 **Light Studio Zinc**、暗色 **Dark Obsidian Zinc**），并针对 **Windows XP SP3 + `.NET Framework 2.0` + WinForms** 约束渲染、字体与交互边界。
+> 本文件定义 V3.0.2 **T3 Code 纯中性 Zinc 双主题设计系统**（浅色 **Light Studio Zinc**、暗色 **Dark Obsidian Zinc**），并针对 **Windows XP SP3 + `.NET Framework 2.0` + WinForms** 约束渲染、字体与交互边界。
 
 ---
 
