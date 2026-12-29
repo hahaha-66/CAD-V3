@@ -113,6 +113,8 @@ namespace PureCS.Host
 
             // 3. Create MainForm with loaded settings.
             _mainForm = new MainForm(_settingsService, loadedSettings);
+            _mainForm.SetUiSmokeMode(!startLiveServices);
+            _mainForm.SetCadWindowRectProvider(new Win32WindowHelper.HostWindowRectProvider(_acadLauncher.TryGetMainWindowRect));
             _mainForm.CadTaskRequested += OnCadTaskRequested;
             _mainForm.JdpaintRetryRequested += OnJdpaintRetryRequested;
             _mainForm.CancelRequested += OnCancelRequested;
@@ -139,8 +141,10 @@ namespace PureCS.Host
             SyncJdpaintSettingsFromHost(loadedSettings, true);
 
             _jdpaintHomePanel = new JdpaintHomePanel(_jdpaintController);
+            _jdpaintHomePanel.SetUiSmokeMode(!startLiveServices);
             _jdpaintHomePanel.AttachHostMainForm(_mainForm);
             _jdpaintHomePanel.SettingsTabRequested += OnJdpaintSettingsTabRequested;
+            _jdpaintHomePanel.JdpaintWindowPresenceChanged += _mainForm.OnJdpaintWindowPresenceChanged;
             _mainForm.SetJdpaintHomeControl(_jdpaintHomePanel);
 
             // Sync log tail pointer to current EOF so startup never replays stale historical task markers.
@@ -816,6 +820,17 @@ namespace PureCS.Host
             if (_mainForm == null || _mainForm.IsDisposed) return;
             _mainForm.ClearTaskRunning();
 
+            if (_liveServicesEnabled)
+            {
+                PostUi(delegate
+                {
+                    if (!_disposing && _mainForm != null && !_mainForm.IsDisposed)
+                    {
+                        _mainForm.ReturnToFrontAfterCadTask();
+                    }
+                });
+            }
+
             if (outcome == "done")
             {
                 if (!string.IsNullOrEmpty(finishedTask))
@@ -1021,6 +1036,10 @@ namespace PureCS.Host
                 try
                 {
                     _jdpaintHomePanel.SettingsTabRequested -= OnJdpaintSettingsTabRequested;
+                    if (_mainForm != null)
+                    {
+                        _jdpaintHomePanel.JdpaintWindowPresenceChanged -= _mainForm.OnJdpaintWindowPresenceChanged;
+                    }
                     _jdpaintHomePanel.Dispose();
                 }
                 catch (Exception ex)

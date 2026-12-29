@@ -60,6 +60,11 @@ namespace PureCS.Host
             internal ComWorkItem(ComWorkAction action) { Action = action; }
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
         [DllImport("user32.dll")]
         private static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
@@ -926,6 +931,42 @@ namespace PureCS.Host
                 Thread.Sleep(80);
             }
             return GetCmdActive(doc) == 0;
+        }
+
+        public bool TryGetMainWindowRect(out System.Drawing.Rectangle rect)
+        {
+            rect = System.Drawing.Rectangle.Empty;
+            lock (_queueLock)
+            {
+                if (_disposed || _staStopping || _staThread == null) return false;
+            }
+            System.Drawing.Rectangle localRect = System.Drawing.Rectangle.Empty;
+            bool localOk = false;
+            string staErr;
+            if (!RunOnStaThread(delegate { localOk = TryGetMainWindowRectUnlocked(out localRect); }, 1500, out staErr))
+            {
+                Trace.TraceInformation("TryGetMainWindowRect skipped: " + staErr);
+                return false;
+            }
+            rect = localRect;
+            return localOk;
+        }
+
+        private bool TryGetMainWindowRectUnlocked(out System.Drawing.Rectangle rect)
+        {
+            rect = System.Drawing.Rectangle.Empty;
+            if (_acadApp == null) return false;
+            long hwndVal = GetMainWindowHwndUnlocked();
+            if (hwndVal == 0) return false;
+            IntPtr hwnd = new IntPtr(hwndVal);
+            if (!IsWindow(hwnd) || IsIconic(hwnd)) return false;
+            RECT rc;
+            if (!GetWindowRect(hwnd, out rc)) return false;
+            int w = rc.Right - rc.Left;
+            int h = rc.Bottom - rc.Top;
+            if (w <= 200 || h <= 200) return false;
+            rect = new System.Drawing.Rectangle(rc.Left, rc.Top, w, h);
+            return true;
         }
 
         private long GetMainWindowHwndUnlocked()

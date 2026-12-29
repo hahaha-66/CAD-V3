@@ -501,6 +501,13 @@ def main():
             for item in cs_data["registry"][grp]:
                 item.pop("has_runner_factory", None)
 
+        # PureCS-only UI dock default key (not present in read-only V2 Python baseline)
+        cs_defaults = cs_data["schema"]["defaults"]
+        dock_default = cs_defaults.pop("ui_window_dock", None)
+        if dock_default != "right":
+            print("FAIL: PureCS ui_window_dock default mismatch: %r" % (dock_default,))
+            return 1
+
         # Normalize path comparison strings for resolve_* (case-sensitive match on same temp_dir)
         v2_data = {
             "types": _collect_v2_types(),

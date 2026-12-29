@@ -18,7 +18,7 @@ namespace PureCS.Ui
     /// Exposes task/cancel/locate/settings events with ZERO AutoCAD / Infra.Cad dependencies.
     /// Fits 800x600 work area (min 760x540). Compatible with C# 2.0 / .NET 2.0.
     /// </summary>
-    public sealed class MainForm : Form
+    public sealed partial class MainForm : Form
     {
         public const string PAGE_CUT = "cut";
         public const string PAGE_SAMECOLOR = "samecolor";
@@ -125,6 +125,7 @@ namespace PureCS.Ui
             Win32WindowHelper.EnableDoubleBuffer(this);
 
             BuildLayout();
+            InitDockAndFocus();
             ApplyCardOrderFromSettings();
             RefreshQuickParamChips();
 
@@ -680,6 +681,7 @@ namespace PureCS.Ui
             if (settings == null) return;
             bool orderChanged = !AreCardOrdersEqual(_settings, settings);
             _settings = SettingsForm.CloneSettingsDict(settings);
+            SyncWindowDockFromSettings();
             string theme = GetSettingStr("ui_theme", ThemePalette.ActiveMode);
             string fontScale = GetSettingStr("ui_font_scale", ThemePalette.ActiveFontScale);
             ThemePalette.SetActiveMode(theme);
@@ -1118,6 +1120,7 @@ namespace PureCS.Ui
         {
             if (disposing)
             {
+                DetachDockAndFocusEvents();
                 CloseActiveQuickParamDialog();
                 ThemePalette.ThemeChanged -= OnGlobalThemeChanged;
                 ThemePalette.FontScaleChanged -= OnGlobalFontScaleChanged;

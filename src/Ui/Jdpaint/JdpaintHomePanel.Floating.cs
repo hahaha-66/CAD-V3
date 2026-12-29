@@ -7,6 +7,8 @@ using PureCS.Jdpaint;
 
 namespace PureCS.Ui.Jdpaint
 {
+    public delegate void JdpaintPresenceChangedHandler(bool jdpaintOpened);
+
     public sealed partial class JdpaintHomePanel
     {
         private const int FLOATING_POLL_INITIAL_MS = 200;
@@ -17,6 +19,16 @@ namespace PureCS.Ui.Jdpaint
         private int _floatingPollTicks = 0;
         private int _floatingBarProbeRunning = 0;
         private bool _floatingPollActive = false;
+        private bool _isUiSmoke = false;
+        private bool _hasPolledJdpaintPresence = false;
+        private bool _lastJdpaintWindowOpen = false;
+
+        public event JdpaintPresenceChangedHandler JdpaintWindowPresenceChanged;
+
+        public void SetUiSmokeMode(bool isUiSmoke)
+        {
+            _isUiSmoke = isUiSmoke;
+        }
 
         /// <summary>
         /// Starts the lightweight 1200ms floating-bar visibility &amp; JDPaint status poll timer (live mode only).
@@ -80,13 +92,13 @@ namespace PureCS.Ui.Jdpaint
                 _controller.RefreshJdpaintStatusAsync(false);
             }
 
-            if (!_controller.FloatingBarEnabled)
+            if (_isUiSmoke)
             {
                 HideFloatingBar();
                 return;
             }
 
-            // Fast path: check cached main window handle without enumerating top-level windows.
+            // Always probe JDPaint main window presence regardless of FloatingBarEnabled.
             IntPtr cached = IntPtr.Zero;
             try
             {
@@ -99,7 +111,7 @@ namespace PureCS.Ui.Jdpaint
             }
             if (cached != IntPtr.Zero)
             {
-                SyncFloatingBarVisibility(true);
+                HandleJdpaintPresenceProbeResult(true);
                 return;
             }
 
@@ -125,8 +137,53 @@ namespace PureCS.Ui.Jdpaint
                     Interlocked.Exchange(ref _floatingBarProbeRunning, 0);
                 }
                 if (IsDisposed || !_floatingPollActive) return;
-                InvokeUiSafe(delegate { SyncFloatingBarVisibility(opened); });
+                InvokeUiSafe(delegate { HandleJdpaintPresenceProbeResult(opened); });
             });
+        }
+
+        private void HandleJdpaintPresenceProbeResult(bool opened)
+        {
+            if (IsDisposed || !_floatingPollActive || _isUiSmoke) return;
+
+            bool firstPoll = !_hasPolledJdpaintPresence;
+            bool prevOpen = _lastJdpaintWindowOpen;
+            _hasPolledJdpaintPresence = true;
+            _lastJdpaintWindowOpen = opened;
+
+            if (opened && !prevOpen)
+            {
+                _controller.SetFloatingBarEnabled(true, false);
+                SyncFloatingBarVisibility(true);
+                RaiseJdpaintWindowPresenceChanged(true);
+                return;
+            }
+
+            if (!opened && (prevOpen || firstPoll))
+            {
+                HideFloatingBar();
+                if (prevOpen)
+                {
+                    RaiseJdpaintWindowPresenceChanged(false);
+                }
+                return;
+            }
+
+            if (!opened || !_controller.FloatingBarEnabled)
+            {
+                HideFloatingBar();
+                return;
+            }
+
+            SyncFloatingBarVisibility(true);
+        }
+
+        private void RaiseJdpaintWindowPresenceChanged(bool opened)
+        {
+            JdpaintPresenceChangedHandler handler = JdpaintWindowPresenceChanged;
+            if (handler != null)
+            {
+                handler(opened);
+            }
         }
 
         public JdpaintFloatingBarForm EnsureFloatingBar()

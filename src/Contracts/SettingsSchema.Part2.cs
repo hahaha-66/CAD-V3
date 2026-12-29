@@ -485,6 +485,22 @@ namespace PureCS.Contracts
             }
         }
 
+        public const string DEFAULT_UI_WINDOW_DOCK = "right";
+
+        public static string NormalizeWindowDock(string value)
+        {
+            if (value == null)
+            {
+                return DEFAULT_UI_WINDOW_DOCK;
+            }
+            string text = value.Trim().ToLowerInvariant();
+            if (text == "left" || text == "center" || text == "right")
+            {
+                return text;
+            }
+            return DEFAULT_UI_WINDOW_DOCK;
+        }
+
         // V2 Source: src/contracts/settings_schema.py:675-727 (_default_gui_settings)
         public static Dictionary<string, object> DefaultGuiSettings()
         {
@@ -535,6 +551,7 @@ namespace PureCS.Contracts
             values["overlap_confirm"] = true;
             values["align_label_mode"] = "manual";
             values["task_card_order"] = ToObjectList(DEFAULT_TASK_CARD_ORDER);
+            values["ui_window_dock"] = DEFAULT_UI_WINDOW_DOCK;
 
             for (int i = 0; i < LAYOUT_PARAMS.Length; i++)
             {

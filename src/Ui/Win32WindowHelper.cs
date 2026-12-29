@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using PureCS.Contracts;
 
 namespace PureCS.Ui
 {
@@ -16,7 +17,20 @@ namespace PureCS.Ui
     /// </summary>
     public static class Win32WindowHelper
     {
+        public delegate bool HostWindowRectProvider(out Rectangle rect);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
         private const int WM_SETREDRAW = 0x000B;
+        private const int SW_SHOW = 5;
+        private const int SW_RESTORE = 9;
         private const uint RDW_INVALIDATE = 0x0001;
         private const uint RDW_ALLCHILDREN = 0x0080;
         private const uint RDW_FRAME = 0x0400;
@@ -51,6 +65,30 @@ namespace PureCS.Ui
 
         [DllImport("user32.dll")]
         private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [DllImport("user32.dll")]
+        private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
@@ -223,6 +261,151 @@ namespace PureCS.Ui
             if (y < wa.Top) y = wa.Top;
             form.StartPosition = FormStartPosition.Manual;
             form.Location = new Point(x, y);
+        }
+
+        /// <summary>
+        /// Reads the live screen rectangle of a non-minimized window handle if larger than 200x200.
+        /// </summary>
+        public static bool TryGetWindowRect(IntPtr hwnd, out Rectangle rect)
+        {
+            rect = Rectangle.Empty;
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd) || IsIconic(hwnd))
+            {
+                return false;
+            }
+            RECT rc;
+            if (!GetWindowRect(hwnd, out rc))
+            {
+                return false;
+            }
+            int width = rc.Right - rc.Left;
+            int height = rc.Bottom - rc.Top;
+            if (width <= 200 || height <= 200)
+            {
+                return false;
+            }
+            rect = new Rectangle(rc.Left, rc.Top, width, height);
+            return true;
+        }
+
+        /// <summary>
+        /// Positions a Form docked to left/center/right of the anchor window (or screen work area),
+        /// strictly clamped inside the screen working area.
+        /// </summary>
+        public static void ApplyDockPosition(Form form, string dockMode, Rectangle anchorRect, bool hasAnchor)
+        {
+            if (form == null || form.IsDisposed) return;
+            string mode = SettingsSchema.NormalizeWindowDock(dockMode);
+            bool useAnchor = hasAnchor && anchorRect.Width > 200 && anchorRect.Height > 200;
+            Rectangle work;
+            Rectangle anchor;
+            if (useAnchor)
+            {
+                anchor = anchorRect;
+                try
+                {
+                    Screen scr = Screen.FromRectangle(anchorRect);
+                    work = (scr != null) ? scr.WorkingArea : GetWorkArea(form);
+                }
+                catch (ArgumentException ex)
+                {
+                    Trace.TraceWarning("ApplyDockPosition Screen.FromRectangle failed: " + ex.Message);
+                    work = GetWorkArea(form);
+                }
+            }
+            else
+            {
+                work = GetWorkArea(form);
+                anchor = work;
+            }
+
+            int w = form.Width;
+            int h = form.Height;
+            int x;
+            if (mode == "left")
+            {
+                x = anchor.Left + 8;
+            }
+            else if (mode == "center")
+            {
+                x = anchor.Left + (anchor.Width - w) / 2;
+            }
+            else
+            {
+                x = anchor.Right - w - 8;
+            }
+
+            int y;
+            if (useAnchor)
+            {
+                y = Math.Max(anchor.Top + 48, anchor.Top + (anchor.Height - h) / 2);
+            }
+            else
+            {
+                y = work.Top + (work.Height - h) / 2;
+            }
+
+            int maxX = work.Right - w;
+            int maxY = work.Bottom - h;
+            if (maxX < work.Left) maxX = work.Left;
+            if (maxY < work.Top) maxY = work.Top;
+            if (x > maxX) x = maxX;
+            if (x < work.Left) x = work.Left;
+            if (y > maxY) y = maxY;
+            if (y < work.Top) y = work.Top;
+
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new Point(x, y);
+        }
+
+        /// <summary>
+        /// Safely restores and brings a Form to the foreground without modifying TopMost.
+        /// </summary>
+        public static void BringWindowToFrontSafe(Form form)
+        {
+            if (form == null || form.IsDisposed || !form.IsHandleCreated) return;
+            IntPtr hwnd = form.Handle;
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return;
+            try
+            {
+                if (form.WindowState == FormWindowState.Minimized || IsIconic(hwnd))
+                {
+                    ShowWindow(hwnd, SW_RESTORE);
+                }
+                else if (!IsWindowVisible(hwnd))
+                {
+                    ShowWindow(hwnd, SW_SHOW);
+                }
+
+                if (!SetForegroundWindow(hwnd))
+                {
+                    IntPtr fg = GetForegroundWindow();
+                    uint dummy;
+                    uint fgTid = (fg != IntPtr.Zero) ? GetWindowThreadProcessId(fg, out dummy) : 0;
+                    uint curTid = GetCurrentThreadId();
+                    bool attached = false;
+                    try
+                    {
+                        if (fgTid != 0 && fgTid != curTid)
+                        {
+                            attached = AttachThreadInput(curTid, fgTid, true);
+                        }
+                        SetForegroundWindow(hwnd);
+                    }
+                    finally
+                    {
+                        if (attached)
+                        {
+                            AttachThreadInput(curTid, fgTid, false);
+                        }
+                    }
+                }
+                form.Activate();
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("BringWindowToFrontSafe failed: " + ex.Message);
+            }
         }
 
         /// <summary>
