@@ -79,7 +79,6 @@ namespace PureCS.Ui
         private Label _titleLabel;
         private Label _codeBadge;
         private RoundedButton _pinButton;
-        private Panel _headerDivider;
         private Panel _ctxStrip;
         private Label _ctxLabel;
         private Label _safeLabel;
@@ -113,7 +112,7 @@ namespace PureCS.Ui
             _dpiScale = Win32WindowHelper.GetSystemDpiScale();
             _advice = advice != null ? advice : new FaultAdvice();
 
-            Text = string.IsNullOrEmpty(_advice.Title) ? "故障排查" : _advice.Title;
+            Text = string.IsNullOrEmpty(_advice.Title) ? "异常排查" : _advice.Title;
             AutoScaleMode = AutoScaleMode.None;
             KeyPreview = true;
             TopMost = false;
@@ -142,17 +141,17 @@ namespace PureCS.Ui
         public void SetAdvice(FaultAdvice advice)
         {
             _advice = advice != null ? advice : new FaultAdvice();
-            Text = string.IsNullOrEmpty(_advice.Title) ? "故障排查" : _advice.Title;
+            Text = string.IsNullOrEmpty(_advice.Title) ? "异常排查" : _advice.Title;
             PopulateContent();
             ApplyTheme(_pal);
         }
 
         private void BuildLayout()
         {
-            // 1. Top 4px severity bar
+            // 1. Top 2px severity bar (T3 hairline)
             _severityBar = new Panel();
             _severityBar.Dock = DockStyle.Top;
-            _severityBar.Height = S(4);
+            _severityBar.Height = Math.Max(2, S(2));
 
             // 2. Header row
             _headerPanel = new Panel();
@@ -189,11 +188,7 @@ namespace PureCS.Ui
             _headerPanel.Controls.Add(pinSpacer);
             _headerPanel.Controls.Add(_pinButton);
 
-            _headerDivider = new Panel();
-            _headerDivider.Dock = DockStyle.Top;
-            _headerDivider.Height = 1;
-
-            // 3. Context strip
+            // 3. Context strip (subtle RailBg band, separated cleanly from body by 1px divider)
             _ctxStrip = new Panel();
             _ctxStrip.Dock = DockStyle.Top;
             _ctxStrip.Height = S(28);
@@ -227,7 +222,7 @@ namespace PureCS.Ui
             _primaryBtn.Dock = DockStyle.Left;
             _primaryBtn.Width = S(112);
             _primaryBtn.CornerRadius = 7;
-            _primaryBtn.Variant = UiButtonVariant.Primary;
+            _primaryBtn.Variant = UiButtonVariant.Soft;
             _primaryBtn.Visible = false;
             _primaryBtn.Click += delegate
             {
@@ -243,7 +238,7 @@ namespace PureCS.Ui
             _retryBtn.Dock = DockStyle.Left;
             _retryBtn.Width = S(148);
             _retryBtn.CornerRadius = 7;
-            _retryBtn.Variant = UiButtonVariant.Soft;
+            _retryBtn.Variant = UiButtonVariant.Primary;
             _retryBtn.Text = "我已改好，立即重试";
             _retryBtn.Click += delegate
             {
@@ -256,7 +251,7 @@ namespace PureCS.Ui
             _closeBtn.Dock = DockStyle.Right;
             _closeBtn.Width = S(96);
             _closeBtn.CornerRadius = 7;
-            _closeBtn.Variant = UiButtonVariant.Primary;
+            _closeBtn.Variant = UiButtonVariant.Secondary;
             _closeBtn.Text = "我知道了";
             _closeBtn.Click += delegate { Close(); };
 
@@ -279,7 +274,7 @@ namespace PureCS.Ui
             _reasonBox.Dock = DockStyle.Top;
             _reasonBox.Height = S(56);
             _reasonBox.ShowShadow = false;
-            _reasonBox.CornerRadius = 8;
+            _reasonBox.CornerRadius = S(8);
             _reasonBox.Padding = new Padding(S(10), S(6), S(10), S(6));
 
             _reasonIcon = new Label();
@@ -305,7 +300,7 @@ namespace PureCS.Ui
             _itemsOuter = new SurfaceCard();
             _itemsOuter.Dock = DockStyle.Fill;
             _itemsOuter.ShowShadow = false;
-            _itemsOuter.CornerRadius = 8;
+            _itemsOuter.CornerRadius = S(8);
             _itemsOuter.Padding = new Padding(S(8), S(8), S(6), S(8));
 
             _itemsFlow = new FlowLayoutPanel();
@@ -327,7 +322,7 @@ namespace PureCS.Ui
             _stepsCard = new SurfaceCard();
             _stepsCard.Dock = DockStyle.Bottom;
             _stepsCard.ShowShadow = false;
-            _stepsCard.CornerRadius = 8;
+            _stepsCard.CornerRadius = S(8);
             _stepsCard.AutoSize = true;
             _stepsCard.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             _stepsCard.Padding = new Padding(S(12), S(8), S(12), S(8));
@@ -352,7 +347,7 @@ namespace PureCS.Ui
             _techPanel = new SurfaceCard();
             _techPanel.Dock = DockStyle.Top;
             _techPanel.ShowShadow = false;
-            _techPanel.CornerRadius = 7;
+            _techPanel.CornerRadius = S(8);
             _techPanel.UseMutedSurface = true;
             _techPanel.Height = S(90);
             _techPanel.Padding = new Padding(S(8), S(6), S(8), S(6));
@@ -382,14 +377,13 @@ namespace PureCS.Ui
             Controls.Add(_footerBar);
             Controls.Add(_ctxDivider);
             Controls.Add(_ctxStrip);
-            Controls.Add(_headerDivider);
             Controls.Add(_headerPanel);
             Controls.Add(_severityBar);
         }
 
         private void PopulateContent()
         {
-            _titleLabel.Text = string.IsNullOrEmpty(_advice.Title) ? "故障排查" : _advice.Title;
+            _titleLabel.Text = string.IsNullOrEmpty(_advice.Title) ? "异常排查" : _advice.Title;
 
             if (!string.IsNullOrEmpty(_advice.ErrorCode))
             {
@@ -404,7 +398,7 @@ namespace PureCS.Ui
             List<string> ctxParts = new List<string>();
             if (!string.IsNullOrEmpty(_advice.DrawingName)) ctxParts.Add("图纸：" + _advice.DrawingName);
             if (!string.IsNullOrEmpty(_advice.TaskName)) ctxParts.Add("任务：" + _advice.TaskName);
-            _ctxLabel.Text = ctxParts.Count > 0 ? string.Join("  ·  ", ctxParts.ToArray()) : "任务异常诊断";
+            _ctxLabel.Text = ctxParts.Count > 0 ? string.Join("  ·  ", ctxParts.ToArray()) : "任务异常排查";
 
             _reasonText.Text = string.IsNullOrEmpty(_advice.Reason) ? "任务未成功完成" : _advice.Reason;
             _reasonIcon.Text = IsInfoSeverity() ? "i" : "!";
@@ -426,7 +420,7 @@ namespace PureCS.Ui
             _itemsOuter.Visible = hasItems;
             if (hasItems)
             {
-                _itemsHeader.Text = "出错点清单（" + _advice.Items.Count + " 项）";
+                _itemsHeader.Text = "异常项清单（" + _advice.Items.Count + " 项）";
                 for (int i = 0; i < _advice.Items.Count; i++)
                 {
                     _itemsFlow.Controls.Add(BuildItemRow(_advice.Items[i], i));
@@ -621,24 +615,23 @@ namespace PureCS.Ui
                 {
                     Color sevBar = IsDangerSeverity() ? _pal.Danger : (IsInfoSeverity() ? _pal.Accent : _pal.Warning);
                     Color sevSoft = IsDangerSeverity() ? _pal.DangerSoft : (IsInfoSeverity() ? _pal.InfoSoft : _pal.WarningSoft);
-                    Color sevBorder = IsDangerSeverity() ? _pal.DangerBorder : (IsInfoSeverity() ? _pal.InfoBorder : _pal.WarningBorder);
 
                     BackColor = _pal.Bg;
                     _severityBar.BackColor = sevBar;
-                    _headerPanel.BackColor = _pal.CardBg;
+                    _headerPanel.BackColor = _pal.Bg;
                     _titleLabel.ForeColor = _pal.Text;
                     _codeBadge.BackColor = sevSoft;
                     _codeBadge.ForeColor = sevBar;
-                    _headerDivider.BackColor = _pal.Divider;
 
-                    _ctxStrip.BackColor = _pal.StatusBg;
+                    _ctxStrip.BackColor = _pal.RailBg;
                     _ctxLabel.ForeColor = _pal.TextSecondary;
                     _safeLabel.ForeColor = _pal.Success;
                     _ctxDivider.BackColor = _pal.Divider;
 
                     _bodyPanel.BackColor = _pal.Bg;
+                    _reasonBox.BackColorOverride = _pal.CardBg;
                     _reasonBox.AccentStripeColor = sevBar;
-                    _reasonBox.BorderColorOverride = sevBorder;
+                    _reasonBox.BorderColorOverride = Color.Empty;
                     _reasonBox.ApplyTheme(_pal);
                     _reasonIcon.BackColor = _pal.CardBg;
                     _reasonIcon.ForeColor = sevBar;
@@ -656,21 +649,22 @@ namespace PureCS.Ui
                     ApplyStepTheme(_stepsCard);
 
                     _techWrap.BackColor = _pal.Bg;
+                    _techToggleBtn.Variant = UiButtonVariant.Ghost;
                     _techToggleBtn.ApplyTheme(_pal);
                     _techPanel.ApplyTheme(_pal);
                     _techTextBox.BackColor = _pal.SurfaceAlt;
                     _techTextBox.ForeColor = _pal.TextSecondary;
 
                     _footerDivider.BackColor = _pal.Divider;
-                    _footerBar.BackColor = _pal.HeadBg;
+                    _footerBar.BackColor = _pal.RailBg;
 
-                    _primaryBtn.Variant = UiButtonVariant.Primary;
+                    _primaryBtn.Variant = UiButtonVariant.Soft;
                     _primaryBtn.ApplyTheme(_pal);
 
-                    _retryBtn.Variant = UiButtonVariant.Soft;
+                    _retryBtn.Variant = UiButtonVariant.Primary;
                     _retryBtn.ApplyTheme(_pal);
 
-                    _closeBtn.Variant = _primaryBtn.Visible ? UiButtonVariant.Secondary : UiButtonVariant.Primary;
+                    _closeBtn.Variant = UiButtonVariant.Secondary;
                     _closeBtn.ApplyTheme(_pal);
 
                     SyncPinVisual();

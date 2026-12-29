@@ -18,6 +18,7 @@ namespace PureCS.Ui
         private bool _useMutedSurface;
         private Color _accentStripeColor = Color.Empty;
         private Color _borderColorOverride = Color.Empty;
+        private Color _backColorOverride = Color.Empty;
 
         public SurfaceCard()
         {
@@ -99,6 +100,20 @@ namespace PureCS.Ui
             }
         }
 
+        public Color BackColorOverride
+        {
+            get { return _backColorOverride; }
+            set
+            {
+                if (_backColorOverride != value)
+                {
+                    _backColorOverride = value;
+                    BackColor = ResolveSurfaceColor(_pal);
+                    Invalidate();
+                }
+            }
+        }
+
         public void ApplyTheme(ThemePalette pal)
         {
             _pal = pal != null ? pal : ThemePalette.Current;
@@ -108,6 +123,10 @@ namespace PureCS.Ui
 
         private Color ResolveSurfaceColor(ThemePalette pal)
         {
+            if (!_backColorOverride.IsEmpty)
+            {
+                return _backColorOverride;
+            }
             ThemePalette p = pal != null ? pal : ThemePalette.Current;
             return _useMutedSurface ? p.SurfaceAlt : p.CardBg;
         }

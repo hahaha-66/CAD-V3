@@ -50,7 +50,12 @@ namespace PureCS.Ui
         private Panel _headDivider;
         private Panel _toolBar;
         private Panel _topToolRow;
+        private Panel _levelPanel;
+        private FlowLayoutPanel _rightActions;
+        private Panel _searchDivider;
         private Panel _searchRow;
+        private Panel _searchRight;
+        private Panel _toolDivider;
         private Dictionary<string, RoundedButton> _levelButtons;
         private RoundedButton _zoomOutBtn;
         private Label _zoomLbl;
@@ -69,9 +74,11 @@ namespace PureCS.Ui
         private RoundedButton _nextErrBtn;
         private SurfaceCard _logCard;
         private RichTextBox _logBox;
+        private Panel _detailDivider;
         private Panel _detailPanel;
         private Label _detailTitle;
         private Label _detailText;
+        private Panel _statusDivider;
         private Panel _statusBar;
         private Label _statusLeft;
         private Label _statusRight;
@@ -278,18 +285,18 @@ namespace PureCS.Ui
 
         private void BuildLayout()
         {
-            Padding = new Padding(S(10));
+            Padding = new Padding(0);
 
             _cardContainer = new Panel();
             _cardContainer.Dock = DockStyle.Fill;
-            _cardContainer.Padding = new Padding(1);
+            _cardContainer.Padding = new Padding(0);
             Win32WindowHelper.EnableDoubleBuffer(_cardContainer);
 
-            // Header bar
+            // Header bar (flat T3 Bg surface)
             _headBar = new Panel();
             _headBar.Dock = DockStyle.Top;
             _headBar.Height = S(36);
-            _headBar.Padding = new Padding(S(12), 0, S(12), 0);
+            _headBar.Padding = new Padding(S(14), 0, S(14), 0);
 
             _headTitle = new Label();
             _headTitle.Dock = DockStyle.Left;
@@ -309,15 +316,20 @@ namespace PureCS.Ui
             _headDivider.Dock = DockStyle.Top;
             _headDivider.Height = 1;
 
-            // Toolbar
+            // Toolbar: row 1 on Bg, divider, search row on RailBg, divider
             _toolBar = new Panel();
             _toolBar.Dock = DockStyle.Top;
-            _toolBar.Height = S(76);
-            _toolBar.Padding = new Padding(S(10), S(6), S(10), S(6));
+            _toolBar.Height = S(38) + 1 + S(38) + 1;
+            _toolBar.Padding = new Padding(0);
 
             _topToolRow = new Panel();
             _topToolRow.Dock = DockStyle.Top;
-            _topToolRow.Height = S(30);
+            _topToolRow.Height = S(38);
+            _topToolRow.Padding = new Padding(S(14), S(6), S(14), S(6));
+
+            _levelPanel = new Panel();
+            _levelPanel.Dock = DockStyle.Left;
+            _levelPanel.Width = S(212);
 
             string[] levels = new string[] { LEVEL_ALL, LEVEL_NORMAL, LEVEL_WARNING, LEVEL_DANGER };
             string[] levelNames = new string[] { "全部", "正常", "警告", "异常" };
@@ -325,26 +337,27 @@ namespace PureCS.Ui
             for (int i = 0; i < levels.Length; i++)
             {
                 string lk = levels[i];
-                RoundedButton lb = MakeActionButton(levelNames[i], 48, 26, UiButtonVariant.Ghost);
-                lb.Location = new Point(S(lx), S(1));
+                RoundedButton lb = MakeActionButton(levelNames[i], 48, 26, UiButtonVariant.SegInactive);
+                lb.Location = new Point(S(lx), 0);
                 lb.Click += delegate { SetLevelFilter(lk); };
                 _levelButtons[lk] = lb;
-                _topToolRow.Controls.Add(lb);
+                _levelPanel.Controls.Add(lb);
                 lx += 52;
             }
+            _topToolRow.Controls.Add(_levelPanel);
 
             // Right-side toolbar actions using FlowLayoutPanel (RightToLeft)
-            FlowLayoutPanel rightActions = new FlowLayoutPanel();
-            rightActions.Dock = DockStyle.Right;
-            rightActions.AutoSize = true;
-            rightActions.FlowDirection = FlowDirection.RightToLeft;
-            rightActions.WrapContents = false;
-            rightActions.Margin = new Padding(0);
-            rightActions.Padding = new Padding(0);
+            _rightActions = new FlowLayoutPanel();
+            _rightActions.Dock = DockStyle.Right;
+            _rightActions.AutoSize = true;
+            _rightActions.FlowDirection = FlowDirection.RightToLeft;
+            _rightActions.WrapContents = false;
+            _rightActions.Margin = new Padding(0);
+            _rightActions.Padding = new Padding(0);
 
-            _closeBtn = MakeActionButton("关闭", 52, 26, UiButtonVariant.Secondary);
+            _closeBtn = MakeActionButton("关闭", 52, 26, UiButtonVariant.Ghost);
             _closeBtn.Click += delegate { Hide(); };
-            _clearBtn = MakeActionButton("清空日志", 74, 26, UiButtonVariant.Secondary);
+            _clearBtn = MakeActionButton("清空日志", 74, 26, UiButtonVariant.Ghost);
             _clearBtn.Click += OnClearButtonClick;
             _exportBtn = MakeActionButton("导出日志", 74, 26, UiButtonVariant.Soft);
             _exportBtn.Click += OnExportClick;
@@ -362,20 +375,25 @@ namespace PureCS.Ui
             _zoomOutBtn = MakeActionButton("A-", 34, 26, UiButtonVariant.Ghost);
             _zoomOutBtn.Click += delegate { SetLogFontSize(_logFontPt - 1); };
 
-            rightActions.Controls.Add(_closeBtn);
-            rightActions.Controls.Add(_clearBtn);
-            rightActions.Controls.Add(_exportBtn);
-            rightActions.Controls.Add(_copyAllBtn);
-            rightActions.Controls.Add(_copyLastBtn);
-            rightActions.Controls.Add(_zoomInBtn);
-            rightActions.Controls.Add(_zoomLbl);
-            rightActions.Controls.Add(_zoomOutBtn);
-            _topToolRow.Controls.Add(rightActions);
+            _rightActions.Controls.Add(_closeBtn);
+            _rightActions.Controls.Add(_clearBtn);
+            _rightActions.Controls.Add(_exportBtn);
+            _rightActions.Controls.Add(_copyAllBtn);
+            _rightActions.Controls.Add(_copyLastBtn);
+            _rightActions.Controls.Add(_zoomInBtn);
+            _rightActions.Controls.Add(_zoomLbl);
+            _rightActions.Controls.Add(_zoomOutBtn);
+            _topToolRow.Controls.Add(_rightActions);
 
-            // Search row
+            _searchDivider = new Panel();
+            _searchDivider.Dock = DockStyle.Top;
+            _searchDivider.Height = 1;
+
+            // Search row (subtle RailBg band)
             _searchRow = new Panel();
-            _searchRow.Dock = DockStyle.Bottom;
-            _searchRow.Height = S(30);
+            _searchRow.Dock = DockStyle.Top;
+            _searchRow.Height = S(38);
+            _searchRow.Padding = new Padding(S(14), S(5), S(14), S(5));
 
             _searchLbl = new Label();
             _searchLbl.Dock = DockStyle.Left;
@@ -391,18 +409,18 @@ namespace PureCS.Ui
             _searchBox.TextChanged += delegate { RunSearch(); };
             _searchBox.KeyDown += OnSearchKeyDown;
 
-            Panel searchRight = new Panel();
-            searchRight.Dock = DockStyle.Right;
-            searchRight.Width = S(286);
+            _searchRight = new Panel();
+            _searchRight.Dock = DockStyle.Right;
+            _searchRight.Width = S(286);
 
             _searchCountLbl = new Label();
-            _searchCountLbl.Location = new Point(S(8), S(3));
+            _searchCountLbl.Location = new Point(S(8), S(2));
             _searchCountLbl.Size = new Size(S(92), S(24));
             _searchCountLbl.TextAlign = ContentAlignment.MiddleLeft;
             _searchCountLbl.Text = "共 0 条";
 
             _clearSearchBtn = MakeActionButton("清空", 46, 26, UiButtonVariant.Ghost);
-            _clearSearchBtn.Location = new Point(S(102), S(2));
+            _clearSearchBtn.Location = new Point(S(102), S(1));
             _clearSearchBtn.Click += delegate
             {
                 _searchBox.Text = "";
@@ -410,30 +428,36 @@ namespace PureCS.Ui
             };
 
             _prevErrBtn = MakeActionButton("上一异常", 66, 26, UiButtonVariant.Secondary);
-            _prevErrBtn.Location = new Point(S(152), S(2));
+            _prevErrBtn.Location = new Point(S(152), S(1));
             _prevErrBtn.Click += delegate { GotoDanger(-1); };
 
             _nextErrBtn = MakeActionButton("下一异常", 66, 26, UiButtonVariant.Secondary);
-            _nextErrBtn.Location = new Point(S(220), S(2));
+            _nextErrBtn.Location = new Point(S(220), S(1));
             _nextErrBtn.Click += delegate { GotoDanger(1); };
 
-            searchRight.Controls.Add(_searchCountLbl);
-            searchRight.Controls.Add(_clearSearchBtn);
-            searchRight.Controls.Add(_prevErrBtn);
-            searchRight.Controls.Add(_nextErrBtn);
+            _searchRight.Controls.Add(_searchCountLbl);
+            _searchRight.Controls.Add(_clearSearchBtn);
+            _searchRight.Controls.Add(_prevErrBtn);
+            _searchRight.Controls.Add(_nextErrBtn);
 
             _searchRow.Controls.Add(_searchHost);
             _searchRow.Controls.Add(_searchLbl);
-            _searchRow.Controls.Add(searchRight);
+            _searchRow.Controls.Add(_searchRight);
 
+            _toolDivider = new Panel();
+            _toolDivider.Dock = DockStyle.Top;
+            _toolDivider.Height = 1;
+
+            _toolBar.Controls.Add(_toolDivider);
             _toolBar.Controls.Add(_searchRow);
+            _toolBar.Controls.Add(_searchDivider);
             _toolBar.Controls.Add(_topToolRow);
 
-            // Status bar (bottom)
+            // Status bar (bottom, RailBg band)
             _statusBar = new Panel();
             _statusBar.Dock = DockStyle.Bottom;
-            _statusBar.Height = S(26);
-            _statusBar.Padding = new Padding(S(12), 0, S(12), 0);
+            _statusBar.Height = S(28);
+            _statusBar.Padding = new Padding(S(14), 0, S(14), 0);
 
             _statusLeft = new Label();
             _statusLeft.Dock = DockStyle.Left;
@@ -449,11 +473,15 @@ namespace PureCS.Ui
             _statusBar.Controls.Add(_statusRight);
             _statusBar.Controls.Add(_statusLeft);
 
-            // Selected record detail strip
+            _statusDivider = new Panel();
+            _statusDivider.Dock = DockStyle.Bottom;
+            _statusDivider.Height = 1;
+
+            // Selected record detail strip (RailBg band)
             _detailPanel = new Panel();
             _detailPanel.Dock = DockStyle.Bottom;
-            _detailPanel.Height = S(40);
-            _detailPanel.Padding = new Padding(S(12), S(4), S(12), S(4));
+            _detailPanel.Height = S(38);
+            _detailPanel.Padding = new Padding(S(14), S(4), S(14), S(4));
 
             _detailTitle = new Label();
             _detailTitle.Dock = DockStyle.Left;
@@ -470,16 +498,20 @@ namespace PureCS.Ui
             _detailPanel.Controls.Add(_detailText);
             _detailPanel.Controls.Add(_detailTitle);
 
-            // Main log box wrapped in rounded SurfaceCard
+            _detailDivider = new Panel();
+            _detailDivider.Dock = DockStyle.Bottom;
+            _detailDivider.Height = 1;
+
+            // Main log box wrapped in seamless rounded SurfaceCard matching LogBg
             Panel logHolder = new Panel();
             logHolder.Dock = DockStyle.Fill;
-            logHolder.Padding = new Padding(S(10), S(4), S(10), S(6));
+            logHolder.Padding = new Padding(S(14), S(10), S(14), S(10));
 
             _logCard = new SurfaceCard();
             _logCard.Dock = DockStyle.Fill;
             _logCard.ShowShadow = false;
-            _logCard.CornerRadius = 8;
-            _logCard.Padding = new Padding(S(6), S(5), S(6), S(5));
+            _logCard.CornerRadius = S(8);
+            _logCard.Padding = new Padding(S(8), S(6), S(8), S(6));
 
             _logBox = new RichTextBox();
             _logBox.Dock = DockStyle.Fill;
@@ -494,7 +526,9 @@ namespace PureCS.Ui
 
             // Dock order: Fill first, then Bottom/Top
             _cardContainer.Controls.Add(logHolder);
+            _cardContainer.Controls.Add(_detailDivider);
             _cardContainer.Controls.Add(_detailPanel);
+            _cardContainer.Controls.Add(_statusDivider);
             _cardContainer.Controls.Add(_statusBar);
             _cardContainer.Controls.Add(_toolBar);
             _cardContainer.Controls.Add(_headDivider);
@@ -814,7 +848,7 @@ namespace PureCS.Ui
             _clearConfirmTimer.Stop();
             _clearArmed = false;
             _clearBtn.Text = "清空日志";
-            _clearBtn.Variant = UiButtonVariant.Secondary;
+            _clearBtn.Variant = UiButtonVariant.Ghost;
             _clearBtn.ApplyTheme(_pal);
         }
 
@@ -946,35 +980,44 @@ namespace PureCS.Ui
                 try
                 {
                     BackColor = _pal.Bg;
-                    _cardContainer.BackColor = _pal.CardBorder;
-                    _headBar.BackColor = _pal.HeadBg;
-                    _headTitle.ForeColor = _pal.BrandBlue;
+                    _cardContainer.BackColor = _pal.Bg;
+                    _headBar.BackColor = _pal.Bg;
+                    _headTitle.ForeColor = _pal.Text;
                     _headHint.ForeColor = _pal.Hint;
                     _headDivider.BackColor = _pal.Divider;
 
-                    _toolBar.BackColor = _pal.CardBg;
-                    _topToolRow.BackColor = _pal.CardBg;
-                    _searchRow.BackColor = _pal.CardBg;
+                    _toolBar.BackColor = _pal.Bg;
+                    _topToolRow.BackColor = _pal.Bg;
+                    _levelPanel.BackColor = _pal.Bg;
+                    _rightActions.BackColor = _pal.Bg;
+                    _searchDivider.BackColor = _pal.Divider;
+                    _searchRow.BackColor = _pal.RailBg;
+                    _searchRight.BackColor = _pal.RailBg;
+                    _toolDivider.BackColor = _pal.Divider;
                     _searchLbl.ForeColor = _pal.Muted;
                     _searchHost.ApplyTheme(_pal);
                     _searchCountLbl.ForeColor = _pal.Muted;
                     _zoomLbl.ForeColor = _pal.Muted;
 
-                    _logCard.Parent.BackColor = _pal.CardBg;
+                    _logCard.Parent.BackColor = _pal.Bg;
+                    _logCard.BackColorOverride = _pal.LogBg;
                     _logCard.ApplyTheme(_pal);
                     _logBox.BackColor = _pal.LogBg;
                     _logBox.ForeColor = _pal.LogFg;
 
-                    _detailPanel.BackColor = _pal.CardBg;
-                    _detailTitle.ForeColor = _pal.BrandBlue;
+                    _detailDivider.BackColor = _pal.Divider;
+                    _detailPanel.BackColor = _pal.RailBg;
+                    _detailTitle.ForeColor = _pal.TextSecondary;
                     _detailText.ForeColor = _pal.Text;
 
-                    _statusBar.BackColor = _pal.HeadBg;
+                    _statusDivider.BackColor = _pal.Divider;
+                    _statusBar.BackColor = _pal.RailBg;
                     _statusLeft.ForeColor = _pal.Muted;
-                    _statusRight.ForeColor = _pal.BrandBlue;
+                    _statusRight.ForeColor = _pal.Muted;
 
+                    _closeBtn.Variant = UiButtonVariant.Ghost;
                     _closeBtn.ApplyTheme(_pal);
-                    _clearBtn.Variant = _clearArmed ? UiButtonVariant.Danger : UiButtonVariant.Secondary;
+                    _clearBtn.Variant = _clearArmed ? UiButtonVariant.Danger : UiButtonVariant.Ghost;
                     _clearBtn.ApplyTheme(_pal);
                     _copyAllBtn.ApplyTheme(_pal);
                     _copyLastBtn.ApplyTheme(_pal);
@@ -1001,22 +1044,14 @@ namespace PureCS.Ui
 
         private void SyncLevelButtons()
         {
+            Font btnFont = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
+            Font boldBtnFont = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
             foreach (KeyValuePair<string, RoundedButton> kv in _levelButtons)
             {
                 bool active = (kv.Key == _activeLevel);
                 RoundedButton btn = kv.Value;
-                if (!active)
-                {
-                    btn.Variant = UiButtonVariant.Ghost;
-                }
-                else if (kv.Key == LEVEL_ALL)
-                {
-                    btn.Variant = UiButtonVariant.Primary;
-                }
-                else
-                {
-                    btn.Variant = UiButtonVariant.Soft;
-                }
+                btn.Variant = active ? UiButtonVariant.SegActive : UiButtonVariant.SegInactive;
+                btn.Font = active ? boldBtnFont : btnFont;
                 btn.ApplyTheme(_pal);
             }
         }
@@ -1036,7 +1071,7 @@ namespace PureCS.Ui
             _detailTitle.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
             _detailText.Font = ThemePalette.CreateFont("body", 9.2f, FontStyle.Regular, null);
             _statusLeft.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Regular, null);
-            _statusRight.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
+            _statusRight.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Regular, null);
 
             Font btnFont = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
             Font boldBtnFont = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
