@@ -1,5 +1,34 @@
 # CAD插件 PureCS — 变更日志（CHANGELOG.md）
 
+## [V3.0.1] — 2026-12-29（已封版正式版）
+
+### 新增与优化
+- **T3 纯中性 Zinc 双主题与全界面重构**：
+  - 切换 `ThemePalette.cs` 为 T3 Code 纯中性 Zinc 双主题色板（浅色 Light Studio Zinc / 暗色 Dark Obsidian Zinc），移除 `TaskActionCard.cs` 并优化换肤速度与冷启动（`e90e627`）；
+  - 重构主工作台为分组细线列表，原地手风琴编辑区去掉常用值预设按钮并拆分 `MainForm.DockAndFocus.cs`；迷你模板悬浮窗去除 `Region` 硬裁切锯齿（`fceb536`）；
+  - 按 T3 风格重构 11 页参数设置窗，抽取 `SettingsForm.Helpers.cs`、补齐交互校验并清理技术黑话（`6956aaa`）；
+  - 统一运行日志窗（`LogViewerForm.cs`）与异常排查窗（`FaultAdvisorForm.cs`）为 T3 极简风并统一称谓（`b8f569b`）；
+  - 同步 `DESIGN.md` 为 V3.0.1 T3 Code 纯中性 Zinc 视觉与 11 页设置规范（`1f16098`）。
+- **精雕首页精简与 T3 任务卡列表对齐**：
+  - 去除精雕首页模板参数显示及「核对精雕」「方案编辑」入口按钮（`c0f4235`）；
+  - 精雕首页对齐 T3 分组细线任务卡列表风格，移除冗余按钮并同步精雕回归与离线 UI 测试（`1f5d1e3`）；
+  - 移除设置页 `3.2 真实刀具库`，将统一参数设置窗精简为 11 页（`928ab1f`）。
+- **通用设置子页拆分与侧栏层级统一**：将通用设置拆分为 `1.1` / `1.2` / `1.3` 三个子页，统一左侧导航层级并同步 `DESIGN.md`、`UiSmokeAuditor.cs` 与离屏测试（`64be1eb`）。
+- **`#26` 激光斜切应用图标接入**：新增多尺寸 `resources/app.ico`、`resources/app_icon.svg`、`tools/build_app_icon.py` 与 `src/Ui/AppIconHelper.cs`，接入单文件 EXE 与全部 WinForms 窗体（`e82fa0a`）。
+- **独立项目迁移与解耦 V2**：将 V3 独立迁至 `C:\Users\HaHa\Desktop\AI\CAD插件` 并与历史 V2 仓库切割，更新 `.gitignore`、文档与构建/归档/发版/上传脚本（`4d3684e`）。
+
+### 性能提升
+- **精雕原生模板执行与起刀点触发提速**：优化 `OpenTemplateDialog`、`TemplateDialog`（外部 `RemoteMemory` 复用与纯托管缓冲）、`WaitComputation` settle/扫描频率、`MethodLibrary` 文件戳缓存与起刀点 `(mainHwnd, btnStart, btnInsert)` 句柄缓存及 `ThreadPool` 派发（`3c6366e`）。
+- **换肤提速与精雕主题切换优化**：优化 `ThemedForm`、`Win32WindowHelper` 及各主要窗体的换肤冻结/重绘链路（`90f72b6`、`e90e627`）。
+
+### 缺陷修复
+- 修复精雕悬浮窗 1.2s 重复重建下拉框、折叠态滚轮/ToolTip 失灵及直点按钮文案硬编码问题（`928ab1f`）；
+- 移除精雕首页顶部状态条并修复原地展开卡片缩窄问题（`90f72b6`）；
+- 详见纯缺陷台账 [`BUGFIX_LOG.md`](BUGFIX_LOG.md)。
+
+### 实测与验证
+- Windows XP SP3 全自动端到端实测 21/21 通过，4 张核心界面截图已完成人工验图（回执 `build\state\xp_pass_receipt.json`，源码指纹 `93fd1c3f61d7e2094a94bc6ab3b2e76a79254df4e7dc168932d18fc9d5a4fc25`）。
+
 ## [V3.0.0] — 2026-12-29（已封版正式版）
 
 ### 新增与里程碑

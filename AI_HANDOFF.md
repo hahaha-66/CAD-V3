@@ -1,6 +1,6 @@
 # AI_HANDOFF — PureCS V3.0.1 当前交接状态
 
-> **当前版本**：`V3.0.1`（**开发联调中 / 未封版**）
+> **当前版本**：`V3.0.1`（**已封版正式版**）
 > **更新日期**：2026-12-29
 > **独立项目路径**：`C:\Users\HaHa\Desktop\AI\CAD插件`（已与 V2.0 历史仓切割，不再要求同级摆放；旧 V2.0 参考仓永久只读）
 
@@ -25,16 +25,15 @@
 - **工程护栏与文档底座已对齐 V2.0**：
   - [`AGENTS.md`](AGENTS.md)（完整 13 条硬性规则适配 C# 2.0 / `.NET 2.0`）；
   - [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md)（12 条防走样契约由 `tools\parity_gate.ps1` 自动拦截）；
-  - [`PRODUCT_SPEC_AND_BOUNDARIES.md`](PRODUCT_SPEC_AND_BOUNDARIES.md)、[`DESIGN.md`](DESIGN.md)、[`BUGFIX_LOG.md`](BUGFIX_LOG.md)、[`CHANGELOG.md`](CHANGELOG.md)、[`VERSION_SUMMARY.md`](VERSION_SUMMARY.md)、[`START_HERE_FOR_AI.md`](START_HERE_FOR_AI.md)、`package_info.json`、`release_history.json`（当前 `{}`，未封版）；
+  - [`PRODUCT_SPEC_AND_BOUNDARIES.md`](PRODUCT_SPEC_AND_BOUNDARIES.md)、[`DESIGN.md`](DESIGN.md)、[`BUGFIX_LOG.md`](BUGFIX_LOG.md)、[`CHANGELOG.md`](CHANGELOG.md)、[`VERSION_SUMMARY.md`](VERSION_SUMMARY.md)、[`START_HERE_FOR_AI.md`](START_HERE_FOR_AI.md)、`package_info.json`、`release_history.json`（已封版 `V3.0.0`、`V3.0.1`）；
   - 统一门禁体系对接 `tools\gate.ps1 fast|verify|release` 与 `.githooks\pre-commit`。
 
-## 3. 未完成项与下一步
+## 3. 已封版状态与下一步
 
-1. **已完成**：`CadScanner.cs` / `CadScanner.Part2.cs` 已归位至 `src\Tasks\Common\`（消除 `Infra -> Core` 分层倒挂），`build.ps1` 已接入防走样 + 架构 + 静态三重硬门禁，已完成 Git 初始化与 `pre-commit` Hook 挂载。
-2. **本机真实图纸试用**：用户在本机 AutoCAD 2007 / JDPaint 5.21 环境验收全部 8 张 CAD 卡 + 2 张精雕卡。
-3. **XP SP3 虚拟机终验封版**：在 Windows XP SP3 虚拟机完成端到端实测与人工验图，生成 `build\state\xp_pass_receipt.json` 后执行 `tools\release.ps1 -Promote -Archive` 同号转正封版并生成/上传双端双 zip。
+1. **已完成**：`CadScanner.cs` / `CadScanner.Part2.cs` 已归位至 `src\Tasks\Common\`（消除 `Infra -> Core` 分层倒挂），`build.ps1` 已接入防走样 + 架构 + 静态三重硬门禁；`V3.0.1` 已完成本机及 Windows XP SP3 全自动端到端实测 21/21 + 4 截图人工验图，并通过 `tools\gate.ps1 release -Promote -Archive` 同号转正封版与本地双 zip 归档。
+2. **下一步（按需）**：完成本地 `git commit` / `git tag` 后，如需对外发布，绑定新的 V3 远端（严禁复用旧 V2 远端）并上传 `releases\` 下 `V3.0.1` 双 zip；开启新一轮 `src\` 或 `build.ps1` 改码前必须先运行 `tools\bump_version.ps1` 升号。
 
 ## 4. 风险提醒
 
-- `V3.0.0` 当前处于**开发联调中 / 未封版**状态，未完成 XP SP3 实测回执前严禁标为正式版或对外发布；
+- `V3.0.1` 已在 `release_history.json` 封版为正式版，严禁在未升号情况下继续修改 `src\` 或覆盖已封版产物；
 - 本项目已与 V2.0 历史仓独立切割，不再绑定旧 V2 远端；如需查阅旧 V2 参考仓须保持零修改。

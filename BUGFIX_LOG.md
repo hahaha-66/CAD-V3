@@ -18,14 +18,14 @@
 
 ## 修复记录（按时间倒序）
 
-### [2026-12-29] V3.0.1（开发联调中 / 未封版） — 修复精雕悬浮窗每 1.2s 重复重建下拉框、折叠态滚轮/ToolTip 失灵及直点按钮文案硬编码 `(免Alt)`
+### [2026-12-29] V3.0.1 — 修复精雕悬浮窗每 1.2s 重复重建下拉框、折叠态滚轮/ToolTip 失灵及直点按钮文案硬编码 `(免Alt)`
 - **所属任务/模块**：精雕模板悬浮窗与状态轮询（`src/Ui/Jdpaint/JdpaintFloatingBarForm.cs`、`src/Ui/Jdpaint/JdpaintHomePanel.Floating.cs`）。
 - **问题现象**：（1）精雕运行且悬浮窗显示时，每 1.2s 轮询重复调用 `SyncFloatingBarState()` → `SetChoices()` 执行 `Items.Clear()` 并重建下拉项导致潜在闪烁与重绘；（2）悬浮窗折叠成小条后滚轮切模板失效，且切换模板后折叠态悬停提示停留在旧模板名；（3）直点按钮未开启文案写死 `开启左键直点 (免Alt)`，不随自定义触发键更新。
 - **根本原因**：`HandleJdpaintPresenceProbeResult` 未判断 `_floatingBar.Visible` 已为真直接复用 `SyncFloatingBarVisibility(true)`，`SetChoices` 缺少内容与选中项脏检查；`_gripIcon`/`_titleLabel`/`_collapsedBadgeLabel` 未挂载 `MouseWheel`，`StepChoice` 未刷新 `_toolTip`；`UpdateDirectClickButtonState` 硬编码了 `Alt`。
 - **修改文件**：`src/Ui/Jdpaint/JdpaintFloatingBarForm.cs`（`SetChoices` 增脏检查、折叠态 3 控件补挂 `MouseWheel`、`StepChoice` 同步刷新 `UpdateChoiceToolTips()`、新增 `FormatDirectClickOffText()` 跟随 `_triggerKey`）、`src/Ui/Jdpaint/JdpaintHomePanel.Floating.cs`（悬浮窗已显示跳过重复刷新、精雕未开且不在精雕页时降频轮询与跳过 `.mth` 文件检查）、`tools/test_jdpaint_ui/OffscreenJdpaintUiTest.cs`（补充动态触发键、幂等 `SetChoices` 与折叠态切换断言）。
 - **验证方式**：`powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 verify`（23/23 通过）、`dist\CAD插件_V3.0.1_测试版_20261229.exe --ui-smoke`（120 视图 PASS）及 `tools\jdpaint_regression_live.ps1`（本机 JDPaint 5.21 全量真机 7/7 通过）。
 
-### [2026-12-29] V3.0.1（开发联调中 / 未封版） — 修复 `static_check.ps1` Check 4 未封版校验误扫 `VERSION_SUMMARY.md` 历史封版段落
+### [2026-12-29] V3.0.1 — 修复 `static_check.ps1` Check 4 未封版校验误扫 `VERSION_SUMMARY.md` 历史封版段落
 - **所属任务/模块**：离线静态门禁（`tools/static_check.ps1`）。
 - **问题现象**：升号至未封版 `V3.0.1` 并在 `VERSION_SUMMARY.md` 顶部新增 `## V3.0.1（开发联调中 / 未封版）` 段落后，执行 `tools\gate.ps1 verify` 仍在 Check 4 报 `VERSION_SUMMARY.md header incorrectly marks unsealed V3.0.1 as '已封版正式版'`。
 - **根本原因**：`tools/static_check.ps1` Check 4 读取 `VERSION_SUMMARY.md` 前 25 行做全文包含判断，当顶部最新未封版段落较短时，前 25 行会跨入下方历史段落 `## V3.0.0（已封版正式版）` 触发误报。

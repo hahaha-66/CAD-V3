@@ -1,6 +1,6 @@
 # START_HERE_FOR_AI — PureCS V3.0.1 代码接手地图
 
-> 当前版本：**V3.0.1（开发联调中 / 未封版）**。
+> 当前版本：**V3.0.1（已封版正式版）**。
 > 开工前必读：[`AGENTS.md`](AGENTS.md) 与 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md)。
 > 独立项目路径：`C:\Users\HaHa\Desktop\AI\CAD插件`（已与 V2.0 历史仓切割，不再要求同级摆放；如需查阅旧 V2.0 参考仓，**永久只读，严禁修改/新建/删除**）。
 
@@ -24,7 +24,7 @@
 
 - **编译脚本**：[`build.ps1`](build.ps1) / `build.bat`（两段式：引擎 DLL → 生成 SHA256 → 内嵌编译单 EXE → 构建末尾自动执行 `parity_gate.ps1` + `arch_rules.ps1` + `static_check.ps1` 三重门禁）。
 - **中间产物**：`build\PureCS.Engine.dll`、`build\gen\EmbeddedPluginHash.cs`。
-- **交付产物**：`dist\CAD插件.exe`（当前构建命名规范：测试版 `dist\CAD插件_V3.0.0_测试版_YYYYMMDD.exe`，正式版 `dist\CAD插件_V3.0.0_正式版_YYYYMMDD.exe`，与窗口标题自动同步）。
+- **交付产物**：`dist\CAD插件.exe`（当前构建命名规范：测试版 `dist\CAD插件_V3.0.1_测试版_YYYYMMDD.exe`，正式版 `dist\CAD插件_V3.0.1_正式版_YYYYMMDD.exe`，与窗口标题自动同步）。
 - **根目录与说明资产**：[`LICENSE`](LICENSE)、[`README_TEMPLATE.txt`](README_TEMPLATE.txt)（发版打包说明模板）、[`XP虚拟机实测避坑指南.md`](XP虚拟机实测避坑指南.md)。
 - **测试、夹具与运维工具**（完整索引见 [`tools\README_AI.md`](tools/README_AI.md)）：
   - `tests\golden\`（V2.0 黄金 JSON 对拍基线，禁止手改）、`tools\test_*`、`tools\golden_diff.py`
