@@ -10,7 +10,7 @@ namespace PureCS.Core.Align
     public static partial class Grouping
     {
         private static readonly Regex _PURE_DIGIT_RE =
-            new Regex(@"^\d+$", RegexOptions.Compiled);
+            new Regex(@"^\d+$");
 
         internal sealed class GroupingContext
         {

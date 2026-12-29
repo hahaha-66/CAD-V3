@@ -616,12 +616,10 @@ namespace PureCS.Jdpaint
         };
 
         private static readonly Regex NumberRegex = new Regex(
-            @"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\z",
-            RegexOptions.Compiled);
+            @"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\z");
 
         private static readonly Regex ForbiddenNameCharsRegex = new Regex(
-            @"[\\/:*?""<>|]",
-            RegexOptions.Compiled);
+            @"[\\/:*?""<>|]");
 
         // V2 Source: src/jdpaint_samecolor/parameters.py:13-22 (_clean_text)
         public static string CleanText(object value, string label)

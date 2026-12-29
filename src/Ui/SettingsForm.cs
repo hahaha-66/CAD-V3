@@ -3,7 +3,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using PureCS.Contracts;
 
@@ -154,11 +153,6 @@ namespace PureCS.Ui
         private Label _validationLabel;
         private Panel _bodyRow;
         private Panel _navContainer;
-        private const int EM_SETCUEBANNER = 0x1501;
-
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
-
         private ModernTextBoxHost _navSearchHost;
         private TextBox _navSearchBox;
         private SearchClearButton _navSearchClearBtn;
@@ -365,7 +359,7 @@ namespace PureCS.Ui
             _navSearchClearBtn.SendToBack();
             _navSearchBox.HandleCreated += delegate
             {
-                SendMessage(_navSearchBox.Handle, EM_SETCUEBANNER, IntPtr.Zero, "搜索设置项…");
+                Win32WindowHelper.SetCueBanner(_navSearchBox, "搜索设置项…");
             };
             _navSearchBox.TextChanged += delegate
             {

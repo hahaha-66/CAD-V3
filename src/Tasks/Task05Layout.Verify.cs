@@ -55,14 +55,13 @@ namespace PureCS.Tasks
         }
 
         private static readonly Regex BoardNumRegex =
-            new Regex(@"板\s*(\d+)", RegexOptions.Compiled);
+            new Regex(@"板\s*(\d+)");
         private static readonly Regex BoardPairRegex =
-            new Regex(@"板\s*\d+：([^\s与]+)\s*与\s*([^\s的]+)", RegexOptions.Compiled);
+            new Regex(@"板\s*\d+：([^\s与]+)\s*与\s*([^\s的]+)");
         private static readonly Regex BoardLabelPairRegex =
-            new Regex(@"板\s*\d+：([^\s的]+)\s*的(?:编号|图例)与\s*([^\s的]+)\s*的(?:编号|图例)",
-                RegexOptions.Compiled);
+            new Regex(@"板\s*\d+：([^\s的]+)\s*的(?:编号|图例)与\s*([^\s的]+)\s*的(?:编号|图例)");
         private static readonly Regex SingleLabelRegex =
-            new Regex(@"^([^\s的]+)\s*的(?:轮廓)?编号", RegexOptions.Compiled);
+            new Regex(@"^([^\s的]+)\s*的(?:轮廓)?编号");
 
         // V2 Source: src/autocut_layout_align_verify.py:83-577 (_verify_layout)
         private static PbVerifyResult VerifyLayout(

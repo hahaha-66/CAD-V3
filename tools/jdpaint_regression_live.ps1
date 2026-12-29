@@ -8,9 +8,6 @@ $ErrorActionPreference = "Stop"
 
 $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $toolsDir
-$parent = Split-Path -Parent $root
-$v2RepoName = [regex]::Unescape('CAD\u63D2\u4EF6_V1.7.16_T3\u4EA4\u63A5\u72EC\u7ACB\u7248')
-$v2Python = Join-Path (Join-Path $parent $v2RepoName) "ACut\python\python.exe"
 
 $passed = 0
 $failed = 0
@@ -58,30 +55,8 @@ function Invoke-PsScriptCheck {
 
 Write-Host "=== PURECS JDPAINT REGRESSION START ==="
 
-# 1. Data parity test (requires sibling V2 Python 3.4)
-$dataCompare = Join-Path $toolsDir "test_jdpaint_data\compare_v2.py"
-if (-not (Test-Path -LiteralPath $dataCompare -PathType Leaf)) {
-    Record-Check -Status "FAIL" -Name "jd_data_compare_v2" -Detail ("missing: " + $dataCompare)
-} elseif (-not (Test-Path -LiteralPath $v2Python -PathType Leaf)) {
-    Record-Check -Status "SKIP" -Name "jd_data_compare_v2" -Detail ("V2 Python 3.4 not found: " + $v2Python)
-} else {
-    $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    Push-Location $root
-    try {
-        $out = @(& $v2Python $dataCompare 2>&1)
-        $rc = $LASTEXITCODE
-    } finally {
-        Pop-Location
-    }
-    $sw.Stop()
-    $sec = [math]::Round($sw.Elapsed.TotalSeconds, 2)
-    if ($rc -eq 0) {
-        Record-Check -Status "PASS" -Name "jd_data_compare_v2" -Detail ($sec.ToString() + "s")
-    } else {
-        $tail = @($out | Select-Object -Last 6 | ForEach-Object { [string]$_ }) -join " | "
-        Record-Check -Status "FAIL" -Name "jd_data_compare_v2" -Detail ("exit=" + $rc + " (" + $sec + "s) " + $tail)
-    }
-}
+# 1. Data layer unit tests (offline PureCS, decoupled from legacy V2 repo)
+Invoke-PsScriptCheck -Name "jd_data_unit" -ScriptPath (Join-Path $toolsDir "test_jdpaint_data\test_compile_and_unit.ps1")
 
 # 2. Win32 unit tests
 Invoke-PsScriptCheck -Name "jd_win32_unit" -ScriptPath (Join-Path $toolsDir "test_jdpaint_win32\test_compile_and_unit.ps1")

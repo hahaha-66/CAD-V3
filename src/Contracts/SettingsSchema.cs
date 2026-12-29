@@ -78,8 +78,8 @@ namespace PureCS.Contracts
         private static extern bool FlushFileBuffers(SafeFileHandle hFile);
 
         // V2 Source: src/contracts/settings_schema.py:15-16
-        private static readonly Regex _RE_SPLIT_DELIM = new Regex(@"[,，;；\s/|]+", RegexOptions.Compiled);
-        private static readonly Regex _RE_DIGITS_ONLY = new Regex(@"^\d+$", RegexOptions.Compiled);
+        private static readonly Regex _RE_SPLIT_DELIM = new Regex(@"[,，;；\s/|]+");
+        private static readonly Regex _RE_DIGITS_ONLY = new Regex(@"^\d+$");
 
         // V2 Source: src/contracts/settings_schema.py:19-46
         public const string INSET_DEFAULT_MM = "3.0";
@@ -320,9 +320,9 @@ namespace PureCS.Contracts
 
         // V2 Source: src/contracts/settings_schema.py:527-528
         private static readonly Regex _META_INDEX_PREFIX_RE =
-            new Regex(@"^\s*\d+\s*[、.．,，:：)）]\s*", RegexOptions.Compiled);
+            new Regex(@"^\s*\d+\s*[、.．,，:：)）]\s*");
         private static readonly Regex _META_QTY_RANGE_RE =
-            new Regex(@"^\s*(\d+)\s*(?:到|至|~|-|—|～)\s*(\d+)\s*$", RegexOptions.Compiled);
+            new Regex(@"^\s*(\d+)\s*(?:到|至|~|-|—|～)\s*(\d+)\s*$");
 
         static SettingsSchema()
         {

@@ -256,8 +256,7 @@ namespace PureCS.Jdpaint
         };
 
         private static readonly Regex InvalidFolderCharsRegex = new Regex(
-            @"[<>:""/\\|?*\x00-\x1f]",
-            RegexOptions.Compiled);
+            @"[<>:""/\\|?*\x00-\x1f]");
 
         private static readonly Encoding StrictGbk = Encoding.GetEncoding(
             936,

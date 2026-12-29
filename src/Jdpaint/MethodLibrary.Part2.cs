@@ -15,11 +15,11 @@ namespace PureCS.Jdpaint
     {
         private static readonly Regex TemplateAngleRegex = new Regex(
             @"\((\d+(?:\.\d+)?)[度deg]?\)",
-            RegexOptions.Compiled | RegexOptions.ECMAScript);
+            RegexOptions.ECMAScript);
 
         private static readonly Regex TemplateNumbersRegex = new Regex(
             @"\d+(?:\.\d+)?",
-            RegexOptions.Compiled | RegexOptions.ECMAScript);
+            RegexOptions.ECMAScript);
 
         // V2 Source: src/jdpaint_samecolor/method_library.py:430-433 (read_mth_template_choices)
         public static List<MthTemplateChoice> ReadMthTemplateChoices(

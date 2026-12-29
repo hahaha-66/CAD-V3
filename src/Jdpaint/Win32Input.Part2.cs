@@ -15,13 +15,11 @@ namespace PureCS.Jdpaint
     /// </summary>
     public static partial class Win32Input
     {
-        private static readonly Regex _wsRegex = new Regex(@"\s+", RegexOptions.Compiled);
+        private static readonly Regex _wsRegex = new Regex(@"\s+");
         private static readonly Regex _unitSuffixRegex = new Regex(
-            "(?i)(mm|毫米|度|°|转/分|r/min|m/min|%)$",
-            RegexOptions.Compiled);
+            "(?i)(mm|毫米|度|°|转/分|r/min|m/min|%)$");
         private static readonly Regex _numberRegex = new Regex(
-            @"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$",
-            RegexOptions.Compiled);
+            @"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$");
 
         // V2 Source: src/jdpaint_samecolor/win32_input.py:477-486 (_send_inputs)
         private static void SendInputs(Win32Defs.INPUT[] inputs)

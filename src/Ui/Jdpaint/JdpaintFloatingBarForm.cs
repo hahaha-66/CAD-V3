@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using PureCS.Jdpaint;
 
@@ -73,20 +72,6 @@ namespace PureCS.Ui.Jdpaint
         private const int WS_EX_TOPMOST = 0x00000008;
         private const int WS_EX_TOOLWINDOW = 0x00000080;
         private const int WS_EX_NOACTIVATE = 0x08000000;
-        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
-        private const uint SWP_NOSIZE = 0x0001;
-        private const uint SWP_NOACTIVATE = 0x0010;
-        private const uint SWP_SHOWWINDOW = 0x0040;
-
-        [DllImport("user32.dll")]
-        private static extern bool SetWindowPos(
-            IntPtr hWnd,
-            IntPtr hWndInsertAfter,
-            int x,
-            int y,
-            int cx,
-            int cy,
-            uint uFlags);
 
         private readonly List<string> _choices = new List<string>();
         private readonly float _dpiScale;
@@ -507,9 +492,7 @@ namespace PureCS.Ui.Jdpaint
             if (!Visible) Show();
             if (IsHandleCreated)
             {
-                SetWindowPos(
-                    Handle, HWND_TOPMOST, clamped.X, clamped.Y, Width, Height,
-                    SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOSIZE);
+                Win32WindowHelper.MoveTopMostNoActivate(this, clamped.X, clamped.Y);
             }
         }
 

@@ -12,8 +12,8 @@ namespace PureCS.Core.Inset
     /// </summary>
     public static class InsetPlanner
     {
-        private static readonly Regex ApplyOkRegex = new Regex(@"\bok=(-?\d+)", RegexOptions.Compiled);
-        private static readonly Regex ApplyBadRegex = new Regex(@"\bbad=(-?\d+)", RegexOptions.Compiled);
+        private static readonly Regex ApplyOkRegex = new Regex(@"\bok=(-?\d+)");
+        private static readonly Regex ApplyBadRegex = new Regex(@"\bbad=(-?\d+)");
         private static readonly char[] WhitespaceChars = new char[] { ' ', '\t', '\r', '\n', '\v', '\f' };
 
         // V2 Source: src/autoinset_lisp.py:14-17 (normalize_scope)

@@ -29,6 +29,7 @@ namespace PureCS.Ui
         }
 
         private const int WM_SETREDRAW = 0x000B;
+        private const int EM_SETCUEBANNER = 0x1501;
         private const int SW_SHOW = 5;
         private const int SW_RESTORE = 9;
         private const uint RDW_INVALIDATE = 0x0001;
@@ -62,6 +63,9 @@ namespace PureCS.Ui
 
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
 
         [DllImport("user32.dll")]
         private static extern bool RedrawWindow(IntPtr hWnd, IntPtr lprcUpdate, IntPtr hrgnUpdate, uint flags);
@@ -104,6 +108,27 @@ namespace PureCS.Ui
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        /// <summary>
+        /// Sets the Win32 cue banner (placeholder) text on a created TextBox handle.
+        /// Safe no-op when control is null or handle is not yet created.
+        /// </summary>
+        public static void SetCueBanner(Control control, string text)
+        {
+            if (control == null || !control.IsHandleCreated) return;
+            SendMessage(control.Handle, EM_SETCUEBANNER, IntPtr.Zero, text ?? string.Empty);
+        }
+
+        /// <summary>
+        /// Moves a created Form to (x, y) at HWND_TOPMOST without activating or resizing it.
+        /// </summary>
+        public static bool MoveTopMostNoActivate(Form form, int x, int y)
+        {
+            if (form == null || !form.IsHandleCreated) return false;
+            return SetWindowPos(
+                form.Handle, HWND_TOPMOST, x, y, form.Width, form.Height,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOSIZE);
+        }
 
         /// <summary>
         /// Enables WinForms DoubleBuffered on any Control (including Panel / TableLayoutPanel) via reflection.

@@ -3,9 +3,7 @@
 
                         },
     "dll_import":  {
-                       "src/Contracts/SettingsSchema.cs":  2,
-                       "src/Ui/Jdpaint/JdpaintFloatingBarForm.cs":  1,
-                       "src/Ui/SettingsForm.cs":  1
+                       "src/Contracts/SettingsSchema.cs":  2
                    },
     "dup_ensure_layer":  {
 
@@ -14,15 +12,7 @@
 
                     },
     "regex_compiled":  {
-                           "src/Contracts/SettingsSchema.cs":  4,
-                           "src/Core/Align/Grouping.cs":  1,
-                           "src/Core/Inset/InsetPlanner.cs":  2,
-                           "src/Jdpaint/JdpaintParameters.cs":  2,
-                           "src/Jdpaint/MethodLibrary.Part2.cs":  2,
-                           "src/Jdpaint/PathTemplate.cs":  2,
-                           "src/Jdpaint/ToolLibrary.cs":  1,
-                           "src/Jdpaint/Win32Input.Part2.cs":  3,
-                           "src/Tasks/Task05Layout.Verify.cs":  4
+
                        },
     "start_transaction":  {
                               "src/Tasks/Task01Bh.Cluster.cs":  1,

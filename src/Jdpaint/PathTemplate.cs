@@ -29,8 +29,8 @@ namespace PureCS.Jdpaint
     {
         private static readonly object _statusBarCacheLock = new object();
         private static readonly Dictionary<long, IntPtr> _statusBarCache = new Dictionary<long, IntPtr>();
-        private static readonly Regex _rxSelectedA = new Regex(@"选中\s*(\d+)\s*个对象", RegexOptions.Compiled);
-        private static readonly Regex _rxSelectedB = new Regex(@"(\d+)\s*个对象被选", RegexOptions.Compiled);
+        private static readonly Regex _rxSelectedA = new Regex(@"选中\s*(\d+)\s*个对象");
+        private static readonly Regex _rxSelectedB = new Regex(@"(\d+)\s*个对象被选");
 
         private static readonly string[] GenericGroupNames = new string[]
         {
