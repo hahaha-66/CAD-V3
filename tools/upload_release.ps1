@@ -70,6 +70,10 @@ function Get-CurlExe {
 function Get-GithubToken {
     if ($env:GITHUB_TOKEN) { return $env:GITHUB_TOKEN.Trim() }
     if ($env:GH_TOKEN) { return $env:GH_TOKEN.Trim() }
+    $tokenPath = Join-Path $env:USERPROFILE ".github_token"
+    if (Test-Path -LiteralPath $tokenPath) {
+        return ([System.IO.File]::ReadAllText($tokenPath, [System.Text.Encoding]::UTF8)).Trim()
+    }
     return ""
 }
 
