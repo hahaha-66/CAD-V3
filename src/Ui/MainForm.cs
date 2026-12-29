@@ -86,8 +86,6 @@ namespace PureCS.Ui
         private bool _jdpaintThemeDirty = false;
         private string _lastAppliedFontScale = null;
         private Control _jdpaintHomeControl = null;
-        private System.Reflection.MethodInfo _jdpaintApplyThemeMethod = null;
-        private bool _jdpaintApplyThemeResolved = false;
 
         public event EventHandler<TaskCardActionEventArgs> CadTaskRequested;
         public event EventHandler JdpaintRetryRequested;
@@ -534,8 +532,6 @@ namespace PureCS.Ui
             }
             Win32WindowHelper.ClearAndDisposeChildren(_jdpaintHostPanel);
             _jdpaintHomeControl = control;
-            _jdpaintApplyThemeMethod = null;
-            _jdpaintApplyThemeResolved = false;
             if (control != null)
             {
                 control.Dock = DockStyle.Fill;
@@ -551,16 +547,10 @@ namespace PureCS.Ui
         private void ApplyJdpaintControlTheme(ThemePalette pal)
         {
             if (_jdpaintHomeControl == null || _jdpaintHomeControl.IsDisposed) return;
-            if (!_jdpaintApplyThemeResolved)
+            IThemeAwareControl themeAware = _jdpaintHomeControl as IThemeAwareControl;
+            if (themeAware != null)
             {
-                _jdpaintApplyThemeMethod = _jdpaintHomeControl.GetType().GetMethod(
-                    "ApplyTheme",
-                    new Type[] { typeof(ThemePalette) });
-                _jdpaintApplyThemeResolved = true;
-            }
-            if (_jdpaintApplyThemeMethod != null)
-            {
-                _jdpaintApplyThemeMethod.Invoke(_jdpaintHomeControl, new object[] { pal });
+                themeAware.ApplyTheme(pal);
             }
         }
 

@@ -108,8 +108,8 @@ namespace PureCS.Ui.Jdpaint
         public const string STATUS_DANGER = "danger";
         public const string STATUS_MUTED = "muted";
 
-        private readonly object _stateLock = new object();
         private readonly object _mthCacheLock = new object();
+        private int _deferredInitReady = 0;
         private readonly Dictionary<string, MthChoicesResult> _mthParseCache =
             new Dictionary<string, MthChoicesResult>(StringComparer.Ordinal);
         private const int MTH_PARSE_CACHE_MAX = 8;
@@ -276,6 +276,7 @@ namespace PureCS.Ui.Jdpaint
             if (_attachedMainForm == mainForm) return;
             if (_attachedMainForm != null)
             {
+                _attachedMainForm.HandleCreated -= OnMainFormHandleCreated;
                 _attachedMainForm.JdpaintRedetectMethodRequested -= OnMainRedetectMethod;
                 _attachedMainForm.JdpaintChooseMethodRequested -= OnMainChooseMethod;
             }
@@ -331,10 +332,16 @@ namespace PureCS.Ui.Jdpaint
                         }
                     };
                 }
+                _attachedMainForm.HandleCreated += OnMainFormHandleCreated;
                 _attachedMainForm.JdpaintRedetectMethodRequested += OnMainRedetectMethod;
                 _attachedMainForm.JdpaintChooseMethodRequested += OnMainChooseMethod;
                 PushLibraryInfoToSettingsForm();
             }
+        }
+
+        private void OnMainFormHandleCreated(object sender, EventArgs e)
+        {
+            CompleteDeferredInitializeOnUi();
         }
 
         /// <summary>
@@ -343,15 +350,55 @@ namespace PureCS.Ui.Jdpaint
         /// </summary>
         public void Initialize(bool startMonitors)
         {
+            if (!startMonitors)
+            {
+                LoadToolLibrary(null);
+                LoadSchemes();
+                LoadCachedNativeTemplates();
+                UpdateMethodStatus();
+                InvalidateOrRebuildPreview();
+                RaiseStateChanged();
+                return;
+            }
+
+            ApplyClickStartpointSetting(false, false);
+            ThreadPool.QueueUserWorkItem(new WaitCallback(PrewarmMthCacheWorker));
+        }
+
+        private void PrewarmMthCacheWorker(object state)
+        {
+            if (_closing || _disposed) return;
+            try
+            {
+                List<string> candidates = MethodLibrary.GetMthCandidates(null);
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    if (_closing || _disposed) return;
+                    string cp = candidates[i];
+                    if (string.IsNullOrEmpty(cp) || !File.Exists(cp)) continue;
+                    MethodLibrary.ReadMthMethodsCached(cp);
+                    break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("Jdpaint background mth prewarm failed: " + ex.Message);
+            }
+            if (_closing || _disposed) return;
+            Interlocked.Exchange(ref _deferredInitReady, 1);
+            PostUi(new MethodInvoker(CompleteDeferredInitializeOnUi));
+        }
+
+        private void CompleteDeferredInitializeOnUi()
+        {
+            if (_closing || _disposed) return;
+            if (Interlocked.Exchange(ref _deferredInitReady, 0) != 1) return;
             LoadToolLibrary(null);
             LoadSchemes();
             LoadCachedNativeTemplates();
             UpdateMethodStatus();
             InvalidateOrRebuildPreview();
-            if (startMonitors)
-            {
-                ApplyClickStartpointSetting(false, false);
-            }
+            PushLibraryInfoToSettingsForm();
             RaiseStateChanged();
         }
 

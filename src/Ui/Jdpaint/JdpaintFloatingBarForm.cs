@@ -108,6 +108,9 @@ namespace PureCS.Ui.Jdpaint
         private int? _savedY = null;
         private Color _statusDotColor = Color.Green;
         private Color _statusBarBg = Color.Empty;
+        private int _lastRegionWidth = -1;
+        private int _lastRegionHeight = -1;
+        private int _lastRegionRadius = -1;
 
         private Panel _headerPanel;
         private Panel _gripIcon;
@@ -410,11 +413,22 @@ namespace PureCS.Ui.Jdpaint
         private void UpdateRoundedRegion()
         {
             if (Width <= 2 || Height <= 2) return;
-            using (GraphicsPath path = UiDrawHelper.CreateRoundedRectPath(new Rectangle(0, 0, Width, Height), S(CORNER_RADIUS)))
+            int radius = S(CORNER_RADIUS);
+            if (Region != null &&
+                Width == _lastRegionWidth &&
+                Height == _lastRegionHeight &&
+                radius == _lastRegionRadius)
+            {
+                return;
+            }
+            using (GraphicsPath path = UiDrawHelper.CreateRoundedRectPath(new Rectangle(0, 0, Width, Height), radius))
             {
                 Region next = new Region(path);
                 Region prev = Region;
                 Region = next;
+                _lastRegionWidth = Width;
+                _lastRegionHeight = Height;
+                _lastRegionRadius = radius;
                 if (prev != null) prev.Dispose();
             }
         }
@@ -923,6 +937,9 @@ namespace PureCS.Ui.Jdpaint
                 {
                     Region r = Region;
                     Region = null;
+                    _lastRegionWidth = -1;
+                    _lastRegionHeight = -1;
+                    _lastRegionRadius = -1;
                     r.Dispose();
                 }
             }

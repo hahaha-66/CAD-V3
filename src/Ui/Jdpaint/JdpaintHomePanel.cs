@@ -29,7 +29,7 @@ namespace PureCS.Ui.Jdpaint
     /// - Transient busy/error run bar hidden while idle
     /// Compatible with Windows XP and C# 2.0 / .NET 2.0.
     /// </summary>
-    public sealed partial class JdpaintHomePanel : UserControl
+    public sealed partial class JdpaintHomePanel : UserControl, IThemeAwareControl
     {
         private const int OUTER_PAD = 6;
         private const int SECTION_GAP = 5;

@@ -54,6 +54,9 @@ namespace PureCS.Ui
         private static readonly object _titleBarCacheLock = new object();
         private static readonly Dictionary<IntPtr, bool> _titleBarThemeCache = new Dictionary<IntPtr, bool>();
         private static readonly Dictionary<IntPtr, bool> _titleBarHooked = new Dictionary<IntPtr, bool>();
+        private static readonly object _dpiCacheLock = new object();
+        private static float _cachedSystemDpiScale = 0.0f;
+        private static bool _dpiEventHooked = false;
 
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
@@ -132,18 +135,67 @@ namespace PureCS.Ui
         }
 
         /// <summary>
+        /// Clears the cached system DPI scale (for example after display settings change).
+        /// </summary>
+        public static void InvalidateSystemDpiCache()
+        {
+            lock (_dpiCacheLock)
+            {
+                _cachedSystemDpiScale = 0.0f;
+            }
+        }
+
+        private static void OnDisplaySettingsChanged(object sender, EventArgs e)
+        {
+            InvalidateSystemDpiCache();
+        }
+
+        /// <summary>
         /// Returns the system DPI scale factor relative to 96 DPI (clamped 1.0 - 2.5).
-        /// Safe to call before any Form handle is created.
+        /// Safe to call before any Form handle is created. Cached until display settings change.
         /// </summary>
         public static float GetSystemDpiScale()
         {
+            bool needHook = false;
+            lock (_dpiCacheLock)
+            {
+                if (_cachedSystemDpiScale > 0.0f)
+                {
+                    return _cachedSystemDpiScale;
+                }
+                if (!_dpiEventHooked)
+                {
+                    _dpiEventHooked = true;
+                    needHook = true;
+                }
+            }
+            if (needHook)
+            {
+                try
+                {
+                    Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+                }
+                catch (System.Security.SecurityException ex)
+                {
+                    Trace.TraceWarning("DisplaySettingsChanged hook skipped: " + ex.Message);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    Trace.TraceWarning("DisplaySettingsChanged hook skipped: " + ex.Message);
+                }
+            }
+
             Graphics g = null;
             try
             {
                 g = Graphics.FromHwnd(IntPtr.Zero);
                 float s = g.DpiX / 96.0f;
-                if (s < 1.0f) return 1.0f;
-                if (s > 2.5f) return 2.5f;
+                if (s < 1.0f) s = 1.0f;
+                if (s > 2.5f) s = 2.5f;
+                lock (_dpiCacheLock)
+                {
+                    _cachedSystemDpiScale = s;
+                }
                 return s;
             }
             catch (ArgumentException ex)
@@ -461,9 +513,9 @@ namespace PureCS.Ui
                     DwmSetWindowAttribute(hwnd, 19, ref enabled, 4);
                 }
                 ThemePalette pal = isDark ? ThemePalette.Dark : ThemePalette.Light;
-                int captionColor = isDark ? ToColorRef(pal.HeadBg) : unchecked((int)0xFFFFFFFF);
-                int textColor = isDark ? ToColorRef(pal.HeadFg) : unchecked((int)0xFFFFFFFF);
-                DwmSetWindowAttribute(hwnd, 35, ref captionColor, 4);
+                int captionColor = ToColorRef(isDark ? pal.HeadBg : pal.RailBg);
+                int textColor = ToColorRef(pal.HeadFg);
+                int hrCaption = DwmSetWindowAttribute(hwnd, 35, ref captionColor, 4);
                 DwmSetWindowAttribute(hwnd, 36, ref textColor, 4);
 
                 bool needHook = false;
@@ -489,7 +541,7 @@ namespace PureCS.Ui
                     };
                 }
 
-                if (IsWindowVisible(hwnd))
+                if (hrCaption != 0 && IsWindowVisible(hwnd))
                 {
                     SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);

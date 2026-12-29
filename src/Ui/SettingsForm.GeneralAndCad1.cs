@@ -165,6 +165,7 @@ namespace PureCS.Ui
         private void SetThemeOption(string mode)
         {
             string norm = ThemePalette.NormalizeMode(mode);
+            if (string.Equals(norm, ThemePalette.ActiveMode, StringComparison.OrdinalIgnoreCase)) return;
             _workingSettings["ui_theme"] = norm;
             ThemePalette.SetActiveMode(norm);
             SyncGeneralSegButtons();
@@ -178,11 +179,9 @@ namespace PureCS.Ui
             _fontStdBtn.Tag = (curFont == ThemePalette.FONT_SCALE_STANDARD) ? "active_seg_btn" : "preset_btn";
             _fontLargeBtn.Tag = (curFont == ThemePalette.FONT_SCALE_LARGE) ? "active_seg_btn" : "preset_btn";
             _fontXLargeBtn.Tag = (curFont == ThemePalette.FONT_SCALE_XLARGE) ? "active_seg_btn" : "preset_btn";
-
             string curTheme = ThemePalette.NormalizeMode(GetStr("ui_theme", ThemePalette.ActiveMode));
             _themeLightBtn.Tag = (curTheme == ThemePalette.MODE_LIGHT) ? "active_seg_btn" : "preset_btn";
             _themeDarkBtn.Tag = (curTheme == ThemePalette.MODE_DARK) ? "active_seg_btn" : "preset_btn";
-
             StyleSegButton(_fontStdBtn, _pal);
             StyleSegButton(_fontLargeBtn, _pal);
             StyleSegButton(_fontXLargeBtn, _pal);

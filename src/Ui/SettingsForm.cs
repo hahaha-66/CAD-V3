@@ -679,7 +679,7 @@ namespace PureCS.Ui
                     ApplyCleanHotkeyStatusVisuals();
                 }
                 LayoutPageControls(host);
-                RefreshAllSwatches();
+                RefreshSwatchesForPage(index);
             }
             finally
             {
@@ -716,7 +716,7 @@ namespace PureCS.Ui
                             {
                                 ApplyCleanHotkeyStatusVisuals();
                             }
-                            RefreshAllSwatches();
+                            RefreshSwatchesForPage(index);
                             _pageThemeDirty[index] = false;
                         }
                         if (_pageFontDirty[index])
@@ -1074,7 +1074,7 @@ namespace PureCS.Ui
                             }
                         }
                     }
-                    RefreshAllSwatches();
+                    RefreshSwatchesForPage(_currentPageIndex);
                     Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
                 }
                 finally
@@ -1127,6 +1127,30 @@ namespace PureCS.Ui
         private void OnGlobalFontScaleChanged(object sender, EventArgs e)
         {
             Win32WindowHelper.PostUiSafe(this, delegate { RefreshFonts(); });
+        }
+
+        private void RefreshSwatchesForPage(int pageIndex)
+        {
+            if (pageIndex < 0 || pageIndex >= _pageHosts.Count) return;
+            Control host = _pageHosts[pageIndex];
+            for (int i = 0; i < _swatches.Count; i++)
+            {
+                if (IsDescendantOf(_swatches[i].Swatch, host))
+                {
+                    UpdateSwatch(_swatches[i]);
+                }
+            }
+        }
+
+        private static bool IsDescendantOf(Control child, Control ancestor)
+        {
+            Control cur = child;
+            while (cur != null)
+            {
+                if (cur == ancestor) return true;
+                cur = cur.Parent;
+            }
+            return false;
         }
 
         protected override void Dispose(bool disposing)
