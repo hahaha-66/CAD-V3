@@ -185,6 +185,7 @@ namespace PureCS.Ui
             _snapshotSettings = CloneSettingsDict(_workingSettings);
 
             Text = "参数设置";
+            AppIconHelper.Apply(this);
             AutoScaleMode = AutoScaleMode.None;
             KeyPreview = true;
             ShowInTaskbar = false;

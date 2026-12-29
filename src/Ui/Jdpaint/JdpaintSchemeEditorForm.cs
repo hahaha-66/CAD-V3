@@ -106,6 +106,7 @@ namespace PureCS.Ui.Jdpaint
             _pal = ThemePalette.Current;
 
             Text = "精雕方案管理与 4 页参数核对";
+            AppIconHelper.Apply(this);
             AutoScaleMode = AutoScaleMode.None;
             ShowInTaskbar = false;
             Win32WindowHelper.FitToWorkArea(this, null, 780, 560, 740, 500);

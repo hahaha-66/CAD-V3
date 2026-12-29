@@ -188,7 +188,7 @@ function Get-SourceSha256Lower {
 }
 
 function Get-BuildInputsSha256Lower {
-    return Get-CombinedSha256Lower -RelPaths @("build.ps1", "tools/parity_gate.ps1", "README_TEMPLATE.txt")
+    return Get-CombinedSha256Lower -RelPaths @("build.ps1", "tools/parity_gate.ps1", "README_TEMPLATE.txt", "resources/app.ico")
 }
 
 function Write-Utf8Atomic {
@@ -517,6 +517,11 @@ if ($hostSources.Count -eq 0) {
     throw "No host C# sources found under $root\src"
 }
 
+$appIconPath = Join-Path $root "resources\app.ico"
+if (-not (Test-Path -LiteralPath $appIconPath)) {
+    throw "Missing application icon: $appIconPath"
+}
+
 $hostArgs = @(
     "/nologo",
     "/target:winexe",
@@ -530,6 +535,7 @@ $hostArgs = @(
     "/r:System.Windows.Forms.dll",
     "/r:System.Xml.dll",
     "/out:$hostExe",
+    ("/win32icon:" + $appIconPath),
     ("/resource:" + $engineDll + ",PureCS.Engine.dll")
 )
 foreach ($src in $hostSources) {

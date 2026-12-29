@@ -123,6 +123,7 @@ namespace PureCS.Ui
             _toolTip.ReshowDelay = 160;
 
             Text = _displayTitle;
+            AppIconHelper.Apply(this);
             AutoScaleMode = AutoScaleMode.None;
             KeyPreview = true;
             ShowInTaskbar = true;

@@ -20,6 +20,7 @@ namespace PureCS.Ui
 
         public ThemedForm()
         {
+            AppIconHelper.Apply(this);
             AutoScaleMode = AutoScaleMode.None;
             SetStyle(
                 ControlStyles.AllPaintingInWmPaint |

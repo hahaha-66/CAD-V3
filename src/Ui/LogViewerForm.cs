@@ -93,6 +93,7 @@ namespace PureCS.Ui
             _levelButtons = new Dictionary<string, RoundedButton>(StringComparer.Ordinal);
 
             Text = string.IsNullOrEmpty(productTitle) ? "运行日志" : ("运行日志 — " + productTitle);
+            AppIconHelper.Apply(this);
             AutoScaleMode = AutoScaleMode.None;
             KeyPreview = true;
             ShowInTaskbar = true;

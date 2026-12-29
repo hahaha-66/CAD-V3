@@ -114,6 +114,7 @@ namespace PureCS.Ui
             _advice = advice != null ? advice : new FaultAdvice();
 
             Text = string.IsNullOrEmpty(_advice.Title) ? "异常排查" : _advice.Title;
+            AppIconHelper.Apply(this);
             AutoScaleMode = AutoScaleMode.None;
             KeyPreview = true;
             TopMost = false;
