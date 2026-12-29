@@ -47,6 +47,8 @@ namespace PureCS.Ui
         private ThemePalette _pal;
         private readonly float _dpiScale;
         private string _runningTaskId = null;
+        private int _scrollOffsetY = 0;
+        private int _maxScrollY = 0;
 
         private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
 
@@ -75,9 +77,12 @@ namespace PureCS.Ui
 
             _scrollHost = new Panel();
             _scrollHost.Dock = DockStyle.Fill;
-            _scrollHost.AutoScroll = true;
+            _scrollHost.AutoScroll = false;
+            _scrollHost.Tag = UiSmokeAuditor.CUSTOM_VSCROLL_TAG;
             _scrollHost.BackColor = _pal.Bg;
             _scrollHost.Resize += delegate { RelayoutRows(); };
+            _scrollHost.Paint += OnScrollHostPaint;
+            _scrollHost.MouseWheel += OnChildMouseWheel;
             Win32WindowHelper.EnableDoubleBuffer(_scrollHost);
 
             Controls.Add(_scrollHost);
@@ -244,6 +249,7 @@ namespace PureCS.Ui
                         kv.Value.ApplyTheme(_pal);
                     }
                     ApplyInlinePanelTheme();
+                    _scrollHost.Invalidate();
                 }
                 finally
                 {
@@ -307,9 +313,13 @@ namespace PureCS.Ui
             _inlinePanel = null;
 
             _coreGroupLabel = CreateGroupLabel("核心加工");
+            _coreGroupLabel.MouseWheel += OnChildMouseWheel;
             _coreGroupCard = CreateGroupCard();
+            _coreGroupCard.MouseWheel += OnChildMouseWheel;
             _auxGroupLabel = CreateGroupLabel("标注与清理");
+            _auxGroupLabel.MouseWheel += OnChildMouseWheel;
             _auxGroupCard = CreateGroupCard();
+            _auxGroupCard.MouseWheel += OnChildMouseWheel;
 
             _scrollHost.Controls.Add(_coreGroupLabel);
             _scrollHost.Controls.Add(_coreGroupCard);
@@ -328,6 +338,7 @@ namespace PureCS.Ui
                 row.TaskClicked += OnRowTaskClicked;
                 row.GearClicked += OnRowGearClicked;
                 row.ChipClicked += OnRowChipClicked;
+                row.MouseWheel += OnChildMouseWheel;
 
                 _toolTip.SetToolTip(row, BuildRowTooltip(spec.TaskId, spec.Title, defChip, isQuickEdit));
                 _rowsById[spec.TaskId] = row;
@@ -408,13 +419,12 @@ namespace PureCS.Ui
             int auxCardH = grpPadV * 2 + auxRows.Count * rowH + (inlineActive && inlineInAux ? inlineH : 0);
             int totalContentH = padY * 2 + lblH + coreCardH + grpGap + lblH + auxCardH;
 
-            if (totalContentH > _scrollHost.ClientSize.Height && !_scrollHost.VerticalScroll.Visible)
-            {
-                innerW = Math.Max(S(160), hostW - padX * 2 - SystemInformation.VerticalScrollBarWidth);
-            }
+            int prevMaxScrollY = _maxScrollY;
+            _maxScrollY = Math.Max(0, totalContentH - _scrollHost.ClientSize.Height);
+            if (_scrollOffsetY > _maxScrollY) _scrollOffsetY = _maxScrollY;
+            if (_scrollOffsetY < 0) _scrollOffsetY = 0;
 
-            Point scrollPos = _scrollHost.AutoScrollPosition;
-            int y = padY + scrollPos.Y;
+            int y = padY - _scrollOffsetY;
 
             _scrollHost.SuspendLayout();
             _coreGroupCard.SuspendLayout();
@@ -439,6 +449,81 @@ namespace PureCS.Ui
                 _auxGroupCard.ResumeLayout(false);
                 _coreGroupCard.ResumeLayout(false);
                 _scrollHost.ResumeLayout(false);
+            }
+
+            if (_maxScrollY != prevMaxScrollY)
+            {
+                _scrollHost.Invalidate();
+            }
+        }
+
+        private bool HandleScrollWheel(int delta)
+        {
+            if (_maxScrollY <= 0 || delta == 0) return false;
+            int step = Math.Max(1, S(36));
+            int move = -(delta * step) / 120;
+            if (move == 0) move = (delta > 0) ? -1 : 1;
+            int next = _scrollOffsetY + move;
+            if (next < 0) next = 0;
+            if (next > _maxScrollY) next = _maxScrollY;
+            if (next == _scrollOffsetY) return false;
+            _scrollOffsetY = next;
+            RelayoutRows();
+            _scrollHost.Invalidate();
+            return true;
+        }
+
+        private void OnChildMouseWheel(object sender, MouseEventArgs e)
+        {
+            if (ShouldSkipWheelForCombo(sender)) return;
+            if (HandleScrollWheel(e.Delta))
+            {
+                HandledMouseEventArgs hme = e as HandledMouseEventArgs;
+                if (hme != null) hme.Handled = true;
+            }
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            if (ShouldSkipWheelForCombo(null))
+            {
+                base.OnMouseWheel(e);
+                return;
+            }
+            if (HandleScrollWheel(e.Delta))
+            {
+                HandledMouseEventArgs hme = e as HandledMouseEventArgs;
+                if (hme != null) hme.Handled = true;
+                return;
+            }
+            base.OnMouseWheel(e);
+        }
+
+        private void OnScrollHostPaint(object sender, PaintEventArgs e)
+        {
+            if (_maxScrollY <= 0 || _scrollHost == null || _scrollHost.IsDisposed) return;
+            int viewH = _scrollHost.ClientSize.Height;
+            int viewW = _scrollHost.ClientSize.Width;
+            int padY = S(OUTER_PAD_Y);
+            int totalH = viewH + _maxScrollY;
+            if (viewH <= padY * 2 || totalH <= 0) return;
+
+            int trackTop = padY;
+            int trackH = viewH - padY * 2;
+            int thumbH = (int)((long)trackH * viewH / totalH);
+            int minThumbH = S(24);
+            if (thumbH < minThumbH) thumbH = minThumbH;
+            if (thumbH > trackH) thumbH = trackH;
+
+            int maxThumbMove = trackH - thumbH;
+            int thumbY = trackTop + (maxThumbMove > 0 ? (int)((long)maxThumbMove * _scrollOffsetY / _maxScrollY) : 0);
+            int barW = Math.Max(2, S(3));
+            int barX = viewW - S(4);
+            if (barX < 0) return;
+
+            using (SolidBrush br = new SolidBrush(_pal.Muted))
+            {
+                e.Graphics.FillRectangle(br, barX, thumbY, barW, thumbH);
             }
         }
 

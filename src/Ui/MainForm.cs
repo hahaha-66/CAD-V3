@@ -88,6 +88,10 @@ namespace PureCS.Ui
         private bool _jdpaintThemeDirty = false;
         private string _lastAppliedFontScale = null;
         private Control _jdpaintHomeControl = null;
+        private Timer _themeSaveTimer;
+        private bool _themeSavePending;
+        private int _themeSaveVersion;
+        private readonly object _themeSaveLock = new object();
 
         public event EventHandler<TaskCardActionEventArgs> CadTaskRequested;
         public event EventHandler JdpaintRetryRequested;
@@ -139,6 +143,20 @@ namespace PureCS.Ui
             KeyDown += OnMainKeyDown;
             ThemePalette.ThemeChanged += OnGlobalThemeChanged;
             ThemePalette.FontScaleChanged += OnGlobalFontScaleChanged;
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                if (Environment.OSVersion.Platform == PlatformID.Win32NT &&
+                    Environment.OSVersion.Version.Major >= 6)
+                {
+                    cp.ExStyle |= 0x02000000; // WS_EX_COMPOSITED
+                }
+                return cp;
+            }
         }
 
         public string ActivePage { get { return _activePage; } }
@@ -412,12 +430,71 @@ namespace PureCS.Ui
         {
             ThemePalette next = ThemePalette.ToggleMode();
             _settings["ui_theme"] = next.Mode;
-            if (_settingsService != null && !_settingsService.Save(_settings))
+            if (_settingsService == null) return;
+
+            System.Threading.Interlocked.Increment(ref _themeSaveVersion);
+            _themeSavePending = true;
+            if (_themeSaveTimer == null)
             {
-                SetStatus("主题已切换，但保存失败。", STATUS_WARNING);
+                _themeSaveTimer = new Timer();
+                _themeSaveTimer.Interval = 350;
+                _themeSaveTimer.Tick += OnThemeSaveTimerTick;
             }
-            EventHandler<SettingsSavedEventArgs> sh = SettingsSaved;
-            if (sh != null) sh(this, new SettingsSavedEventArgs(_settings, false));
+            _themeSaveTimer.Stop();
+            _themeSaveTimer.Start();
+        }
+
+        private void OnThemeSaveTimerTick(object sender, EventArgs e)
+        {
+            if (_themeSaveTimer != null)
+            {
+                _themeSaveTimer.Stop();
+            }
+            if (!_themeSavePending) return;
+            _themeSavePending = false;
+            if (_settingsService == null) return;
+
+            int version = System.Threading.Interlocked.CompareExchange(ref _themeSaveVersion, 0, 0);
+            Dictionary<string, object> snapshot = SettingsForm.CloneSettingsDict(_settings);
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                SaveThemeSnapshotBackground(snapshot, version);
+            });
+        }
+
+        private void SaveThemeSnapshotBackground(Dictionary<string, object> snapshot, int version)
+        {
+            bool ok = true;
+            Exception saveEx = null;
+            lock (_themeSaveLock)
+            {
+                if (version != System.Threading.Interlocked.CompareExchange(ref _themeSaveVersion, 0, 0)) return;
+                try
+                {
+                    if (_settingsService != null)
+                    {
+                        ok = _settingsService.Save(snapshot);
+                        if (!ok)
+                        {
+                            saveEx = _settingsService.LastSaveError;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    ok = false;
+                    saveEx = ex;
+                }
+            }
+            if (!ok)
+            {
+                string detail = saveEx != null ? saveEx.Message : "unknown error";
+                System.Diagnostics.Trace.TraceWarning("Theme background save failed: " + detail);
+                Win32WindowHelper.PostUiSafe(this, delegate
+                {
+                    SetStatus("主题已切换，但保存失败。", STATUS_WARNING);
+                });
+            }
         }
 
         public void SetJdpaintHomeControl(Control control)
@@ -947,15 +1024,22 @@ namespace PureCS.Ui
                         _jdpaintThemeDirty = false;
                         _cadThemeDirty = true;
                     }
-
-                    Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
                 }
                 finally
                 {
-                    ResumeLayout(true);
-                    PerformLayout();
+                    if (fontChanged)
+                    {
+                        ResumeLayout(true);
+                        PerformLayout();
+                    }
+                    else
+                    {
+                        ResumeLayout(false);
+                    }
                 }
             }
+
+            Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
         }
 
         private void ApplyStatusColors()
@@ -989,6 +1073,24 @@ namespace PureCS.Ui
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (_themeSavePending)
+            {
+                if (_themeSaveTimer != null)
+                {
+                    _themeSaveTimer.Stop();
+                }
+                lock (_themeSaveLock)
+                {
+                    System.Threading.Interlocked.Increment(ref _themeSaveVersion);
+                    _themeSavePending = false;
+                    if (_settingsService != null && !_settingsService.Save(_settings))
+                    {
+                        Exception err = _settingsService.LastSaveError;
+                        System.Diagnostics.Trace.TraceWarning(
+                            "Theme flush save on close failed: " + (err != null ? err.Message : "unknown error"));
+                    }
+                }
+            }
             if (_logViewer != null && !_logViewer.IsDisposed)
             {
                 _logViewer.AllowRealClose();
@@ -1013,6 +1115,13 @@ namespace PureCS.Ui
                 DetachDockAndFocusEvents();
                 ThemePalette.ThemeChanged -= OnGlobalThemeChanged;
                 ThemePalette.FontScaleChanged -= OnGlobalFontScaleChanged;
+                if (_themeSaveTimer != null)
+                {
+                    _themeSaveTimer.Stop();
+                    _themeSaveTimer.Tick -= OnThemeSaveTimerTick;
+                    _themeSaveTimer.Dispose();
+                    _themeSaveTimer = null;
+                }
                 if (_toolTip != null)
                 {
                     _toolTip.Dispose();

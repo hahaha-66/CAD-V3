@@ -59,6 +59,7 @@ namespace PureCS.Ui
         private bool _readyForDeactivate = false;
         private bool _isClosing = false;
         private bool _dismissedByDeactivate = false;
+        private bool _themeDirty;
 
         private Dictionary<string, object> _appliedValues = new Dictionary<string, object>(StringComparer.Ordinal);
 
@@ -509,6 +510,7 @@ namespace PureCS.Ui
         public void ApplyTheme(ThemePalette palette)
         {
             if (IsDisposed) return;
+            _themeDirty = false;
             _pal = palette != null ? palette : ThemePalette.Current;
             using (Win32WindowHelper.FreezeRedraw(this))
             {
@@ -575,9 +577,33 @@ namespace PureCS.Ui
             }
         }
 
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (Visible && _themeDirty && !IsDisposed)
+            {
+                _themeDirty = false;
+                ApplyTheme(ThemePalette.Current);
+            }
+        }
+
         private void OnGlobalThemeChanged(object sender, EventArgs e)
         {
-            Win32WindowHelper.PostUiSafe(this, delegate { ApplyTheme(ThemePalette.Current); });
+            if (IsDisposed || Disposing) return;
+            if (!IsHandleCreated)
+            {
+                _themeDirty = true;
+                return;
+            }
+            Win32WindowHelper.PostUiSafe(this, delegate
+            {
+                if (!Visible || !IsHandleCreated)
+                {
+                    _themeDirty = true;
+                    return;
+                }
+                ApplyTheme(ThemePalette.Current);
+            });
         }
 
         protected override void OnPaint(PaintEventArgs e)

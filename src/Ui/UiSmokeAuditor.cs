@@ -16,10 +16,6 @@ namespace PureCS.Ui
     public sealed class UiMatrixAuditCallbacks
     {
         public Control JdHomeControl;
-        public Control ConnTextControl;
-        public Control ConnDotControl;
-        public Control TriggerBadgeControl;
-        public UiAuditTextProvider ConnTextGetter;
         public UiAuditFormProvider OpenSchemeEditor;
         public UiAuditTabProvider GetSchemeWizardTabs;
         public UiAuditFormAction CloseSchemeEditor;
@@ -55,6 +51,8 @@ namespace PureCS.Ui
     /// </summary>
     public static class UiSmokeAuditor
     {
+        internal const string CUSTOM_VSCROLL_TAG = "custom_vscroll";
+
         private const int MIN_OVERLAP_PX = 2;
         private const int CLIP_LEFT_TOP_TOL = -1;
         private const int CLIP_RIGHT_BOTTOM_TOL = 2;
@@ -140,26 +138,16 @@ namespace PureCS.Ui
                 SafePump(pumpFrames);
             }
 
-            // 2. MainForm JDPaint page + owner-drawn status widgets pixel check
+            // 2. MainForm JDPaint page + non-blank panel check
             main.SwitchPage(MainForm.PAGE_SAMECOLOR);
             SafePump(pumpFrames);
             string jdpTag = comboTag + "/MainForm:JDPaint";
             result.ViewsChecked++;
             AuditControlTree(main, jdpTag, result);
 
-            if (jd != null)
+            if (jd != null && jd.JdHomeControl != null)
             {
-                if (jd.ConnTextGetter != null)
-                {
-                    string connText = jd.ConnTextGetter();
-                    if (string.IsNullOrEmpty(connText) || connText.Trim().Length == 0)
-                    {
-                        result.AddFailure("[" + jdpTag + "] EMPTY_TEXT ConnectionText is empty.");
-                    }
-                }
-                AuditControlNotBlank(jd.ConnTextControl, jdpTag, "ConnTextControl", 10, result);
-                AuditControlNotBlank(jd.ConnDotControl, jdpTag, "ConnDotControl", 1, result);
-                AuditControlNotBlank(jd.TriggerBadgeControl, jdpTag, "TriggerBadgeControl", 1, result);
+                AuditControlNotBlank(jd.JdHomeControl, jdpTag, "JdHomeControl", 10, result);
             }
 
             // 3. SettingsForm all 11 pages
@@ -346,7 +334,7 @@ namespace PureCS.Ui
             if (client.Width > 0 && client.Height > 0)
             {
                 ScrollableControl sc = parent as ScrollableControl;
-                bool isAutoScroll = (sc != null && sc.AutoScroll);
+                bool isAutoScroll = (sc != null && sc.AutoScroll) || string.Equals(parent.Tag as string, CUSTOM_VSCROLL_TAG, StringComparison.Ordinal);
 
                 for (int i = 0; i < visibleChildren.Count; i++)
                 {

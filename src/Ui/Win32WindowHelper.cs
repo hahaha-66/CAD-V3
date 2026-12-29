@@ -32,7 +32,9 @@ namespace PureCS.Ui
         private const int SW_SHOW = 5;
         private const int SW_RESTORE = 9;
         private const uint RDW_INVALIDATE = 0x0001;
+        private const uint RDW_ERASE = 0x0004;
         private const uint RDW_ALLCHILDREN = 0x0080;
+        private const uint RDW_UPDATENOW = 0x0100;
         private const uint RDW_FRAME = 0x0400;
         private const uint SWP_NOSIZE = 0x0001;
         private const uint SWP_NOMOVE = 0x0002;
@@ -638,20 +640,37 @@ namespace PureCS.Ui
                     IntPtr h = control.Handle;
                     if (h != IntPtr.Zero && IsWindow(h) && IsWindowVisible(h))
                     {
-                        _hwnd = h;
-                        bool shouldFreeze;
+                        bool ancestorFrozen = false;
+                        bool shouldFreeze = false;
                         lock (_freezeLock)
                         {
-                            int depth;
-                            if (_freezeDepth.TryGetValue(_hwnd, out depth))
+                            if (_freezeDepth.Count > 0)
                             {
-                                _freezeDepth[_hwnd] = depth + 1;
-                                shouldFreeze = false;
+                                Control p = control.Parent;
+                                while (p != null)
+                                {
+                                    if (!p.IsDisposed && p.IsHandleCreated && _freezeDepth.ContainsKey(p.Handle))
+                                    {
+                                        ancestorFrozen = true;
+                                        break;
+                                    }
+                                    p = p.Parent;
+                                }
                             }
-                            else
+                            if (!ancestorFrozen)
                             {
-                                _freezeDepth[_hwnd] = 1;
-                                shouldFreeze = true;
+                                _hwnd = h;
+                                int depth;
+                                if (_freezeDepth.TryGetValue(_hwnd, out depth))
+                                {
+                                    _freezeDepth[_hwnd] = depth + 1;
+                                    shouldFreeze = false;
+                                }
+                                else
+                                {
+                                    _freezeDepth[_hwnd] = 1;
+                                    shouldFreeze = true;
+                                }
                             }
                         }
                         if (shouldFreeze)
@@ -687,7 +706,7 @@ namespace PureCS.Ui
                 {
                     SendMessage(_hwnd, WM_SETREDRAW, new IntPtr(1), IntPtr.Zero);
                     RedrawWindow(_hwnd, IntPtr.Zero, IntPtr.Zero,
-                        RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME);
+                        RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME | RDW_UPDATENOW);
                 }
             }
         }

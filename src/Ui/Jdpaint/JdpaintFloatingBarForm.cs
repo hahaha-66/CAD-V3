@@ -94,6 +94,7 @@ namespace PureCS.Ui.Jdpaint
         private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
 
         private bool _collapsed = false;
+        private bool _themeDirty;
         private bool _triggerEnabled = true;
         private bool _triggerPaused = false;
         private bool _directClickActive = false;
@@ -806,6 +807,7 @@ namespace PureCS.Ui.Jdpaint
         public void ApplyTheme(ThemePalette palette)
         {
             if (IsDisposed) return;
+            _themeDirty = false;
             _pal = palette != null ? palette : ThemePalette.Current;
 
             BackColor = _pal.CardBg;
@@ -895,9 +897,33 @@ namespace PureCS.Ui.Jdpaint
             }
         }
 
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (Visible && _themeDirty && !IsDisposed)
+            {
+                _themeDirty = false;
+                ApplyTheme(ThemePalette.Current);
+            }
+        }
+
         private void OnGlobalThemeChanged(object sender, EventArgs e)
         {
-            Win32WindowHelper.PostUiSafe(this, delegate { ApplyTheme(ThemePalette.Current); });
+            if (IsDisposed || Disposing) return;
+            if (!IsHandleCreated)
+            {
+                _themeDirty = true;
+                return;
+            }
+            Win32WindowHelper.PostUiSafe(this, delegate
+            {
+                if (!Visible || !IsHandleCreated)
+                {
+                    _themeDirty = true;
+                    return;
+                }
+                ApplyTheme(ThemePalette.Current);
+            });
         }
 
         private void OnGlobalFontScaleChanged(object sender, EventArgs e)

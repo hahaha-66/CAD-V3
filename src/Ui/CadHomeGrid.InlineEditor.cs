@@ -128,6 +128,7 @@ namespace PureCS.Ui
             _inlinePanel.Visible = false;
             _inlinePanel.Paint += OnInlinePanelPaint;
             _inlinePanel.Resize += delegate { LayoutInlineEditorControls(); };
+            _inlinePanel.MouseWheel += OnChildMouseWheel;
             Win32WindowHelper.EnableDoubleBuffer(_inlinePanel);
             if (_coreGroupCard != null && !_coreGroupCard.IsDisposed)
             {
@@ -285,6 +286,7 @@ namespace PureCS.Ui
                 _inlinePanel.Controls.Add(_inlineErrorLabel);
 
                 ApplyInlinePanelTheme();
+                WireInlineWheelHandlers(_inlinePanel);
                 PopulateInlineEditorValues(taskId);
                 LayoutInlineEditorControls();
             }
@@ -292,6 +294,44 @@ namespace PureCS.Ui
             {
                 _inlinePanel.ResumeLayout(false);
             }
+        }
+
+        private void WireInlineWheelHandlers(Control parent)
+        {
+            if (parent == null || parent.IsDisposed) return;
+            for (int i = 0; i < parent.Controls.Count; i++)
+            {
+                Control child = parent.Controls[i];
+                if (child is ComboBox) continue;
+                child.MouseWheel += OnChildMouseWheel;
+                if (child.HasChildren)
+                {
+                    WireInlineWheelHandlers(child);
+                }
+            }
+        }
+
+        private bool ShouldSkipWheelForCombo(object sender)
+        {
+            if (sender is ComboBox && ((ComboBox)sender).DroppedDown) return true;
+            if (IsAnyInlineComboDroppedDown()) return true;
+            Control active = ActiveControl;
+            while (active is ContainerControl)
+            {
+                ContainerControl cc = (ContainerControl)active;
+                if (cc.ActiveControl == null) break;
+                active = cc.ActiveControl;
+            }
+            if (active is ComboBox && ((ComboBox)active).DroppedDown) return true;
+            return false;
+        }
+
+        private bool IsAnyInlineComboDroppedDown()
+        {
+            if (_inlineMatCombo != null && !_inlineMatCombo.IsDisposed && _inlineMatCombo.DroppedDown) return true;
+            if (_inlineQtyCombo != null && !_inlineQtyCombo.IsDisposed && _inlineQtyCombo.DroppedDown) return true;
+            if (_inlineCusCombo != null && !_inlineCusCombo.IsDisposed && _inlineCusCombo.DroppedDown) return true;
+            return false;
         }
 
         private Label MakeInlineLabel(string text, Font font)
@@ -546,14 +586,29 @@ namespace PureCS.Ui
 
         private void ScrollExpandedIntoView()
         {
-            if (_scrollHost == null || _inlinePanel == null || !_inlinePanel.Visible) return;
-            try
+            if (_scrollHost == null || _scrollHost.IsDisposed || _inlinePanel == null || _inlinePanel.IsDisposed || !_inlinePanel.Visible) return;
+            Control parentCard = _inlinePanel.Parent;
+            if (parentCard == null) return;
+            int panelTopInHost = parentCard.Top + _inlinePanel.Top;
+            int panelBottomInHost = panelTopInHost + _inlinePanel.Height;
+            int viewH = _scrollHost.ClientSize.Height;
+            int padY = S(OUTER_PAD_Y);
+            int targetOffset = _scrollOffsetY;
+            if (panelBottomInHost + padY > viewH)
             {
-                _scrollHost.ScrollControlIntoView(_inlinePanel);
+                targetOffset += (panelBottomInHost + padY - viewH);
             }
-            catch (ArgumentException ex)
+            else if (panelTopInHost - padY < 0)
             {
-                System.Diagnostics.Trace.TraceInformation("ScrollExpandedIntoView skipped: " + ex.Message);
+                targetOffset += (panelTopInHost - padY);
+            }
+            if (targetOffset < 0) targetOffset = 0;
+            if (targetOffset > _maxScrollY) targetOffset = _maxScrollY;
+            if (targetOffset != _scrollOffsetY)
+            {
+                _scrollOffsetY = targetOffset;
+                RelayoutRows();
+                _scrollHost.Invalidate();
             }
         }
 

@@ -361,13 +361,35 @@ namespace PureCS.Tests
                             AssertTrue(tplCb.Right <= tplCb.Parent.ClientSize.Width, "Template combo Right <= parent width at " + widthTag);
                             AssertTrue(tplCb.Bottom <= tplCb.Parent.ClientSize.Height, "Template combo Bottom <= parent height at " + widthTag);
 
-                            // Verify zero sibling overlap inside task card and template row
-                            AssertNoSiblingOverlap(tplCb.Parent, "TemplateRow@" + widthTag);
-                            AssertNoSiblingOverlap(tplCb.Parent.Parent, "TaskCard@" + widthTag);
+                            // Verify group header starts directly at top (no removed top status bar) and card widths match
+                            List<Control> grpHits = new List<Control>();
+                            CollectControlsByText(narrowHome, new string[] { "精雕任务" }, grpHits);
+                            AssertEqual(1, grpHits.Count, "Found 精雕任务 group header at " + widthTag);
+                            Control grpLbl = grpHits[0];
+                            AssertTrue(grpLbl.Parent != null, "Group header has parent at " + widthTag);
+                            AssertEqual(2, grpLbl.Parent.Controls.Count, "Content host contains only group header and task card at " + widthTag);
+                            int expTopPad = Win32WindowHelper.ScalePx(8, Win32WindowHelper.GetSystemDpiScale());
+                            AssertEqual(expTopPad, grpLbl.Top, "Group header starts directly at top padY at " + widthTag);
 
-                            // Verify removed home buttons and legacy controls do not exist
+                            Control genRow = cardHits[0].Text == "设起点并生成刀路" ? cardHits[0]
+                                : (cardHits[1].Text == "设起点并生成刀路" ? cardHits[1] : cardHits[2]);
+                            Control fltRow = cardHits[0].Text == "模板悬浮窗" ? cardHits[0]
+                                : (cardHits[1].Text == "模板悬浮窗" ? cardHits[1] : cardHits[2]);
+                            Control tplRow = tplCb.Parent;
+                            AssertEqual(genRow.Width, tplRow.Width, "Generate row and template row share exact width at " + widthTag);
+                            AssertEqual(genRow.Width, fltRow.Width, "Generate row and floating row share exact width at " + widthTag);
+                            AssertEqual(genRow.Left, tplRow.Left, "Generate row and template row share exact Left at " + widthTag);
+                            AssertEqual(genRow.Left, fltRow.Left, "Generate row and floating row share exact Left at " + widthTag);
+
+                            // Verify zero sibling overlap inside content host, task card and template row
+                            AssertNoSiblingOverlap(grpLbl.Parent, "ContentHost@" + widthTag);
+                            AssertNoSiblingOverlap(tplRow, "TemplateRow@" + widthTag);
+                            AssertNoSiblingOverlap(tplRow.Parent, "TaskCard@" + widthTag);
+
+                            // Verify removed home buttons, top status bar, and legacy controls do not exist
                             string[] removedTexts = new string[]
                             {
+                                "未检测到窗口", "Alt+左键",
                                 "暂停触发", "恢复触发", "刷新模板", "精雕设置",
                                 "核对精雕", "方案编辑", "加工深度", "半径补偿"
                             };

@@ -481,10 +481,6 @@ namespace PureCS.Host
                     // 6. Full 2x3 theme/font matrix audit (overlap / clip / truncate / owner-drawn pixel)
                     UiMatrixAuditCallbacks jdCallbacks = new UiMatrixAuditCallbacks();
                     jdCallbacks.JdHomeControl = coordinator.JdpaintHome;
-                    jdCallbacks.ConnTextControl = coordinator.JdpaintHome.ConnTextControl;
-                    jdCallbacks.ConnDotControl = coordinator.JdpaintHome.ConnDotControl;
-                    jdCallbacks.TriggerBadgeControl = coordinator.JdpaintHome.TriggerBadgeControl;
-                    jdCallbacks.ConnTextGetter = delegate { return coordinator.JdpaintHome.ConnectionText; };
                     jdCallbacks.OpenSchemeEditor = delegate
                     {
                         JdpaintSchemeEditorForm ed = coordinator.JdpaintHome.EnsureSchemeEditor();

@@ -128,6 +128,7 @@ namespace PureCS.Ui
         private Dictionary<string, object> _snapshotSettings;
         private bool _allowClose = false;
         private bool _suppressDirtyEvents = false;
+        private bool _themeDirty;
         private int _currentPageIndex = 0;
 
         private readonly List<NavEntry> _navEntries = new List<NavEntry>();
@@ -965,7 +966,12 @@ namespace PureCS.Ui
         public void ApplyTheme(ThemePalette palette)
         {
             if (IsDisposed) return;
+            _themeDirty = false;
             _pal = palette != null ? palette : ThemePalette.Current;
+            if (_workingSettings != null)
+            {
+                _workingSettings["ui_theme"] = _pal.Mode;
+            }
             string curFontScale = ThemePalette.ActiveFontScale;
             bool fontChanged = (_lastAppliedFontScale == null || _lastAppliedFontScale != curFontScale);
             _lastAppliedFontScale = curFontScale;
@@ -1041,6 +1047,10 @@ namespace PureCS.Ui
                         }
                     }
                     RefreshSwatchesForPage(_currentPageIndex);
+                    if (_pageBuilt[0])
+                    {
+                        SyncGeneralSegButtons();
+                    }
                     Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
                 }
                 finally
@@ -1085,9 +1095,33 @@ namespace PureCS.Ui
             }
         }
 
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (Visible && _themeDirty && !IsDisposed)
+            {
+                _themeDirty = false;
+                ApplyTheme(ThemePalette.Current);
+            }
+        }
+
         private void OnGlobalThemeChanged(object sender, EventArgs e)
         {
-            Win32WindowHelper.PostUiSafe(this, delegate { ApplyTheme(ThemePalette.Current); });
+            if (IsDisposed || Disposing) return;
+            if (!IsHandleCreated)
+            {
+                _themeDirty = true;
+                return;
+            }
+            Win32WindowHelper.PostUiSafe(this, delegate
+            {
+                if (!Visible || !IsHandleCreated)
+                {
+                    _themeDirty = true;
+                    return;
+                }
+                ApplyTheme(ThemePalette.Current);
+            });
         }
 
         private void OnGlobalFontScaleChanged(object sender, EventArgs e)

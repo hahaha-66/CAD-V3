@@ -24,8 +24,7 @@ namespace PureCS.Ui.Jdpaint
     /// <summary>
     /// T3 grouped hairline JDPaint 5.21 home workspace panel matching CadHomeGrid style.
     /// Layout:
-    /// - Compact connection status row (dot + text + trigger badge)
-    /// - Group header ("精雕任务") + single flat SurfaceCard containing:
+    /// - Group header ("精雕任务") directly at top + single flat SurfaceCard containing:
     ///   1. 设起点并生成刀路 (with permanent inline template dropdown directly below)
     ///   2. 模板悬浮窗 (with status pill badge)
     /// - Transient bottom run bar (hidden while idle)
@@ -35,7 +34,6 @@ namespace PureCS.Ui.Jdpaint
     {
         private const int OUTER_PAD_X = 8;
         private const int OUTER_PAD_Y = 8;
-        private const int GROUP_GAP = 6;
         private const int GROUP_PAD_V = 3;
 
         private readonly JdpaintWorkspaceController _controller;
@@ -43,12 +41,8 @@ namespace PureCS.Ui.Jdpaint
         private ThemePalette _pal;
         private string _lastAppliedFontScale = null;
         private bool _suppressComboEvent = false;
-        private string _connDisplayText = "未检测到窗口";
-        private Color _connDotColor = Color.Gray;
-        private Color _connTextColor = Color.Gray;
-        private Font _connTextFont = null;
-        private string _triggerBadgeText = "Alt+左键";
-        private string _triggerBadgeKind = "enabled";
+        private int _scrollOffsetY = 0;
+        private int _maxScrollY = 0;
 
         private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
         private float Sf(float px) { return px * _dpiScale; }
@@ -60,12 +54,6 @@ namespace PureCS.Ui.Jdpaint
         private Panel _scrollHost;
         private Panel _contentHost;
         private ToolTip _toolTip;
-
-        // Compact top status row
-        private Panel _statusRow;
-        private Panel _connDotBox;
-        private Panel _connTextBox;
-        private Panel _triggerBadgeBox;
 
         // T3 grouped hairline card
         private Label _groupLabel;
@@ -108,7 +96,6 @@ namespace PureCS.Ui.Jdpaint
             _controller.TemplatesChanged += OnControllerSyncEvent;
             _controller.BusyChanged += OnControllerSyncEvent;
             _controller.RunStatusChanged += OnControllerRunStatusChanged;
-            _controller.ConnectionStatusChanged += OnControllerConnectionChanged;
             ThemePalette.ThemeChanged += OnGlobalThemeChanged;
             ThemePalette.FontScaleChanged += OnGlobalFontScaleChanged;
         }
@@ -118,10 +105,6 @@ namespace PureCS.Ui.Jdpaint
         public JdpaintSchemeEditorForm SchemeEditor { get { return _schemeEditor; } }
         public string GenerateCardChipText { get { return _generateChipCache; } }
         public string FloatingBarCardBadgeText { get { return _floatingBadgeCache; } }
-        public string ConnectionText { get { return _connDisplayText ?? ""; } }
-        internal Control ConnTextControl { get { return _connTextBox; } }
-        internal Control ConnDotControl { get { return _connDotBox; } }
-        internal Control TriggerBadgeControl { get { return _triggerBadgeBox; } }
 
         public void AttachHostMainForm(MainForm mainForm)
         {
@@ -175,41 +158,22 @@ namespace PureCS.Ui.Jdpaint
             _runBarDivider.Height = 1;
             _runBarDivider.Visible = false;
 
-            // Scroll host
+            // Scroll host (manual wheel scrolling avoids vertical scrollbar shrinking card width)
             _scrollHost = new Panel();
             _scrollHost.Dock = DockStyle.Fill;
-            _scrollHost.AutoScroll = true;
+            _scrollHost.AutoScroll = false;
+            _scrollHost.Tag = UiSmokeAuditor.CUSTOM_VSCROLL_TAG;
             _scrollHost.Resize += delegate { RelayoutAll(); };
+            _scrollHost.MouseWheel += OnContentMouseWheel;
             Win32WindowHelper.EnableDoubleBuffer(_scrollHost);
 
             _contentHost = new Panel();
             _contentHost.Location = Point.Empty;
+            _contentHost.MouseWheel += OnContentMouseWheel;
             Win32WindowHelper.EnableDoubleBuffer(_contentHost);
             _scrollHost.Controls.Add(_contentHost);
 
-            // 1. Compact connection status row (flat on pal.Bg)
-            _statusRow = new Panel();
-            Win32WindowHelper.EnableDoubleBuffer(_statusRow);
-
-            _connDotBox = new Panel();
-            _connDotBox.Paint += OnConnDotPaint;
-            Win32WindowHelper.EnableDoubleBuffer(_connDotBox);
-
-            _connTextColor = _pal.Muted;
-            _connTextBox = new Panel();
-            _connTextBox.Paint += OnConnTextPaint;
-            Win32WindowHelper.EnableDoubleBuffer(_connTextBox);
-            _toolTip.SetToolTip(_connTextBox, _connDisplayText);
-
-            _triggerBadgeBox = new Panel();
-            _triggerBadgeBox.Paint += OnTriggerBadgePaint;
-            Win32WindowHelper.EnableDoubleBuffer(_triggerBadgeBox);
-
-            _statusRow.Controls.Add(_connDotBox);
-            _statusRow.Controls.Add(_connTextBox);
-            _statusRow.Controls.Add(_triggerBadgeBox);
-
-            // 2. Group header (same role/style as CadHomeGrid.CreateGroupLabel)
+            // 1. Group header (same role/style as CadHomeGrid.CreateGroupLabel)
             _groupLabel = new Label();
             _groupLabel.Text = "精雕任务";
             _groupLabel.Font = ThemePalette.CreateFont("small", FontStyle.Bold);
@@ -219,7 +183,7 @@ namespace PureCS.Ui.Jdpaint
             _groupLabel.TextAlign = ContentAlignment.BottomLeft;
             _groupLabel.Padding = new Padding(S(4), 0, S(4), S(2));
 
-            // 3. Single flat SurfaceCard matching CadHomeGrid
+            // 2. Single flat SurfaceCard matching CadHomeGrid
             _taskCard = new SurfaceCard();
             _taskCard.CornerRadius = S(8);
             _taskCard.ShowShadow = false;
@@ -257,7 +221,6 @@ namespace PureCS.Ui.Jdpaint
             _taskCard.Controls.Add(_tplRow);
             _taskCard.Controls.Add(_floatingRow);
 
-            _contentHost.Controls.Add(_statusRow);
             _contentHost.Controls.Add(_groupLabel);
             _contentHost.Controls.Add(_taskCard);
 
@@ -266,81 +229,29 @@ namespace PureCS.Ui.Jdpaint
             Controls.Add(_runBar);
         }
 
-        private void OnConnDotPaint(object sender, PaintEventArgs e)
+        private void OnContentMouseWheel(object sender, MouseEventArgs e)
         {
-            Graphics g = e.Graphics;
-            g.Clear(_pal.Bg);
-            SmoothingMode old = g.SmoothingMode;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            try
+            HandledMouseEventArgs hme = e as HandledMouseEventArgs;
+            if (hme != null && hme.Handled) return;
+            if (_maxScrollY <= 0) return;
+            int step = S(28);
+            int delta = (e.Delta > 0) ? -step : step;
+            int next = Math.Max(0, Math.Min(_maxScrollY, _scrollOffsetY + delta));
+            if (next != _scrollOffsetY)
             {
-                int d = S(8);
-                using (SolidBrush br = new SolidBrush(_connDotColor))
+                _scrollOffsetY = next;
+                if (_contentHost != null && !_contentHost.IsDisposed)
                 {
-                    g.FillEllipse(br, (_connDotBox.Width - d) / 2, (_connDotBox.Height - d) / 2, d, d);
+                    _contentHost.Top = -_scrollOffsetY;
                 }
-            }
-            finally
-            {
-                g.SmoothingMode = old;
+                if (hme != null) hme.Handled = true;
             }
         }
 
-        private void OnConnTextPaint(object sender, PaintEventArgs e)
+        protected override void OnMouseWheel(MouseEventArgs e)
         {
-            Graphics g = e.Graphics;
-            g.Clear(_pal.Bg);
-            SmoothingMode oldS = g.SmoothingMode;
-            PixelOffsetMode oldP = g.PixelOffsetMode;
-            TextRenderingHint oldT = g.TextRenderingHint;
-            UiDrawHelper.ConfigureHighQuality(g);
-            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-            try
-            {
-                Font f = _connTextFont != null
-                    ? _connTextFont
-                    : ThemePalette.CreateFont("small", FontStyle.Bold);
-                Rectangle r = new Rectangle(0, 0, Math.Max(1, _connTextBox.Width), Math.Max(1, _connTextBox.Height));
-                TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-                TextRenderer.DrawText(g, _connDisplayText ?? "", f, r, _connTextColor, flags);
-            }
-            finally
-            {
-                g.TextRenderingHint = oldT;
-                g.PixelOffsetMode = oldP;
-                g.SmoothingMode = oldS;
-            }
-        }
-
-        private void OnTriggerBadgePaint(object sender, PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            g.Clear(_pal.Bg);
-            SmoothingMode oldS = g.SmoothingMode;
-            PixelOffsetMode oldP = g.PixelOffsetMode;
-            TextRenderingHint oldT = g.TextRenderingHint;
-            UiDrawHelper.ConfigureHighQuality(g);
-            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-            try
-            {
-                Color bg, fg, bd;
-                if (_triggerBadgeKind == "enabled") { bg = _pal.AccentSoft; fg = _pal.InfoFg; bd = _pal.InfoBorder; }
-                else if (_triggerBadgeKind == "paused") { bg = _pal.WarningSoft; fg = _pal.Warning; bd = _pal.WarningBorder; }
-                else { bg = _pal.SurfaceAlt; fg = _pal.Muted; bd = _pal.CardBorder; }
-
-                Rectangle r = new Rectangle(0, 0, Math.Max(1, _triggerBadgeBox.Width - 1), Math.Max(1, _triggerBadgeBox.Height - 1));
-                UiDrawHelper.FillRoundedRect(g, bg, r, S(5));
-                UiDrawHelper.DrawRoundedRect(g, bd, r, S(5), 1.0f);
-                Font f = ThemePalette.CreateFont("small", FontStyle.Bold);
-                TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-                TextRenderer.DrawText(g, _triggerBadgeText, f, r, fg, flags);
-            }
-            finally
-            {
-                g.TextRenderingHint = oldT;
-                g.PixelOffsetMode = oldP;
-                g.SmoothingMode = oldS;
-            }
+            base.OnMouseWheel(e);
+            OnContentMouseWheel(this, e);
         }
 
         private void OnTemplateRowPaint(object sender, PaintEventArgs e)
@@ -357,29 +268,6 @@ namespace PureCS.Ui.Jdpaint
             }
         }
 
-        private int MeasureTriggerBadgeWidth(int maxAvail)
-        {
-            Font f = ThemePalette.CreateFont("small", FontStyle.Bold);
-            Size measured = TextRenderer.MeasureText(_triggerBadgeText ?? "", f, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-            int minW = S(GetTierPx(66, 74, 84));
-            int desired = Math.Max(minW, measured.Width + S(16));
-            return Math.Min(desired, Math.Max(minW, maxAvail));
-        }
-
-        private void LayoutStatusRow(int innerW, int statusH)
-        {
-            int badgeMax = Math.Max(S(70), innerW / 2);
-            int badgeW = MeasureTriggerBadgeWidth(badgeMax);
-            int dotW = S(14);
-            _connDotBox.SetBounds(S(2), 0, dotW, statusH);
-            _triggerBadgeBox.SetBounds(innerW - badgeW - S(2), S(1), badgeW, Math.Max(S(16), statusH - S(2)));
-            int textX = _connDotBox.Right + S(3);
-            int textW = Math.Max(S(60), _triggerBadgeBox.Left - textX - S(6));
-            _connTextBox.SetBounds(textX, 0, textW, statusH);
-            _connTextBox.Invalidate();
-            _triggerBadgeBox.Invalidate();
-        }
-
         private void RelayoutAll()
         {
             if (_scrollHost == null || _scrollHost.IsDisposed || _taskCard == null) return;
@@ -388,9 +276,7 @@ namespace PureCS.Ui.Jdpaint
 
             int padX = S(OUTER_PAD_X);
             int padY = S(OUTER_PAD_Y);
-            int grpGap = S(GROUP_GAP);
             int grpPadV = S(GROUP_PAD_V);
-            int statusH = S(GetTierPx(22, 24, 26));
             int lblH = S(GetTierPx(20, 22, 24));
             int rowH = S(GetTierPx(40, 44, 48));
             int tplItemH = S(GetTierPx(20, 22, 24));
@@ -398,25 +284,21 @@ namespace PureCS.Ui.Jdpaint
             int comboH = Math.Max(S(22), _tplCombo.Height);
             int tplRowH = Math.Max(S(GetTierPx(38, 40, 44)), comboH + S(12));
             int cardH = grpPadV * 2 + rowH + tplRowH + rowH;
-            int totalH = padY * 2 + statusH + grpGap + lblH + cardH;
+            int totalH = padY * 2 + lblH + cardH;
 
             int innerW = Math.Max(S(160), hostW - padX * 2);
-            if (totalH > _scrollHost.ClientSize.Height && !_scrollHost.VerticalScroll.Visible)
-            {
-                innerW = Math.Max(S(160), hostW - padX * 2 - SystemInformation.VerticalScrollBarWidth);
-            }
+            int hostH = _scrollHost.ClientSize.Height;
+            _maxScrollY = Math.Max(0, totalH - hostH);
+            if (_scrollOffsetY > _maxScrollY) _scrollOffsetY = _maxScrollY;
+            if (_scrollOffsetY < 0) _scrollOffsetY = 0;
 
             _contentHost.SuspendLayout();
             _taskCard.SuspendLayout();
             _tplRow.SuspendLayout();
             try
             {
-                _contentHost.Size = new Size(padX * 2 + innerW, totalH);
+                _contentHost.SetBounds(0, -_scrollOffsetY, padX * 2 + innerW, totalH);
                 int y = padY;
-
-                _statusRow.SetBounds(padX, y, innerW, statusH);
-                LayoutStatusRow(innerW, statusH);
-                y += statusH + grpGap;
 
                 _groupLabel.SetBounds(padX, y, innerW, lblH);
                 y += lblH;
@@ -511,6 +393,13 @@ namespace PureCS.Ui.Jdpaint
             return true;
         }
 
+        private string FormatTriggerHint()
+        {
+            bool enabled = _controller.ClickStartpointEnabled;
+            bool paused = _controller.IsHotkeyPaused;
+            return !enabled ? "仅手动" : (paused ? "已暂停" : (_controller.EffectiveTriggerKey + "+左键"));
+        }
+
         private void SyncRowVisualState()
         {
             bool enabled = _controller.ClickStartpointEnabled;
@@ -519,7 +408,7 @@ namespace PureCS.Ui.Jdpaint
             bool barOn = _controller.FloatingBarEnabled;
 
             Color genDot = isBusy ? _pal.RunningBorder : ((enabled && !paused) ? _pal.BrandBlue : _pal.Hint);
-            string genHint = isBusy ? "运行中" : _triggerBadgeText;
+            string genHint = isBusy ? "运行中" : FormatTriggerHint();
             _generateRow.SetState(isBusy, !isBusy, genDot, genHint, false, Color.Empty, Color.Empty, Color.Empty);
 
             Color flDot = barOn ? _pal.Success : _pal.Hint;
@@ -531,22 +420,10 @@ namespace PureCS.Ui.Jdpaint
 
         public void SyncFromController()
         {
-            bool enabled = _controller.ClickStartpointEnabled;
-            bool paused = _controller.IsHotkeyPaused;
             bool isBusy = _controller.IsBusy;
             string tpl = (_controller.SelectedTemplate ?? "").Trim();
             _generateChipCache = tpl.Length > 0 ? ("模板：" + tpl) : "点击切换模板";
-
-            _triggerBadgeText = !enabled ? "仅手动" : (paused ? "已暂停" : (_controller.EffectiveTriggerKey + "+左键"));
-            _triggerBadgeKind = !enabled ? "disabled" : (paused ? "paused" : "enabled");
-            if (_statusRow != null && _statusRow.Width > S(80))
-            {
-                LayoutStatusRow(_statusRow.Width, _statusRow.Height);
-            }
-            else
-            {
-                _triggerBadgeBox.Invalidate();
-            }
+            string triggerHint = FormatTriggerHint();
 
             // Sync template dropdown without unnecessary clears
             List<string> labels = _controller.NativeTemplateLabels;
@@ -579,7 +456,7 @@ namespace PureCS.Ui.Jdpaint
             _floatingBadgeCache = barOn ? "已开启" : "已关闭";
             SyncRowVisualState();
 
-            _toolTip.SetToolTip(_generateRow, "设起点并生成刀路 (" + _triggerBadgeText + ")\r\n点击左侧运行；点击右侧齿轮打开触发热键设置");
+            _toolTip.SetToolTip(_generateRow, "设起点并生成刀路 (" + triggerHint + ")\r\n点击左侧运行；点击右侧齿轮打开触发热键设置");
             _toolTip.SetToolTip(_floatingRow, "模板悬浮窗：" + _floatingBadgeCache + "\r\n点击切换悬浮窗开关；点击右侧齿轮打开精雕模板库");
 
             _cancelBtn.Visible = isBusy;
@@ -620,31 +497,6 @@ namespace PureCS.Ui.Jdpaint
             });
         }
 
-        private void OnControllerConnectionChanged(object sender, JdpaintConnectionEventArgs e)
-        {
-            if (IsDisposed) return;
-            InvokeUiSafe(delegate
-            {
-                if (e.Connected)
-                {
-                    string sel = e.SelectionCount.HasValue ? (" · 选 " + e.SelectionCount.Value.ToString(CultureInfo.InvariantCulture)) : "";
-                    _connDisplayText = "已连接" + sel;
-                    Color fg = (!e.SelectionCount.HasValue || e.SelectionCount.Value > 0) ? _pal.Success : _pal.Warning;
-                    _connDotColor = fg;
-                    _connTextColor = fg;
-                }
-                else
-                {
-                    _connDisplayText = "未检测到窗口";
-                    _connDotColor = _pal.Hint;
-                    _connTextColor = _pal.Muted;
-                }
-                _toolTip.SetToolTip(_connTextBox, _connDisplayText);
-                _connTextBox.Invalidate();
-                _connDotBox.Invalidate();
-            });
-        }
-
         public void ApplyTheme(ThemePalette palette)
         {
             if (IsDisposed) return;
@@ -661,15 +513,6 @@ namespace PureCS.Ui.Jdpaint
                     BackColor = _pal.Bg;
                     _scrollHost.BackColor = _pal.Bg;
                     _contentHost.BackColor = _pal.Bg;
-                    _statusRow.BackColor = _pal.Bg;
-                    _connDotBox.BackColor = _pal.Bg;
-                    _connDotColor = _controller.IsConnected ? _pal.Success : _pal.Hint;
-                    _connDotBox.Invalidate();
-                    _connTextBox.BackColor = _pal.Bg;
-                    _connTextColor = _controller.IsConnected ? _pal.Success : _pal.Muted;
-                    _connTextBox.Invalidate();
-                    _triggerBadgeBox.BackColor = _pal.Bg;
-                    _triggerBadgeBox.Invalidate();
 
                     _groupLabel.BackColor = _pal.Bg;
                     _groupLabel.ForeColor = _pal.Hint;
@@ -695,8 +538,6 @@ namespace PureCS.Ui.Jdpaint
                         Font smallBold = ThemePalette.CreateFont("small", FontStyle.Bold);
                         Font smallReg = ThemePalette.CreateFont("small", FontStyle.Regular);
 
-                        _connTextFont = smallBold;
-                        _connTextBox.Invalidate();
                         _groupLabel.Font = smallBold;
                         _tplLabel.Font = smallReg;
                         _tplCombo.Font = smallBold;
@@ -740,7 +581,6 @@ namespace PureCS.Ui.Jdpaint
                 _controller.TemplatesChanged -= OnControllerSyncEvent;
                 _controller.BusyChanged -= OnControllerSyncEvent;
                 _controller.RunStatusChanged -= OnControllerRunStatusChanged;
-                _controller.ConnectionStatusChanged -= OnControllerConnectionChanged;
                 ThemePalette.ThemeChanged -= OnGlobalThemeChanged;
                 ThemePalette.FontScaleChanged -= OnGlobalFontScaleChanged;
 

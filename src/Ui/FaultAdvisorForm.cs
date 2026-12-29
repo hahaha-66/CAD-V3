@@ -71,6 +71,7 @@ namespace PureCS.Ui
         private FaultAdvice _advice;
         private bool _pinned = false;
         private bool _techExpanded = false;
+        private bool _themeDirty;
 
         private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
 
@@ -604,6 +605,7 @@ namespace PureCS.Ui
         public void ApplyTheme(ThemePalette palette)
         {
             if (IsDisposed) return;
+            _themeDirty = false;
             _pal = palette != null ? palette : ThemePalette.Current;
             string curFontScale = ThemePalette.ActiveFontScale;
             bool fontChanged = (_lastAppliedFontScale == null || _lastAppliedFontScale != curFontScale);
@@ -744,9 +746,33 @@ namespace PureCS.Ui
             }
         }
 
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (Visible && _themeDirty && !IsDisposed)
+            {
+                _themeDirty = false;
+                ApplyTheme(ThemePalette.Current);
+            }
+        }
+
         private void OnGlobalThemeChanged(object sender, EventArgs e)
         {
-            Win32WindowHelper.PostUiSafe(this, delegate { ApplyTheme(ThemePalette.Current); });
+            if (IsDisposed || Disposing) return;
+            if (!IsHandleCreated)
+            {
+                _themeDirty = true;
+                return;
+            }
+            Win32WindowHelper.PostUiSafe(this, delegate
+            {
+                if (!Visible || !IsHandleCreated)
+                {
+                    _themeDirty = true;
+                    return;
+                }
+                ApplyTheme(ThemePalette.Current);
+            });
         }
 
         private void OnGlobalFontScaleChanged(object sender, EventArgs e)

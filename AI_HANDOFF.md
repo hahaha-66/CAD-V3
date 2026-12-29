@@ -9,11 +9,11 @@
 <!-- AUTO_BUILD_INFO:BEGIN -->
 | 产物 | 路径 | 体积 | 校验值 |
 | :--- | :--- | ---: | :--- |
-| 单文件便携版主程序 | `dist\CAD插件_V3.0.1_测试版_20261229.exe` | `1,695,744` 字节 | MD5：`62631a657ef4328d9e63334bcaef1ac9`<br>SHA256：`25EB791013B3A455636B790AC7C07FAE15918D397757B95BA5DF0EC13BA72A37` |
-| 内嵌 CAD 引擎 DLL | `build\PureCS.Engine.dll` | `991,232` 字节 | MD5：`77ee9659560b787fc7a6c7bbf80acc7b`<br>SHA256：`30E6FC77776BEE1C96548DF3BFEAB69AE8B1172B47E1DF5A14AD31DF841148B7` |
+| 单文件便携版主程序 | `dist\CAD插件_V3.0.1_测试版_20261229.exe` | `1,695,744` 字节 | MD5：`523202d3a5e2ed7a47f747eecf6016a0`<br>SHA256：`08269B1C7AD029217A87E3BFC7DEE1748AA7ABCAE075E0BED706BD7B84068585` |
+| 内嵌 CAD 引擎 DLL | `build\PureCS.Engine.dll` | `991,232` 字节 | MD5：`0757cc2f487e0d677ed1c58bd8331992`<br>SHA256：`89F9E1071C8FEF1138E03FFCAEC6DA23A71543D8E035C0FBED92D865F2016F93` |
 
-- 源码规模：181 个 `.cs` 源文件（共 130,306 行），全 `src\` 单文件严格 `≤ 1,200` 行，零超限、零编译警告（`/warn:4 /warnaserror+`）。
-- 构建信息：构建时间（UTC）`2026-12-29T11:38:42Z` · 源码指纹 `b513c4fb01f264a30e2b1ed6ca484f783d65211c6c7d746a041194a69057c4ff`
+- 源码规模：181 个 `.cs` 源文件（共 130,565 行），全 `src\` 单文件严格 `≤ 1,200` 行，零超限、零编译警告（`/warn:4 /warnaserror+`）。
+- 构建信息：构建时间（UTC）`2026-12-29T12:12:10Z` · 源码指纹 `efd28d552f0bfc3189b1bc1fa7ea5acbf3b05c20555149146c52e3025e816305`
 <!-- AUTO_BUILD_INFO:END -->
 - 目标环境：Windows XP SP3 · AutoCAD 2007 · JDPaint 5.21 · `.NET Framework 2.0`（x86）。
 

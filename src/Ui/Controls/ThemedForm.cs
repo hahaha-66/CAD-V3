@@ -16,6 +16,7 @@ namespace PureCS.Ui
         private string _lastFontScale;
         private ThemePalette _activePalette;
         private bool _themeSubscribed;
+        private bool _themeDirty;
 
         public ThemedForm()
         {
@@ -90,9 +91,36 @@ namespace PureCS.Ui
             base.OnHandleDestroyed(e);
         }
 
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (Visible && _themeDirty && !IsDisposed)
+            {
+                _themeDirty = false;
+                ApplyThemeDirect(false);
+            }
+        }
+
         private void OnGlobalThemeChanged(object sender, EventArgs e)
         {
-            DispatchThemeUpdate(false);
+            if (IsDisposed || Disposing)
+            {
+                return;
+            }
+            if (!IsHandleCreated)
+            {
+                _themeDirty = true;
+                return;
+            }
+            Win32WindowHelper.PostUiSafe(this, delegate
+            {
+                if (!Visible || !IsHandleCreated)
+                {
+                    _themeDirty = true;
+                    return;
+                }
+                ApplyThemeDirect(false);
+            });
         }
 
         private void OnGlobalFontScaleChanged(object sender, EventArgs e)
@@ -128,6 +156,7 @@ namespace PureCS.Ui
             {
                 return;
             }
+            _themeDirty = false;
 
             ThemePalette pal = ThemePalette.Current;
             string currentFontScale = ThemePalette.ActiveFontScale;
