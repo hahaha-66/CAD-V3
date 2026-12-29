@@ -9,6 +9,7 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent (Split-Path -Parent $scriptDir)
 
 $sources = @()
+$sources += (Get-ChildItem (Join-Path $root 'src\Core\Common') -Filter '*.cs' | Sort-Object Name | ForEach-Object { $_.FullName })
 $sources += (Get-ChildItem (Join-Path $root 'src\Core\Cut') -Filter '*.cs' | Sort-Object Name | ForEach-Object { $_.FullName })
 $sources += (Join-Path $scriptDir 'CutPart1UnitRunner.cs')
 

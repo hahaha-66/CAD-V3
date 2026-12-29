@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using PureCS.Core.Common;
 
 namespace PureCS.Core.Align
 {
@@ -9,7 +10,7 @@ namespace PureCS.Core.Align
     {
         internal static bool IsFinite(double value)
         {
-            return !double.IsNaN(value) && !double.IsInfinity(value);
+            return GeometryMath.IsFinite(value);
         }
 
         internal static bool TryParseDouble(string text, out double value)
@@ -60,17 +61,12 @@ namespace PureCS.Core.Align
 
         internal static double Hypot(double x, double y)
         {
-            return Math.Sqrt(x * x + y * y);
+            return GeometryMath.Hypot(x, y);
         }
 
         internal static double PyMod(double value, double divisor)
         {
-            double result = value % divisor;
-            if (result != 0.0 && ((result < 0.0) != (divisor < 0.0)))
-            {
-                result += divisor;
-            }
-            return result;
+            return GeometryMath.PyMod(value, divisor);
         }
 
         internal static double RoundToEven(double value, int digits)

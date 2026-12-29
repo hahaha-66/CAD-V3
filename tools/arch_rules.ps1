@@ -324,7 +324,7 @@ function Get-LayerInfo {
     return @{ Name = "Unknown"; Rank = -9; IsHostRoot = $false; IsTaskCommon = $false; TaskPrefix = "" }
 }
 
-$targets = Get-TargetFiles -UseStaged ([bool]$Staged)
+$targets = @(Get-TargetFiles -UseStaged ([bool]$Staged))
 $taskClassRx = [regex]'\b(Task0[1-8])[A-Za-z0-9_]*'
 
 foreach ($item in $targets) {
@@ -669,7 +669,7 @@ if ((-not $Staged) -and $baselineInfo.Exists) {
 
 if ($violations.Count -gt 0) {
     if ($null -ne $topLogicalClass) {
-        Write-Host ("ARCH_RULES_STATS (files=" + $targets.Count + ", max_class=" + $topLogicalClass.Name + ":" + $topLogicalClass.Lines + "/" + $maxLogicalClassLines + ")")
+        Write-Host ("ARCH_RULES_STATS (files=" + (@($targets)).Count + ", max_class=" + $topLogicalClass.Name + ":" + $topLogicalClass.Lines + "/" + $maxLogicalClassLines + ")")
     }
     foreach ($v in $violations) {
         Write-Host ("ARCH_RULE_FAIL: " + $v)
@@ -681,7 +681,7 @@ if ($canLowerCount -gt 0) {
     Write-Host ("CAPABILITY_RATCHET_TIP: " + $canLowerCount + " baseline entry/entries can be lowered (run tools\arch_rules.ps1 -UpdateBaseline)")
 }
 
-$okSummary = "ARCH_RULES_OK (files=" + $targets.Count
+$okSummary = "ARCH_RULES_OK (files=" + (@($targets)).Count
 if ($null -ne $topLogicalClass) {
     $okSummary += ", max_class=" + $topLogicalClass.Name + ":" + $topLogicalClass.Lines + "/" + $maxLogicalClassLines
 }

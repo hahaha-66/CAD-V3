@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using PureCS.Core.Common;
 
 namespace PureCS.Core.Overlap
 {
@@ -170,57 +171,22 @@ namespace PureCS.Core.Overlap
 
         private static bool IsFinite(double value)
         {
-            return !double.IsNaN(value) && !double.IsInfinity(value);
+            return GeometryMath.IsFinite(value);
         }
 
         private static double Hypot(double x, double y)
         {
-            double ax = Math.Abs(x);
-            double ay = Math.Abs(y);
-            if (double.IsNaN(ax) || double.IsNaN(ay))
-            {
-                return double.NaN;
-            }
-            if (double.IsInfinity(ax) || double.IsInfinity(ay))
-            {
-                return double.PositiveInfinity;
-            }
-            if (ax < ay)
-            {
-                double t = ax;
-                ax = ay;
-                ay = t;
-            }
-            if (ax == 0.0)
-            {
-                return 0.0;
-            }
-            double r = ay / ax;
-            return ax * Math.Sqrt(1.0 + r * r);
+            return GeometryMath.Hypot(x, y);
         }
 
         private static int PyMod(int a, int b)
         {
-            int r = a % b;
-            if (r < 0)
-            {
-                r += b;
-            }
-            return r;
+            return GeometryMath.PosModInt(a, b);
         }
 
         private static double PyMod(double a, double b)
         {
-            double r = a % b;
-            if (r < 0.0)
-            {
-                r += b;
-                if (r >= b)
-                {
-                    r = 0.0;
-                }
-            }
-            return r;
+            return GeometryMath.PosMod(a, b);
         }
 
         private static long FloorToLong(double value)

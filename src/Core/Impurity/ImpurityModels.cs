@@ -101,25 +101,20 @@ namespace PureCS.Core.Impurity
         });
 
         // V2 Source: src/impurity_cleanup_core_consts.py:81-97
-        public static readonly Regex MTEXT_CTRL_RE = new Regex(@"\\[fFcCHWQTApt][^;]*;", RegexOptions.Compiled);
-        public static readonly Regex MTEXT_PARA_RE = new Regex(@"\\p[^;{}]*;", RegexOptions.Compiled);
-        public static readonly Regex MTEXT_STACK_RE = new Regex(@"\\S([^;]*);", RegexOptions.Compiled);
-        public static readonly Regex MTEXT_FLAG_RE = new Regex(@"\\[OoLlKk~]", RegexOptions.Compiled);
+        public static readonly Regex MTEXT_CTRL_RE = PureCS.Core.Common.MTextNormalizer.TypedCtrlRegex;
+        public static readonly Regex MTEXT_PARA_RE = PureCS.Core.Common.MTextNormalizer.ParaFormatRegex;
+        public static readonly Regex MTEXT_STACK_RE = PureCS.Core.Common.MTextNormalizer.StackRegex;
+        public static readonly Regex MTEXT_FLAG_RE = PureCS.Core.Common.MTextNormalizer.StyleFlagSpaceRegex;
         public static readonly Regex PURE_MEASUREMENT_RE = new Regex(
-            @"^[+-]?\d+(?:\.\d+)?(?:\s*(?:mm|MM|cm|m|°))?$",
-            RegexOptions.Compiled);
+            @"^[+-]?\d+(?:\.\d+)?(?:\s*(?:mm|MM|cm|m|°))?$");
         public static readonly Regex DIM_NUMERIC_RE = new Regex(
-            @"^[+\-ØΦRr±]?\s*\d+(?:\.\d+)?(?:\s*[±+\-/]\s*\d+(?:\.\d+)?)?(?:\s*(?:mm|MM|cm|m|°))?$",
-            RegexOptions.Compiled);
+            @"^[+\-ØΦRr±]?\s*\d+(?:\.\d+)?(?:\s*[±+\-/]\s*\d+(?:\.\d+)?)?(?:\s*(?:mm|MM|cm|m|°))?$");
         public static readonly Regex DATE_LIKE_RE = new Regex(
-            @"^\d{4}[-./]\d{1,2}[-./]\d{1,2}$",
-            RegexOptions.Compiled);
+            @"^\d{4}[-./]\d{1,2}[-./]\d{1,2}$");
         public static readonly Regex MULTI_DIM_SPEC_RE = new Regex(
-            @"\d+(?:\.\d+)?\s*[*xX×]\s*\d+(?:\.\d+)?\s*[*xX×]\s*\d+",
-            RegexOptions.Compiled);
+            @"\d+(?:\.\d+)?\s*[*xX×]\s*\d+(?:\.\d+)?\s*[*xX×]\s*\d+");
         public static readonly Regex COMPACT_CODE_RE = new Regex(
-            @"^(?=.*[A-Za-z0-9])[A-Za-z0-9#_\-\.\s]+(?:(?:\-|\*|×|x|X|\s+)\s*\d+\s*(?:个|片|GE|ge|PCS|pcs)?)?$",
-            RegexOptions.Compiled);
+            @"^(?=.*[A-Za-z0-9])[A-Za-z0-9#_\-\.\s]+(?:(?:\-|\*|×|x|X|\s+)\s*\d+\s*(?:个|片|GE|ge|PCS|pcs)?)?$");
 
         // V2 Source: src/impurity_cleanup_core_consts.py:98-105
         public static readonly string[] NON_LABEL_SPEC_TERMS = new string[]

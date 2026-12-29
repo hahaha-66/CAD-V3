@@ -11,6 +11,7 @@ $root = Split-Path -Parent (Split-Path -Parent $scriptDir)
 $sources = @()
 $sources += (Join-Path $root 'src\Contracts\Defaults.cs')
 $sources += (Join-Path $root 'src\Infra\Storage\MiniJson.cs')
+$sources += (Get-ChildItem (Join-Path $root 'src\Core\Common') -Filter '*.cs' | Sort-Object Name | ForEach-Object { $_.FullName })
 $sources += (Get-ChildItem (Join-Path $root 'src\Core\Impurity') -Filter '*.cs' | Sort-Object Name | ForEach-Object { $_.FullName })
 $sources += (Join-Path $scriptDir 'ImpurityPart1UnitRunner.cs')
 

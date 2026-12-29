@@ -462,7 +462,7 @@ namespace PureCS.Core.Layout
             LayoutOptions options,
             double step)
         {
-            string handles = "";
+            StringBuilder sb = new StringBuilder();
             if (piece.Members != null)
             {
                 for (int index = 0;
@@ -471,22 +471,28 @@ namespace PureCS.Core.Layout
                 {
                     if (index > 0)
                     {
-                        handles += ",";
+                        sb.Append(',');
                     }
-                    handles +=
+                    sb.Append(
                         (piece.Members[index].Handle ?? "")
-                        .Trim().ToUpperInvariant();
+                        .Trim().ToUpperInvariant());
                 }
             }
-            return handles + "\u001f" +
-                piece.ComponentIndex.ToString(
-                    CultureInfo.InvariantCulture) + "\u001f" +
-                (piece.Label ?? "") + "\u001f" +
-                RoundText(piece.RotationPoint.X, 9) + "," +
-                RoundText(piece.RotationPoint.Y, 9) + "\u001f" +
-                RoundText(step, 4) + "\u001f" +
-                RoundText(options.InnerW, 3) + "\u001f" +
-                RoundText(options.InnerH, 3);
+            sb.Append('\u001f');
+            sb.Append(piece.ComponentIndex.ToString(CultureInfo.InvariantCulture));
+            sb.Append('\u001f');
+            sb.Append(piece.Label ?? "");
+            sb.Append('\u001f');
+            sb.Append(RoundText(piece.RotationPoint.X, 9));
+            sb.Append(',');
+            sb.Append(RoundText(piece.RotationPoint.Y, 9));
+            sb.Append('\u001f');
+            sb.Append(RoundText(step, 4));
+            sb.Append('\u001f');
+            sb.Append(RoundText(options.InnerW, 3));
+            sb.Append('\u001f');
+            sb.Append(RoundText(options.InnerH, 3));
+            return sb.ToString();
         }
 
         private static bool ContainsString(

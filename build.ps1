@@ -325,6 +325,7 @@ $engineSourceDirs = @(
     "src\Infra\Storage",
     "src\Infra\Cad",
     "src\Infra\Graphics",
+    "src\Core\Common",
     "src\Core\Bh",
     "src\Core\Inset",
     "src\Core\Cut",

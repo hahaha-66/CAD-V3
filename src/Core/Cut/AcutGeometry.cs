@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using PureCS.Core.Common;
 
 namespace PureCS.Core.Cut
 {
@@ -15,59 +16,28 @@ namespace PureCS.Core.Cut
 
         public static double Hypot(double dx, double dy)
         {
-            if (double.IsNaN(dx) || double.IsNaN(dy))
-            {
-                return double.NaN;
-            }
-            if (double.IsInfinity(dx) || double.IsInfinity(dy))
-            {
-                return double.PositiveInfinity;
-            }
-            double ax = Math.Abs(dx);
-            double ay = Math.Abs(dy);
-            if (ax < ay)
-            {
-                double tmp = ax;
-                ax = ay;
-                ay = tmp;
-            }
-            if (ax == 0.0)
-            {
-                return 0.0;
-            }
-            double r = ay / ax;
-            return ax * Math.Sqrt(1.0 + r * r);
+            return GeometryMath.Hypot(dx, dy);
         }
 
         public static double PosMod(double a, double m)
         {
-            double r = a % m;
-            if (r < 0.0)
-            {
-                r += m;
-            }
-            if (r >= m)
-            {
-                r = 0.0;
-            }
-            return r;
+            return GeometryMath.PosMod(a, m);
         }
 
         public static int PosModInt(int a, int m)
         {
-            int r = a % m;
-            return r < 0 ? r + m : r;
+            return GeometryMath.PosModInt(a, m);
         }
 
         public static bool IsFinite(double v)
         {
-            return !double.IsNaN(v) && !double.IsInfinity(v);
+            return GeometryMath.IsFinite(v);
         }
 
         // V2 Source: src/acut_geometry.py:11-12 (dist)
         public static double Dist(CutPoint p, CutPoint q)
         {
-            return Hypot(p.X - q.X, p.Y - q.Y);
+            return GeometryMath.Dist(p.X, p.Y, q.X, q.Y);
         }
 
         // V2 Source: src/acut_geometry.py:15-30 (arc_params)
@@ -99,26 +69,12 @@ namespace PureCS.Core.Cut
         // V2 Source: src/acut_geometry.py:33-47 (arc_sweep_delta)
         public static double ArcSweepDelta(double ang, double startAngle, double sweep, double tol)
         {
-            double twoPi = 2.0 * Math.PI;
-            double d;
-            if (sweep > 0.0)
-            {
-                d = PosMod(ang - startAngle, twoPi);
-            }
-            else
-            {
-                d = PosMod(startAngle - ang, twoPi);
-            }
-            if (d > twoPi - tol)
-            {
-                d -= twoPi;
-            }
-            return d;
+            return GeometryMath.ArcSweepDelta(ang, startAngle, sweep, tol);
         }
 
         public static double ArcSweepDelta(double ang, double startAngle, double sweep)
         {
-            return ArcSweepDelta(ang, startAngle, sweep, 1e-9);
+            return GeometryMath.ArcSweepDelta(ang, startAngle, sweep);
         }
 
         // V2 Source: src/acut_geometry.py:49-50 (area_exact)

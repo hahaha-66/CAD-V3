@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PureCS.Core.Common;
 
 namespace PureCS.Core.Impurity
 {
@@ -12,34 +13,13 @@ namespace PureCS.Core.Impurity
         // Overflow/underflow-safe equivalent of Python math.hypot(dx, dy)
         public static double Hypot(double dx, double dy)
         {
-            double ax = Math.Abs(dx);
-            double ay = Math.Abs(dy);
-            if (double.IsNaN(ax) || double.IsNaN(ay))
-            {
-                return double.NaN;
-            }
-            if (double.IsInfinity(ax) || double.IsInfinity(ay))
-            {
-                return double.PositiveInfinity;
-            }
-            if (ax < ay)
-            {
-                double tmp = ax;
-                ax = ay;
-                ay = tmp;
-            }
-            if (ax == 0.0)
-            {
-                return 0.0;
-            }
-            double r = ay / ax;
-            return ax * Math.Sqrt(1.0 + r * r);
+            return GeometryMath.Hypot(dx, dy);
         }
 
         // V2 Source: src/acut_geometry.py:11-12 (dist)
         public static double Dist(ImpurityPoint p, ImpurityPoint q)
         {
-            return Hypot(p.X - q.X, p.Y - q.Y);
+            return GeometryMath.Dist(p.X, p.Y, q.X, q.Y);
         }
 
         // V2 Source: src/acut_geometry.py:15-30 (arc_params)
@@ -69,33 +49,10 @@ namespace PureCS.Core.Impurity
             return new ImpurityArcParams(cx, cy, radius, startAngle, theta);
         }
 
-        // Python-style positive modulo: ((a % m) + m) % m
-        private static double PyMod(double a, double m)
-        {
-            double r = a % m;
-            if (r < 0.0)
-            {
-                r += m;
-            }
-            if (r >= m)
-            {
-                r = 0.0;
-            }
-            return r;
-        }
-
         // V2 Source: src/acut_geometry.py:33-46 (arc_sweep_delta)
         public static double ArcSweepDelta(double ang, double startAngle, double sweep, double tol)
         {
-            double twoPi = 2.0 * Math.PI;
-            double d = sweep > 0.0
-                ? PyMod(ang - startAngle, twoPi)
-                : PyMod(startAngle - ang, twoPi);
-            if (d > twoPi - tol)
-            {
-                d -= twoPi;
-            }
-            return d;
+            return GeometryMath.ArcSweepDelta(ang, startAngle, sweep, tol);
         }
 
         // V2 Source: src/acut_geometry.py:152-165 (seg_bbox_exact)

@@ -18,8 +18,6 @@
     "regex_compiled":  {
                            "src/Contracts/SettingsSchema.cs":  4,
                            "src/Core/Align/Grouping.cs":  1,
-                           "src/Core/Align/LabelsAndProbe.cs":  18,
-                           "src/Core/Impurity/ImpurityModels.cs":  9,
                            "src/Core/Inset/InsetPlanner.cs":  2,
                            "src/Jdpaint/JdpaintParameters.cs":  2,
                            "src/Jdpaint/MethodLibrary.Part2.cs":  2,

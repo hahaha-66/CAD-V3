@@ -27,6 +27,7 @@ $arguments = @(
     "/out:$output",
     (Join-Path $root 'src\Contracts\*.cs'),
     (Join-Path $root 'src\Infra\Storage\MiniJson.cs'),
+    (Join-Path $root 'src\Core\Common\*.cs'),
     (Join-Path $root 'src\Core\Align\*.cs'),
     (Join-Path $root 'src\Core\Layout\*.cs'),
     (Join-Path $PSScriptRoot 'LayoutGoldenRunner.cs')

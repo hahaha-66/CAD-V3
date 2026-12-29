@@ -9,6 +9,7 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent (Split-Path -Parent $scriptDir)
 
 $sources = @(
+    (Join-Path $root 'src\Core\Common\GeometryMath.cs'),
     (Join-Path $root 'src\Core\Overlap\OverlapCore.cs'),
     (Join-Path $root 'src\Core\Overlap\OverlapCore.Part2.cs'),
     (Join-Path $root 'src\Core\Overlap\OverlapCore.Part3.cs'),

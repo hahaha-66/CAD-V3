@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using PureCS.Core.Common;
 
 namespace PureCS.Core.Align
 {
@@ -736,21 +737,7 @@ namespace PureCS.Core.Align
             double sweep,
             double tol)
         {
-            double twoPi = 2.0 * Math.PI;
-            double d;
-            if (sweep > 0.0)
-            {
-                d = AlignMath.PyMod(ang - startAngle, twoPi);
-            }
-            else
-            {
-                d = AlignMath.PyMod(startAngle - ang, twoPi);
-            }
-            if (d > twoPi - tol)
-            {
-                d -= twoPi;
-            }
-            return d;
+            return GeometryMath.ArcSweepDelta(ang, startAngle, sweep, tol);
         }
 
         private static readonly double[] _ARC_CARDINAL_ANGLES = new double[] {

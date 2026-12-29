@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using PureCS.Core.Common;
 
 namespace PureCS.Core.Impurity
 {
@@ -482,22 +483,7 @@ namespace PureCS.Core.Impurity
         // V2 Source: src/impurity_cleanup_core_text.py:306-320 (strip_cad_text)
         public static string StripCadText(string rawText)
         {
-            if (rawText == null)
-            {
-                return "";
-            }
-            string txt = rawText;
-            // Strip lowercase paragraph formatting codes BEFORE replacing uppercase \P.
-            txt = ImpurityConsts.MTEXT_PARA_RE.Replace(txt, " ");
-            txt = txt.Replace("\\P", "\n");
-            txt = ImpurityConsts.MTEXT_STACK_RE.Replace(txt, "$1");
-            txt = ImpurityConsts.MTEXT_CTRL_RE.Replace(txt, "");
-            txt = ImpurityConsts.MTEXT_FLAG_RE.Replace(txt, " ");
-            txt = txt.Replace("{", "").Replace("}", "");
-            txt = txt.Replace("%%c", "Ø").Replace("%%C", "Ø");
-            txt = txt.Replace("%%d", "°").Replace("%%D", "°");
-            txt = txt.Replace("%%p", "±").Replace("%%P", "±");
-            return txt.Trim();
+            return MTextNormalizer.StripCadText(rawText);
         }
 
         // V2 Source: src/impurity_cleanup_core_text.py:323-324 (_clean_handle)

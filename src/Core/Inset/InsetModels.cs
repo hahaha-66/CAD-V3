@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using PureCS.Contracts;
+using PureCS.Core.Common;
 
 namespace PureCS.Core.Inset
 {
@@ -391,34 +392,13 @@ namespace PureCS.Core.Inset
         // Overflow/underflow-safe equivalent of Python math.hypot(dx, dy)
         public static double Hypot(double dx, double dy)
         {
-            double ax = Math.Abs(dx);
-            double ay = Math.Abs(dy);
-            if (double.IsNaN(ax) || double.IsNaN(ay))
-            {
-                return double.NaN;
-            }
-            if (double.IsInfinity(ax) || double.IsInfinity(ay))
-            {
-                return double.PositiveInfinity;
-            }
-            if (ax < ay)
-            {
-                double tmp = ax;
-                ax = ay;
-                ay = tmp;
-            }
-            if (ax == 0.0)
-            {
-                return 0.0;
-            }
-            double r = ay / ax;
-            return ax * Math.Sqrt(1.0 + r * r);
+            return GeometryMath.Hypot(dx, dy);
         }
 
         // V2 Source: src/acut_geometry.py:11-12 (dist)
         public static double Dist(InsetPoint p, InsetPoint q)
         {
-            return Hypot(p.X - q.X, p.Y - q.Y);
+            return GeometryMath.Dist(p.X, p.Y, q.X, q.Y);
         }
 
         // V2 Source: src/acut_geometry.py:15-30 (arc_params)

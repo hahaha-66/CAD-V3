@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using PureCS.Contracts;
 using PureCS.Core.Align;
+using PureCS.Core.Common;
 
 namespace PureCS.Core.Layout
 {
@@ -317,8 +318,7 @@ namespace PureCS.Core.Layout
 
         private static bool IsFinite(double value)
         {
-            return !double.IsNaN(value) &&
-                !double.IsInfinity(value);
+            return GeometryMath.IsFinite(value);
         }
 
         private static string ParamDisplayName(string key)

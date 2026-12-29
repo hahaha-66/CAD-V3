@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using PureCS.Core.Common;
 
 namespace PureCS.Core.Align
 {
@@ -30,24 +31,23 @@ namespace PureCS.Core.Align
         public const string AUTO_LABEL_PREFIX = "BH";
         // V2 Source: src/core/align/labels_and_probe.py:27-27 (LABEL_RE)
         private static readonly Regex LABEL_RE =
-            new Regex(@"^[A-Za-z]\d{1,3}$", RegexOptions.Compiled);
+            new Regex(@"^[A-Za-z]\d{1,3}$");
         // V2 Source: src/core/align/labels_and_probe.py:28-29 (LABEL_QUANTITY_RE)
         private static readonly Regex LABEL_QUANTITY_RE =
             new Regex("[-－_—]+\\s*(\\d+)\\s*(?:GE|个)\\s*$",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         // V2 Source: src/core/align/labels_and_probe.py:30-31 (PRODUCT_NUMBER_RE)
         private static readonly Regex PRODUCT_NUMBER_RE =
-            new Regex("^[A-Za-z0-9\\u3400-\\u9fff][A-Za-z0-9\\u3400-\\u9fff._/#()-]{0,23}$",
-                RegexOptions.Compiled);
+            new Regex("^[A-Za-z0-9\\u3400-\\u9fff][A-Za-z0-9\\u3400-\\u9fff._/#()-]{0,23}$");
         // V2 Source: src/core/align/labels_and_probe.py:32-33 (NON_LABEL_UNIT_RE)
         private static readonly Regex NON_LABEL_UNIT_RE =
             new Regex(@"^(?:\d+(?:\.\d+)?(?:mm|cm|m|pcs|sets?)|[Rr]\d+\.\d+)$",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         // V2 Source: src/core/align/labels_and_probe.py:34-34 (DEFAULT_COPY_FEATURES)
         public static readonly string[] DEFAULT_COPY_FEATURES = new string[] { "P" };
         // V2 Source: src/core/align/labels_and_probe.py:35-35 (COPY_FEATURE_SPLIT_RE)
         private static readonly Regex COPY_FEATURE_SPLIT_RE =
-            new Regex("[,，;；\\s/|]+", RegexOptions.Compiled);
+            new Regex("[,，;；\\s/|]+");
         // V2 Source: src/core/align/labels_and_probe.py:36-41 (PRODUCT_TITLE_TERMS)
         public static readonly string[] PRODUCT_TITLE_TERMS = new string[] {
             "尺寸", "亚克力", "亚格力", "透明", "空心", "实心", "圆", "板",
@@ -55,42 +55,24 @@ namespace PureCS.Core.Align
             "材料", "材质", "规格", "型号", "颜色", "激光", "切割", "折弯",
             "焊接", "打孔", "线型灯", "铝材"
         };
-        // V2 Source: src/core/align/labels_and_probe.py:42-42 (FORMAT_RE)
-        private static readonly Regex FORMAT_RE =
-            new Regex(@"\\[^;{}]*;", RegexOptions.Compiled);
         // V2 Source: src/core/align/labels_and_probe.py:43-43 (HANDLE_RE)
         private static readonly Regex HANDLE_RE =
-            new Regex(@"^[0-9A-Fa-f]+$", RegexOptions.Compiled);
-        // V2 Source: src/core/align/labels_and_probe.py:44-44 (_MTEXT_PARA_FMT_RE)
-        private static readonly Regex _MTEXT_PARA_FMT_RE =
-            new Regex(@"\\p[^;{}]*;", RegexOptions.Compiled);
-        // V2 Source: src/core/align/labels_and_probe.py:45-45 (_ACAD_UNDERLINE_RE)
-        private static readonly Regex _ACAD_UNDERLINE_RE =
-            new Regex(@"%%[uUoO]", RegexOptions.Compiled);
-        // V2 Source: src/core/align/labels_and_probe.py:46-46 (_MTEXT_STYLE_FLAG_RE)
-        private static readonly Regex _MTEXT_STYLE_FLAG_RE =
-            new Regex(@"\\[LlOoKk]", RegexOptions.Compiled);
-        // V2 Source: src/core/align/labels_and_probe.py:47-47 (_MTEXT_CTRL_RE)
-        private static readonly Regex _MTEXT_CTRL_RE =
-            new Regex(@"\\[A-Za-z][^;]*;", RegexOptions.Compiled);
-        // V2 Source: src/core/align/labels_and_probe.py:48-48 (_MULTI_SPACE_RE)
-        private static readonly Regex _MULTI_SPACE_RE =
-            new Regex(@"\s+", RegexOptions.Compiled);
+            new Regex(@"^[0-9A-Fa-f]+$");
         // V2 Source: src/core/align/labels_and_probe.py:49-49 (_LINE_BREAK_SEARCH_RE)
         private static readonly Regex _LINE_BREAK_SEARCH_RE =
-            new Regex(@"\\P|\r|\n", RegexOptions.Compiled);
+            new Regex(@"\\P|\r|\n");
         // V2 Source: src/core/align/labels_and_probe.py:50-50 (_LINE_BREAK_SPLIT_RE)
         private static readonly Regex _LINE_BREAK_SPLIT_RE =
-            new Regex(@"\\P|\r?\n", RegexOptions.Compiled);
+            new Regex(@"\\P|\r?\n");
         // V2 Source: src/core/align/labels_and_probe.py:51-51 (_HAS_DIGIT_RE)
         private static readonly Regex _HAS_DIGIT_RE =
-            new Regex(@"\d", RegexOptions.Compiled);
+            new Regex(@"\d");
         // V2 Source: src/core/align/labels_and_probe.py:52-52 (_NATURAL_TOKEN_RE)
         internal static readonly Regex _NATURAL_TOKEN_RE =
-            new Regex(@"\d+|[^\d\-_./#\s()]+", RegexOptions.Compiled);
+            new Regex(@"\d+|[^\d\-_./#\s()]+");
         // V2 Source: src/core/align/labels_and_probe.py:53-53 (_PURE_DIGIT_RE)
         private static readonly Regex _PURE_DIGIT_RE =
-            new Regex(@"^\d+$", RegexOptions.Compiled);
+            new Regex(@"^\d+$");
         // V2 Source: src/core/align/labels_and_probe.py:54-54 (SPATIAL_GRID_MAX_CELLS)
         public const int SPATIAL_GRID_MAX_CELLS = 256;
         // V2 Source: src/core/align/labels_and_probe.py:55-55 (HORIZONTAL_LABEL_WIDTH_FACTOR)
@@ -110,7 +92,7 @@ namespace PureCS.Core.Align
         // V2 Source: src/core/align/labels_and_probe.py:105-106 (_DEFAULT_QTY_SUFFIX_RE)
         private static readonly Regex _DEFAULT_QTY_SUFFIX_RE =
             new Regex("[-－_—]+\\s*(\\d+)\\s*(?:GE|个|套|件|PCS)\\s*$",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         // V2 Source: src/core/align/labels_and_probe.py:202-202 (DEFAULT_QUANTITY_UNITS)
         public static readonly string[] DEFAULT_QUANTITY_UNITS = new string[] { "GE", "个" };
 
@@ -143,23 +125,7 @@ namespace PureCS.Core.Align
         // V2 Source: src/core/align/labels_and_probe.py:60-77 (clean_label)
         public static string CleanLabel(string raw)
         {
-            string value = raw ?? "";
-            // Strip lowercase MTEXT paragraph formatting codes (\pt200;, \pxi...;, \pql;)
-            // BEFORE replacing uppercase \P (paragraph break), otherwise \pt200; turns
-            // into " t200;" and destroys real labels like W2 / Q6.
-            value = _MTEXT_PARA_FMT_RE.Replace(value, " ");
-            // Replace uppercase MTEXT paragraph breaks (\P) BEFORE stripping \...;
-            // control codes so A1\P{\fSimSun;note} cannot be swallowed as one code.
-            value = value.Replace("\\P", " ");
-            value = value.Replace("\r\n", " ").Replace("\r", " ").Replace("\n", " ");
-            value = value.Replace("\\~", " ");
-            value = _ACAD_UNDERLINE_RE.Replace(value, "");
-            value = _MTEXT_STYLE_FLAG_RE.Replace(value, "");
-            value = FORMAT_RE.Replace(value, "");
-            value = value.Replace("{", "").Replace("}", "");
-            value = _MTEXT_CTRL_RE.Replace(value, "");
-            value = _MULTI_SPACE_RE.Replace(value, " ");
-            return value.Trim();
+            return MTextNormalizer.CleanLabel(raw);
         }
 
         // V2 Source: src/core/align/labels_and_probe.py:80-100 (normalize_copy_features)

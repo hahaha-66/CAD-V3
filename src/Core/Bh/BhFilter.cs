@@ -375,6 +375,8 @@ namespace PureCS.Core.Bh
                 return result;
             }
 
+            Dictionary<long, bool> seenColors = new Dictionary<long, bool>();
+            Dictionary<string, bool> seenRegions = new Dictionary<string, bool>(StringComparer.Ordinal);
             string[] lines = text.Split('\n');
             for (int lineIndex = 0; lineIndex < lines.Length; lineIndex++)
             {
@@ -421,20 +423,10 @@ namespace PureCS.Core.Bh
                             CultureInfo.InvariantCulture,
                             out trueColor);
                     }
-                    bool duplicate = false;
-                    for (int index = 0;
-                        index < result.Colors.Count;
-                        index++)
+                    long colorKey = ((long)aci << 32) | (uint)trueColor;
+                    if (!seenColors.ContainsKey(colorKey))
                     {
-                        if (result.Colors[index].Aci == aci &&
-                            result.Colors[index].TrueColor == trueColor)
-                        {
-                            duplicate = true;
-                            break;
-                        }
-                    }
-                    if (!duplicate)
-                    {
+                        seenColors[colorKey] = true;
                         result.Colors.Add(
                             new BhColorPair(aci, trueColor));
                     }
@@ -444,8 +436,9 @@ namespace PureCS.Core.Bh
                     string handle =
                         parts[1].Trim().ToUpperInvariant();
                     if (handle.Length > 0 &&
-                        !result.RegionHandles.Contains(handle))
+                        !seenRegions.ContainsKey(handle))
                     {
+                        seenRegions[handle] = true;
                         result.RegionHandles.Add(handle);
                     }
                 }

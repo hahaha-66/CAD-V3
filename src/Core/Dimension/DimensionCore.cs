@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using PureCS.Contracts;
+using PureCS.Core.Common;
 
 namespace PureCS.Core.Dimension
 {
@@ -1149,33 +1150,12 @@ namespace PureCS.Core.Dimension
 
         private static double Hypot(double dx, double dy)
         {
-            if (double.IsNaN(dx) || double.IsNaN(dy))
-            {
-                return double.NaN;
-            }
-            if (double.IsInfinity(dx) || double.IsInfinity(dy))
-            {
-                return double.PositiveInfinity;
-            }
-            double ax = Math.Abs(dx);
-            double ay = Math.Abs(dy);
-            if (ax < ay)
-            {
-                double tmp = ax;
-                ax = ay;
-                ay = tmp;
-            }
-            if (ax == 0.0)
-            {
-                return 0.0;
-            }
-            double r = ay / ax;
-            return ax * Math.Sqrt(1.0 + r * r);
+            return GeometryMath.Hypot(dx, dy);
         }
 
         private static bool IsFinite(double v)
         {
-            return !double.IsNaN(v) && !double.IsInfinity(v);
+            return GeometryMath.IsFinite(v);
         }
     }
 }
