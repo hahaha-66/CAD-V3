@@ -23,6 +23,7 @@ try {
 
     $jdpaintPatterns = @(
         "JdpaintParameters.cs",
+        "JdpaintWaitOps.cs",
         "ToolLibrary.cs",
         "SchemeStore.cs",
         "MethodLibrary*.cs",

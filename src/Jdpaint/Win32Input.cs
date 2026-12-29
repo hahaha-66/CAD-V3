@@ -454,7 +454,7 @@ namespace PureCS.Jdpaint
         public static bool TitleIsJdpaint521(string title)
         {
             return !string.IsNullOrEmpty(title) &&
-                title.IndexOf("JDPaint 5.21", StringComparison.Ordinal) >= 0;
+                title.IndexOf("JDPaint 5.21", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private sealed class WindowCandidate
@@ -535,7 +535,8 @@ namespace PureCS.Jdpaint
                 _lastMainWindowCache = null;
                 throw new WindowError(
                     "没有找到 JDPaint 5.21 主窗口。\n" +
-                    "请先打开 JDPaint 5.21 Ultimate 和目标图纸。");
+                    "请先打开 JDPaint 5.21 Ultimate 和目标图纸。\n" +
+                    JdpaintWaitOps.CaptureWindowDiagnostics(IntPtr.Zero));
             }
 
             candidates.Sort(delegate(WindowCandidate a, WindowCandidate b)
@@ -577,11 +578,7 @@ namespace PureCS.Jdpaint
                 catch (WindowError error)
                 {
                     lastError = error;
-                    if (ignoreCancel)
-                    {
-                        Thread.Sleep(50);
-                    }
-                    else if (JdpaintCancelState.Sleep(0.05))
+                    if (JdpaintCancelState.Sleep(0.05) && !ignoreCancel)
                     {
                         throw new JdpaintCancelledException("用户中断了精雕操作");
                     }
@@ -628,7 +625,10 @@ namespace PureCS.Jdpaint
                 Stopwatch restoreSw = Stopwatch.StartNew();
                 while (Win32Defs.IsIconic(hwnd) && restoreSw.Elapsed.TotalSeconds < 0.25)
                 {
-                    Thread.Sleep(20);
+                    if (JdpaintCancelState.Sleep(0.02))
+                    {
+                        break;
+                    }
                 }
             }
             IntPtr foreground = Win32Defs.GetForegroundWindow();
@@ -662,7 +662,10 @@ namespace PureCS.Jdpaint
                     {
                         break;
                     }
-                    Thread.Sleep(20);
+                    if (JdpaintCancelState.Sleep(0.02))
+                    {
+                        break;
+                    }
                 }
             }
             finally
@@ -678,7 +681,9 @@ namespace PureCS.Jdpaint
             }
             if (Win32Defs.GetForegroundWindow() != hwnd)
             {
-                throw new WindowError("无法把精雕窗口切换到前台。请关闭其他全屏窗口后重试。");
+                throw new WindowError(
+                    "无法把精雕窗口切换到前台。请关闭其他全屏窗口后重试。\n" +
+                    JdpaintWaitOps.CaptureWindowDiagnostics(hwnd));
             }
         }
     }

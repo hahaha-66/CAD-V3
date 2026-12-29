@@ -760,9 +760,13 @@ namespace PureCS.Jdpaint
                 if (log != null && sw.Elapsed.TotalSeconds - lastReport > 10.0)
                 {
                     lastReport = sw.Elapsed.TotalSeconds;
-                    log("仍在计算刀路：主窗口可用=" + (ready ? "True" : "False"));
+                    log(string.Format(
+                        CultureInfo.InvariantCulture,
+                        "仍在计算刀路（已等待 {0:0.0} 秒）：主窗口可用={1}",
+                        lastReport,
+                        ready ? "是" : "否"));
                 }
-                Thread.Sleep(sw.Elapsed.TotalSeconds < 0.5 ? 15 : 50);
+                JdpaintCancelState.Sleep(sw.Elapsed.TotalSeconds < 0.5 ? 0.015 : 0.05);
             }
             throw new TemplateError(
                 string.Format(

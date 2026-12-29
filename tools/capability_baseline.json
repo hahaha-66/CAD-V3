@@ -53,11 +53,7 @@
                          "src/App/Host/Program.cs":  1,
                          "src/Core/Layout/PackingBoard.Part2.cs":  1,
                          "src/Jdpaint/MethodLibrary.cs":  1,
-                         "src/Jdpaint/PathTemplate.Part2.cs":  1,
                          "src/Jdpaint/PathTemplate.cs":  1,
-                         "src/Jdpaint/PathTemplateDialogs.cs":  3,
-                         "src/Jdpaint/StartpointClick.Part2.cs":  1,
-                         "src/Jdpaint/Win32Input.Part2.cs":  8,
-                         "src/Jdpaint/Win32Input.cs":  3
+                         "src/Jdpaint/Win32Input.Part2.cs":  8
                      }
 }

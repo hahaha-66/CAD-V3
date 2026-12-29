@@ -118,11 +118,7 @@ namespace PureCS.Jdpaint
         {
             if (seconds > 0.0)
             {
-                int ms = (int)Math.Ceiling(seconds * 1000.0);
-                if (ms > 0)
-                {
-                    Thread.Sleep(ms);
-                }
+                JdpaintCancelState.Sleep(seconds);
             }
         }
 
@@ -437,8 +433,11 @@ namespace PureCS.Jdpaint
             }
             finally
             {
-                PostMessage(mainHwnd, Win32Defs.WM_COMMAND, CMD_SELECT_TOOL, 0);
-                PostMessage(mainHwnd, Win32Defs.WM_CANCELMODE, 0, 0);
+                if (Win32Input.IsWindow(mainHwnd))
+                {
+                    PostMessage(mainHwnd, Win32Defs.WM_COMMAND, CMD_SELECT_TOOL, 0);
+                }
+                JdpaintWaitOps.SafeCancelIfAlive(mainHwnd);
             }
         }
 

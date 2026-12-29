@@ -885,6 +885,136 @@ namespace PureCS.Jdpaint.Tests
             }
         }
 
+        private static void TestJdpaintWaitOps()
+        {
+            JdpaintCancelState.Clear();
+            try
+            {
+                // 1. Immediate success
+                int immCalls = 0;
+                JdpaintWaitOptions immOpts = new JdpaintWaitOptions();
+                immOpts.ActionName = "立即测试";
+                immOpts.TimeoutSeconds = 0.5;
+                immOpts.PollSeconds = 0.01;
+                bool immOk = JdpaintWaitOps.WaitUntil(delegate
+                {
+                    immCalls++;
+                    return true;
+                }, immOpts);
+                Check("WaitOps immediate success", immOk && immCalls == 1, "ok=" + immOk + " calls=" + immCalls);
+
+                // 2. Multi-round success with progress log
+                int multiCalls = 0;
+                List<string> logs = new List<string>();
+                JdpaintWaitOptions multiOpts = new JdpaintWaitOptions();
+                multiOpts.ActionName = "多轮等待";
+                multiOpts.TimeoutSeconds = 0.5;
+                multiOpts.PollSeconds = 0.01;
+                multiOpts.ProgressIntervalSeconds = 0.015;
+                multiOpts.ProgressLog = delegate(string msg) { logs.Add(msg); };
+                bool multiOk = JdpaintWaitOps.WaitUntil(delegate
+                {
+                    multiCalls++;
+                    return multiCalls >= 4;
+                }, multiOpts);
+                Check("WaitOps multi-round success", multiOk && multiCalls == 4, "ok=" + multiOk + " calls=" + multiCalls);
+                Check("WaitOps progress log emitted", logs.Count >= 1 && logs[0].IndexOf("多轮等待", StringComparison.Ordinal) >= 0, "logs=" + logs.Count);
+
+                // 3. Timeout returns false + Chinese diagnostic format
+                int timeoutCalls = 0;
+                JdpaintWaitOptions timeoutOpts = new JdpaintWaitOptions();
+                timeoutOpts.ActionName = "超时测试";
+                timeoutOpts.TimeoutSeconds = 0.05;
+                timeoutOpts.PollSeconds = 0.01;
+                bool timeoutOk = JdpaintWaitOps.WaitUntil(delegate
+                {
+                    timeoutCalls++;
+                    return false;
+                }, timeoutOpts);
+                Check("WaitOps timeout returns false", !timeoutOk && timeoutCalls >= 2, "ok=" + timeoutOk + " calls=" + timeoutCalls);
+
+                string timeoutMsg = JdpaintWaitOps.BuildTimeoutMessage("等待模板更新", 3.25, IntPtr.Zero);
+                Check(
+                    "BuildTimeoutMessage Chinese format",
+                    timeoutMsg.IndexOf("等待模板更新超时", StringComparison.Ordinal) >= 0 &&
+                    timeoutMsg.IndexOf("3.3 秒", StringComparison.Ordinal) >= 0 &&
+                    timeoutMsg.IndexOf("主窗=无", StringComparison.Ordinal) >= 0 &&
+                    (timeoutMsg.IndexOf("前台窗句柄=", StringComparison.Ordinal) >= 0 ||
+                        timeoutMsg.IndexOf("前台窗=无", StringComparison.Ordinal) >= 0 ||
+                        timeoutMsg.IndexOf("前台窗=读取失败", StringComparison.Ordinal) >= 0),
+                    "msg=" + timeoutMsg);
+
+                // 4. Cancel request throws JdpaintCancelledException
+                JdpaintCancelState.Request();
+                bool cancelThrew = false;
+                try
+                {
+                    JdpaintWaitOptions cancelOpts = new JdpaintWaitOptions();
+                    cancelOpts.ActionName = "取消测试";
+                    cancelOpts.TimeoutSeconds = 0.5;
+                    cancelOpts.PollSeconds = 0.01;
+                    JdpaintWaitOps.WaitUntil(delegate { return false; }, cancelOpts);
+                }
+                catch (JdpaintCancelledException)
+                {
+                    cancelThrew = true;
+                }
+                finally
+                {
+                    JdpaintCancelState.Clear();
+                }
+                Check("WaitOps cancel throws JdpaintCancelledException", cancelThrew, "expected JdpaintCancelledException");
+
+                // 5. CaptureWindowDiagnostics(IntPtr.Zero) does not throw
+                string diag = JdpaintWaitOps.CaptureWindowDiagnostics(IntPtr.Zero);
+                Check(
+                    "CaptureWindowDiagnostics zero safe",
+                    !string.IsNullOrEmpty(diag) &&
+                    diag.IndexOf("主窗=无", StringComparison.Ordinal) >= 0 &&
+                    (diag.IndexOf("前台窗句柄=", StringComparison.Ordinal) >= 0 ||
+                        diag.IndexOf("前台窗=无", StringComparison.Ordinal) >= 0 ||
+                        diag.IndexOf("前台窗=读取失败", StringComparison.Ordinal) >= 0),
+                    "diag=" + diag);
+
+                // 6. SafeCancelIfAlive(IntPtr.Zero) is a safe no-op
+                bool safeCancelNoThrow = true;
+                try
+                {
+                    JdpaintWaitOps.SafeCancelIfAlive(IntPtr.Zero);
+                }
+                catch (Exception ex)
+                {
+                    safeCancelNoThrow = false;
+                    Console.WriteLine("SafeCancelIfAlive threw: " + ex.Message);
+                }
+                Check("SafeCancelIfAlive zero no-op", safeCancelNoThrow, "unexpected exception");
+
+                // 7. Closed GuardHwnd throws WindowError
+                bool guardThrew = false;
+                try
+                {
+                    JdpaintWaitOptions guardOpts = new JdpaintWaitOptions();
+                    guardOpts.ActionName = "守卫测试";
+                    guardOpts.GuardHwnd = new IntPtr(0x00DEAD01);
+                    guardOpts.TimeoutSeconds = 0.2;
+                    JdpaintWaitOps.WaitUntil(delegate { return false; }, guardOpts);
+                }
+                catch (WindowError)
+                {
+                    guardThrew = true;
+                }
+                Check("WaitOps closed GuardHwnd throws WindowError", guardThrew, "expected WindowError");
+
+                // 8. TitleIsJdpaint521 case-insensitive
+                Check("TitleIsJdpaint521 mixed case", Win32Input.TitleIsJdpaint521("jdpaint 5.21 ultimate - test.jd"), "expected true");
+                Check("TitleIsJdpaint521 empty false", !Win32Input.TitleIsJdpaint521(""), "expected false");
+            }
+            finally
+            {
+                JdpaintCancelState.Clear();
+            }
+        }
+
         private static int Main()
         {
             _passed = 0;
@@ -901,6 +1031,7 @@ namespace PureCS.Jdpaint.Tests
             TestSharedRemoteMemoryLifecycle();
             TestPackTvItemWLayoutMatchesMarshal();
             TestMethodLibraryCachesAndCalibrationShortCircuit();
+            TestJdpaintWaitOps();
 
             Console.WriteLine(string.Format("TOTAL: passed={0} failed={1}", _passed, _failed));
             return _failed == 0 ? 0 : 1;

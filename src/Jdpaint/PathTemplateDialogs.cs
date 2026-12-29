@@ -582,7 +582,10 @@ namespace PureCS.Jdpaint
                 {
                     return true;
                 }
-                Thread.Sleep(15);
+                if (JdpaintCancelState.Sleep(0.015))
+                {
+                    return !IsOpen;
+                }
             }
             return !IsOpen;
         }
@@ -683,16 +686,16 @@ namespace PureCS.Jdpaint
                 {
                     return latest;
                 }
-                if (ignoreCancel)
-                {
-                    Thread.Sleep(30);
-                }
-                else if (JdpaintCancelState.Sleep(0.03))
+                if (JdpaintCancelState.Sleep(0.03) && !ignoreCancel)
                 {
                     throw new JdpaintCancelledException(cancelMsg);
                 }
             }
-            throw new TemplateError("等待精雕" + effectiveLabel + "更新超时。");
+            IntPtr mainHwnd = dialog.Window != null ? dialog.Window.Main : dialog.Hwnd;
+            throw new TemplateError(JdpaintWaitOps.BuildTimeoutMessage(
+                "等待精雕" + effectiveLabel + "更新",
+                sw.Elapsed.TotalSeconds,
+                mainHwnd));
         }
 
         // V2 Source: src/jdpaint_samecolor/path_template_dialogs.py:322-336 (_edit_dialog)
@@ -748,16 +751,15 @@ namespace PureCS.Jdpaint
                 {
                     return hwnd;
                 }
-                if (ignoreCancel)
-                {
-                    Thread.Sleep(30);
-                }
-                else if (JdpaintCancelState.Sleep(0.03))
+                if (JdpaintCancelState.Sleep(0.03) && !ignoreCancel)
                 {
                     throw new JdpaintCancelledException(cancelMsg);
                 }
             }
-            throw new TemplateError("精雕没有打开路径模板名称编辑窗口。");
+            throw new TemplateError(JdpaintWaitOps.BuildTimeoutMessage(
+                string.Format("等待路径模板名称编辑窗口（PID={0}，排除句柄=0x{1:X}）", pid, exclude.ToInt64()),
+                sw.Elapsed.TotalSeconds,
+                IntPtr.Zero));
         }
 
         // V2 Source: src/jdpaint_samecolor/path_template_dialogs.py:357-387 (_rename_group)
