@@ -18,6 +18,13 @@
 
 ## 修复记录（按时间倒序）
 
+### [2026-12-29] V3.0.0（开发联调中 / 未封版） — 修复浅色/深色主题切换延迟高、逐控件慢慢刷新及运行态边框撞色
+- **所属任务/模块**：UI 主题切换链路与绘制调度（`src/Ui/Win32WindowHelper.cs`、`src/Ui/ThemePalette.cs`、`src/Ui/MainForm.cs`、`src/Ui/SettingsForm.cs`、`src/Ui/SettingsForm.GeneralAndCad1.cs`、`src/Ui/CadHomeGrid.cs`、`src/Ui/SideRail.cs`、`src/Ui/Jdpaint/JdpaintHomePanel.cs`、`src/Ui/LogViewerForm.cs`、`src/Ui/FaultAdvisorForm.cs`、`src/Ui/QuickParamDialog.cs`）。
+- **问题现象**：在参数设置 1.3 切换“浅色工程 / 深色护眼”时响应延迟明显，界面呈现逐控件分批慢刷闪烁；同时运行态边框色 `running_border` 误与主强调蓝同色。
+- **根本原因**：（1）`ApplyTitleBarTheme` 每次换肤连发两次 `WM_NCACTIVATE` 并带 `RDW_UPDATENOW` 同步强刷，`FreezeRedraw` 缺少嵌套计数且解锁时强发 `RDW_ERASE|RDW_UPDATENOW`；（2）`CadHomeGrid`/`SideRail`/`JdpaintHomePanel` 各自独立订阅 `ThemeChanged` 脱离主窗单次锁重绘；（3）`SetThemeOption` 紧接重复无保护刷第 0 页且同步写盘并触发 8 张任务卡重排；（4）`SettingsForm` 对全部已构建（含不可见）页签逐控件 `MeasureText` 重排；`JdpaintHomePanel` 换肤直接销毁并重建整个预览 `TableLayoutPanel`。
+- **修改文件**：`src/Ui/Win32WindowHelper.cs`、`src/Ui/ThemePalette.cs`、`src/Ui/MainForm.cs`、`src/Ui/SettingsForm.cs`、`src/Ui/SettingsForm.GeneralAndCad1.cs`、`src/Ui/CadHomeGrid.cs`、`src/Ui/SideRail.cs`、`src/Ui/Jdpaint/JdpaintHomePanel.cs`、`src/Ui/LogViewerForm.cs`、`src/Ui/FaultAdvisorForm.cs`、`src/Ui/QuickParamDialog.cs`（同期建立 `src/Ui/Controls/` 统一组件底座并接线至 `build.ps1` 与 4 处 `compile_check.ps1`）。
+- **验证方式**：`powershell -ExecutionPolicy Bypass -File .\build.ps1` exit=0（`warnings=0`、`embedded_engine_sha256 match=OK`）；`powershell -ExecutionPolicy Bypass -File .\tools\gate.ps1 verify` exit=0（`STATIC_CHECK_OK (files=178)`、`ARCH_RULES_OK (files=178, max_class=Task04Align:4844/5000)`、`PARITY_GATE_ALL_OK rules=12`、`TOTAL=23 PASSED=23 FAILED=0 SKIPPED=0`）。
+
 ### [2026-12-29] V3.0.0（开发联调中 / 未封版） — 修复 `SpatialAndGeometry.Part2.cs` 中 `ShapeContains` 外包框 `ox1`/`oy1` 笔误
 - **所属任务/模块**：核心几何算法（`src/Core/Align/SpatialAndGeometry.Part2.cs`）。
 - **问题现象**：`ShapeContains` 在构建外环候选边 X/Y 范围时，`ox1`、`oy1` 误取较小数导致边界过滤条件失效（可能漏检或错误裁剪候选边）。

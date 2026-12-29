@@ -516,34 +516,46 @@ namespace PureCS.Ui
 
         public void ApplyTheme(ThemePalette palette)
         {
+            if (IsDisposed) return;
             _pal = palette != null ? palette : ThemePalette.Current;
-            BackColor = _pal.CardBg;
-            _cardBorderPanel.BackColor = _pal.CardHoverBorder;
-            _innerPanel.BackColor = _pal.CardBg;
-            if (_titleLabel != null) _titleLabel.ForeColor = _pal.Text;
-            if (_errorLabel != null) _errorLabel.ForeColor = _pal.Danger;
+            using (Win32WindowHelper.FreezeRedraw(this))
+            {
+                SuspendLayout();
+                try
+                {
+                    BackColor = _pal.CardBg;
+                    _cardBorderPanel.BackColor = _pal.CardHoverBorder;
+                    _innerPanel.BackColor = _pal.CardBg;
+                    if (_titleLabel != null) _titleLabel.ForeColor = _pal.Text;
+                    if (_errorLabel != null) _errorLabel.ForeColor = _pal.Danger;
 
-            ApplyChildColors(_innerPanel);
+                    ApplyChildColors(_innerPanel);
 
-            string curSingle = _singleValueBox != null ? (_singleValueBox.Text ?? "").Trim() : "";
-            for (int i = 0; i < _presetButtons.Count; i++)
-            {
-                Button b = _presetButtons[i];
-                bool isCur = ((b.Tag as string) == curSingle);
-                b.BackColor = isCur ? _pal.EditPillBg : _pal.QChipBg;
-                b.ForeColor = isCur ? _pal.EditPillFg : _pal.QChipFg;
-                b.FlatAppearance.BorderColor = isCur ? _pal.EditPillBg : _pal.QChipBorder;
-            }
-            if (_okButton != null)
-            {
-                _okButton.BackColor = _pal.EditPillBg;
-                _okButton.ForeColor = _pal.EditPillFg;
-            }
-            if (_cancelButton != null)
-            {
-                _cancelButton.BackColor = _pal.SurfaceAlt;
-                _cancelButton.ForeColor = _pal.TextSecondary;
-                _cancelButton.FlatAppearance.BorderColor = _pal.CardBorder;
+                    string curSingle = _singleValueBox != null ? (_singleValueBox.Text ?? "").Trim() : "";
+                    for (int i = 0; i < _presetButtons.Count; i++)
+                    {
+                        Button b = _presetButtons[i];
+                        bool isCur = ((b.Tag as string) == curSingle);
+                        b.BackColor = isCur ? _pal.EditPillBg : _pal.QChipBg;
+                        b.ForeColor = isCur ? _pal.EditPillFg : _pal.QChipFg;
+                        b.FlatAppearance.BorderColor = isCur ? _pal.EditPillBg : _pal.QChipBorder;
+                    }
+                    if (_okButton != null)
+                    {
+                        _okButton.BackColor = _pal.EditPillBg;
+                        _okButton.ForeColor = _pal.EditPillFg;
+                    }
+                    if (_cancelButton != null)
+                    {
+                        _cancelButton.BackColor = _pal.SurfaceAlt;
+                        _cancelButton.ForeColor = _pal.TextSecondary;
+                        _cancelButton.FlatAppearance.BorderColor = _pal.CardBorder;
+                    }
+                }
+                finally
+                {
+                    ResumeLayout(false);
+                }
             }
         }
 

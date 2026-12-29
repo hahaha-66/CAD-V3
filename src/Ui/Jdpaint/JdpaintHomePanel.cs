@@ -48,6 +48,7 @@ namespace PureCS.Ui.Jdpaint
         private readonly JdpaintWorkspaceController _controller;
         private readonly float _dpiScale;
         private ThemePalette _pal;
+        private string _lastAppliedFontScale = null;
         private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
         private JdpaintFloatingBarForm _floatingBar;
         private JdpaintSchemeEditorForm _schemeEditor;
@@ -572,10 +573,12 @@ namespace PureCS.Ui.Jdpaint
             if (snap.Groups == null || snap.Groups.Count == 0)
             {
                 Label empty = new Label();
+                empty.Tag = "preview_empty";
                 empty.Text = "暂无参数明细。请在参数设置中选择 Method.mth 或在“方案编辑”中配置 4 页参数。";
                 empty.AutoSize = true;
                 empty.Padding = new Padding(4, 12, 4, 12);
                 empty.ForeColor = _pal.Muted;
+                empty.BackColor = _pal.CardBg;
                 _previewTable.SetColumnSpan(empty, 2);
                 _previewTable.Controls.Add(empty, 0, 0);
             }
@@ -601,6 +604,7 @@ namespace PureCS.Ui.Jdpaint
         private Panel BuildPreviewGroupBox(TemplateDetailGroup grp)
         {
             Panel box = new Panel();
+            box.Tag = "preview_box";
             box.Dock = DockStyle.Fill;
             box.Margin = new Padding(S(4));
             box.Padding = new Padding(S(10), S(6), S(10), S(8));
@@ -608,15 +612,18 @@ namespace PureCS.Ui.Jdpaint
             box.BackColor = _pal.SurfaceAlt;
 
             Label title = new Label();
+            title.Tag = "preview_section";
             title.Text = grp.Section;
             title.Dock = DockStyle.Top;
             title.Height = S(20);
             title.ForeColor = _pal.Accent;
+            title.BackColor = _pal.SurfaceAlt;
             title.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
 
             TableLayoutPanel grid = new TableLayoutPanel();
             grid.Dock = DockStyle.Top;
             grid.AutoSize = true;
+            grid.BackColor = _pal.SurfaceAlt;
             grid.ColumnCount = 2;
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88.0f * _dpiScale));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100.0f));
@@ -624,16 +631,20 @@ namespace PureCS.Ui.Jdpaint
             for (int r = 0; r < grp.Rows.Length; r++)
             {
                 Label k = new Label();
+                k.Tag = "preview_key";
                 k.Text = grp.Rows[r].Key;
                 k.AutoSize = true;
                 k.ForeColor = _pal.Muted;
+                k.BackColor = _pal.SurfaceAlt;
                 k.Font = ThemePalette.CreateFont("small", 8.4f, FontStyle.Regular, null);
                 k.Margin = new Padding(0, 2, 4, 2);
 
                 Label v = new Label();
+                v.Tag = "preview_val";
                 v.Text = grp.Rows[r].Value;
                 v.AutoSize = true;
                 v.ForeColor = _pal.Text;
+                v.BackColor = _pal.SurfaceAlt;
                 v.Font = ThemePalette.CreateFont("small", 8.4f, FontStyle.Regular, null);
                 v.Margin = new Padding(0, 2, 0, 2);
 
@@ -644,6 +655,59 @@ namespace PureCS.Ui.Jdpaint
             box.Controls.Add(grid);
             box.Controls.Add(title);
             return box;
+        }
+
+        private void ApplyPreviewThemeInPlace(bool updateFonts)
+        {
+            if (_previewCard == null || _previewCard.IsDisposed) return;
+            _previewCard.BackColor = _pal.CardBorder;
+            _previewHeader.BackColor = _pal.HeadBg;
+            _previewTitleLabel.ForeColor = _pal.Text;
+            _previewNoteLabel.ForeColor = _pal.Muted;
+            if (updateFonts)
+            {
+                _previewTitleLabel.Font = ThemePalette.CreateFont("section", 9.8f, FontStyle.Bold, null);
+                _previewNoteLabel.Font = ThemePalette.CreateFont("small", 8.4f, FontStyle.Regular, null);
+            }
+            _previewBody.BackColor = _pal.CardBg;
+            if (_previewTable != null && !_previewTable.IsDisposed)
+            {
+                _previewTable.BackColor = _pal.CardBg;
+                Font secFont = updateFonts ? ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null) : null;
+                Font itemFont = updateFonts ? ThemePalette.CreateFont("small", 8.4f, FontStyle.Regular, null) : null;
+                ApplyPreviewControlsTheme(_previewTable, secFont, itemFont);
+            }
+        }
+
+        private void ApplyPreviewControlsTheme(Control parent, Font secFont, Font itemFont)
+        {
+            for (int i = 0; i < parent.Controls.Count; i++)
+            {
+                Control c = parent.Controls[i];
+                string role = c.Tag as string;
+                if (role == "preview_box" || c is TableLayoutPanel)
+                {
+                    c.BackColor = _pal.SurfaceAlt;
+                }
+                else if (role == "preview_section")
+                {
+                    c.ForeColor = _pal.Accent;
+                    c.BackColor = _pal.SurfaceAlt;
+                    if (secFont != null) c.Font = secFont;
+                }
+                else if (role == "preview_key" || role == "preview_val")
+                {
+                    c.ForeColor = (role == "preview_key") ? _pal.Muted : _pal.Text;
+                    c.BackColor = _pal.SurfaceAlt;
+                    if (itemFont != null) c.Font = itemFont;
+                }
+                else if (role == "preview_empty")
+                {
+                    c.ForeColor = _pal.Muted;
+                    c.BackColor = _pal.CardBg;
+                }
+                if (c.HasChildren) ApplyPreviewControlsTheme(c, secFont, itemFont);
+            }
         }
 
         private void ApplyRunStatusColor(string level)
@@ -716,60 +780,79 @@ namespace PureCS.Ui.Jdpaint
         {
             if (IsDisposed) return;
             _pal = palette != null ? palette : ThemePalette.Current;
+            string curFontScale = ThemePalette.ActiveFontScale;
+            bool fontChanged = (_lastAppliedFontScale == null || _lastAppliedFontScale != curFontScale);
+            _lastAppliedFontScale = curFontScale;
+
             using (Win32WindowHelper.FreezeRedraw(this))
             {
-                BackColor = _pal.Bg;
-                _cardsRow.BackColor = _pal.Bg;
-                _cardGenerate.ApplyTheme(_pal);
-                _cardFloatingBar.ApplyTheme(_pal);
-
-                _controlStrip.BackColor = _pal.Bg;
-                _connDotLabel.ForeColor = _controller.IsConnected ? _pal.Success : _pal.Hint;
-                _connTextLabel.ForeColor = _controller.IsConnected ? _pal.Success : _pal.Muted;
-                _connTextLabel.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Bold, null);
-
-                Button[] btns = new Button[] { _probeBtn, _hotkeyToggleBtn, _refreshTplBtn, _calibrateBtn, _schemeEditorBtn, _settingsBtn };
-                for (int i = 0; i < btns.Length; i++)
+                SuspendLayout();
+                try
                 {
-                    bool primary = (btns[i] == _calibrateBtn || btns[i] == _hotkeyToggleBtn);
-                    btns[i].BackColor = primary ? _pal.BrandBlueSoft : _pal.SurfaceAlt;
-                    btns[i].ForeColor = primary ? _pal.BrandBlue : _pal.TextSecondary;
-                    btns[i].FlatAppearance.BorderColor = primary ? _pal.BrandBlueBorder : _pal.CardBorder;
-                    btns[i].Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
+                    BackColor = _pal.Bg;
+                    _cardsRow.BackColor = _pal.Bg;
+                    _cardGenerate.ApplyTheme(_pal);
+                    _cardFloatingBar.ApplyTheme(_pal);
+
+                    _controlStrip.BackColor = _pal.Bg;
+                    _connDotLabel.ForeColor = _controller.IsConnected ? _pal.Success : _pal.Hint;
+                    _connTextLabel.ForeColor = _controller.IsConnected ? _pal.Success : _pal.Muted;
+                    if (fontChanged)
+                    {
+                        _connTextLabel.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Bold, null);
+                    }
+
+                    Button[] btns = new Button[] { _probeBtn, _hotkeyToggleBtn, _refreshTplBtn, _calibrateBtn, _schemeEditorBtn, _settingsBtn };
+                    Font btnFont = fontChanged ? ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null) : null;
+                    for (int i = 0; i < btns.Length; i++)
+                    {
+                        bool primary = (btns[i] == _calibrateBtn || btns[i] == _hotkeyToggleBtn);
+                        btns[i].BackColor = primary ? _pal.BrandBlueSoft : _pal.SurfaceAlt;
+                        btns[i].ForeColor = primary ? _pal.BrandBlue : _pal.TextSecondary;
+                        btns[i].FlatAppearance.BorderColor = primary ? _pal.BrandBlueBorder : _pal.CardBorder;
+                        if (fontChanged)
+                        {
+                            btns[i].Font = btnFont;
+                        }
+                    }
+                    if (fontChanged)
+                    {
+                        LayoutControlStrip();
+                    }
+
+                    ApplyPreviewThemeInPlace(fontChanged);
+
+                    _runBarDivider.BackColor = _pal.Divider;
+                    _runBar.BackColor = _pal.StatusBg;
+                    if (fontChanged)
+                    {
+                        _runStatusLabel.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Regular, null);
+                        _cancelBtn.Font = ThemePalette.CreateFont("small", 8.4f, FontStyle.Bold, null);
+                    }
+                    ApplyRunStatusColor(_controller.RunStatusLevel);
+                    _cancelBtn.BackColor = _pal.DangerSoft;
+                    _cancelBtn.ForeColor = _pal.Danger;
+                    _cancelBtn.FlatAppearance.BorderColor = _pal.DangerBorder;
+
+                    if (_floatingBar != null && !_floatingBar.IsDisposed)
+                    {
+                        _floatingBar.ApplyTheme(_pal);
+                    }
+                    if (_schemeEditor != null && !_schemeEditor.IsDisposed)
+                    {
+                        _schemeEditor.ApplyTheme(_pal);
+                    }
                 }
-                LayoutControlStrip();
-
-                _previewCard.BackColor = _pal.CardBorder;
-                _previewHeader.BackColor = _pal.HeadBg;
-                _previewTitleLabel.ForeColor = _pal.Text;
-                _previewTitleLabel.Font = ThemePalette.CreateFont("section", 9.8f, FontStyle.Bold, null);
-                _previewNoteLabel.ForeColor = _pal.Muted;
-                _previewNoteLabel.Font = ThemePalette.CreateFont("small", 8.4f, FontStyle.Regular, null);
-                _previewBody.BackColor = _pal.CardBg;
-                RebuildPreviewUi(_controller.LastPreview);
-
-                _runBarDivider.BackColor = _pal.Divider;
-                _runBar.BackColor = _pal.StatusBg;
-                _runStatusLabel.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Regular, null);
-                ApplyRunStatusColor(_controller.RunStatusLevel);
-                _cancelBtn.BackColor = _pal.DangerSoft;
-                _cancelBtn.ForeColor = _pal.Danger;
-                _cancelBtn.FlatAppearance.BorderColor = _pal.DangerBorder;
-                _cancelBtn.Font = ThemePalette.CreateFont("small", 8.4f, FontStyle.Bold, null);
-
-                if (_floatingBar != null && !_floatingBar.IsDisposed)
+                finally
                 {
-                    _floatingBar.ApplyTheme(_pal);
-                }
-                if (_schemeEditor != null && !_schemeEditor.IsDisposed)
-                {
-                    _schemeEditor.ApplyTheme(_pal);
+                    ResumeLayout(false);
                 }
             }
         }
 
         private void OnGlobalThemeChanged(object sender, EventArgs e)
         {
+            if (FindForm() is MainForm) return;
             if (IsDisposed) return;
             InvokeUiSafe(delegate { ApplyTheme(ThemePalette.Current); });
         }

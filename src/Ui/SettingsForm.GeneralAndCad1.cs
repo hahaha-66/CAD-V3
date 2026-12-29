@@ -134,7 +134,7 @@ namespace PureCS.Ui
             _workingSettings["ui_theme"] = norm;
             ThemePalette.SetActiveMode(norm);
             SyncGeneralSegButtons();
-            ScheduleAutoSave(true);
+            ScheduleAutoSave(false);
         }
 
         private void SyncGeneralSegButtons()
@@ -149,7 +149,28 @@ namespace PureCS.Ui
             _themeLightBtn.Tag = (curTheme == ThemePalette.MODE_LIGHT) ? "active_seg_btn" : "preset_btn";
             _themeDarkBtn.Tag = (curTheme == ThemePalette.MODE_DARK) ? "active_seg_btn" : "preset_btn";
 
-            ApplyThemeToContainer(_pageHosts[0], _pal);
+            StyleSegButton(_fontStdBtn, _pal);
+            StyleSegButton(_fontLargeBtn, _pal);
+            StyleSegButton(_fontXLargeBtn, _pal);
+            StyleSegButton(_themeLightBtn, _pal);
+            StyleSegButton(_themeDarkBtn, _pal);
+        }
+
+        private static void StyleSegButton(Button btn, ThemePalette pal)
+        {
+            if (btn == null || btn.IsDisposed || pal == null) return;
+            if ((btn.Tag as string) == "active_seg_btn")
+            {
+                btn.BackColor = pal.Accent;
+                btn.ForeColor = pal.BadgeOnAccentFg;
+                btn.FlatAppearance.BorderColor = pal.Accent;
+            }
+            else
+            {
+                btn.BackColor = pal.AccentSoft;
+                btn.ForeColor = pal.InfoFg;
+                btn.FlatAppearance.BorderColor = pal.InfoBorder;
+            }
         }
 
         private void SyncPageGeneral()

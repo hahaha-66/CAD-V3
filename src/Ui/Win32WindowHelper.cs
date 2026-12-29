@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Reflection;
@@ -16,11 +17,8 @@ namespace PureCS.Ui
     public static class Win32WindowHelper
     {
         private const int WM_SETREDRAW = 0x000B;
-        private const int WM_NCACTIVATE = 0x0086;
         private const uint RDW_INVALIDATE = 0x0001;
-        private const uint RDW_ERASE = 0x0004;
         private const uint RDW_ALLCHILDREN = 0x0080;
-        private const uint RDW_UPDATENOW = 0x0100;
         private const uint RDW_FRAME = 0x0400;
         private const uint SWP_NOSIZE = 0x0001;
         private const uint SWP_NOMOVE = 0x0002;
@@ -33,6 +31,11 @@ namespace PureCS.Ui
         private static bool _dwmUnavailable = false;
         private static PropertyInfo _doubleBufferedProp = null;
         private static bool _doubleBufferedPropResolved = false;
+        private static readonly object _freezeLock = new object();
+        private static readonly Dictionary<IntPtr, int> _freezeDepth = new Dictionary<IntPtr, int>();
+        private static readonly object _titleBarCacheLock = new object();
+        private static readonly Dictionary<IntPtr, bool> _titleBarThemeCache = new Dictionary<IntPtr, bool>();
+        private static readonly Dictionary<IntPtr, bool> _titleBarHooked = new Dictionary<IntPtr, bool>();
 
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
@@ -42,9 +45,6 @@ namespace PureCS.Ui
 
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
-
-        [DllImport("user32.dll")]
-        private static extern IntPtr GetForegroundWindow();
 
         [DllImport("user32.dll")]
         private static extern bool IsWindow(IntPtr hWnd);
@@ -247,6 +247,15 @@ namespace PureCS.Ui
             IntPtr hwnd = form.Handle;
             if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
 
+            lock (_titleBarCacheLock)
+            {
+                bool cachedDark;
+                if (_titleBarThemeCache.TryGetValue(hwnd, out cachedDark) && cachedDark == isDark)
+                {
+                    return true;
+                }
+            }
+
             try
             {
                 int enabled = isDark ? 1 : 0;
@@ -261,14 +270,33 @@ namespace PureCS.Ui
                 DwmSetWindowAttribute(hwnd, 35, ref captionColor, 4);
                 DwmSetWindowAttribute(hwnd, 36, ref textColor, 4);
 
+                bool needHook = false;
+                lock (_titleBarCacheLock)
+                {
+                    _titleBarThemeCache[hwnd] = isDark;
+                    if (!_titleBarHooked.ContainsKey(hwnd))
+                    {
+                        _titleBarHooked[hwnd] = true;
+                        needHook = true;
+                    }
+                }
+                if (needHook)
+                {
+                    IntPtr trackedHwnd = hwnd;
+                    form.HandleDestroyed += delegate
+                    {
+                        lock (_titleBarCacheLock)
+                        {
+                            _titleBarThemeCache.Remove(trackedHwnd);
+                            _titleBarHooked.Remove(trackedHwnd);
+                        }
+                    };
+                }
+
                 if (IsWindowVisible(hwnd))
                 {
                     SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-                    bool isActive = (GetForegroundWindow() == hwnd);
-                    SendMessage(hwnd, WM_NCACTIVATE, new IntPtr(isActive ? 0 : 1), IntPtr.Zero);
-                    SendMessage(hwnd, WM_NCACTIVATE, new IntPtr(isActive ? 1 : 0), IntPtr.Zero);
-                    RedrawWindow(hwnd, IntPtr.Zero, IntPtr.Zero, RDW_INVALIDATE | RDW_UPDATENOW | RDW_FRAME);
                 }
                 return true;
             }
@@ -363,7 +391,25 @@ namespace PureCS.Ui
                     if (h != IntPtr.Zero && IsWindow(h) && IsWindowVisible(h))
                     {
                         _hwnd = h;
-                        SendMessage(_hwnd, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+                        bool shouldFreeze;
+                        lock (_freezeLock)
+                        {
+                            int depth;
+                            if (_freezeDepth.TryGetValue(_hwnd, out depth))
+                            {
+                                _freezeDepth[_hwnd] = depth + 1;
+                                shouldFreeze = false;
+                            }
+                            else
+                            {
+                                _freezeDepth[_hwnd] = 1;
+                                shouldFreeze = true;
+                            }
+                        }
+                        if (shouldFreeze)
+                        {
+                            SendMessage(_hwnd, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+                        }
                     }
                 }
             }
@@ -372,11 +418,28 @@ namespace PureCS.Ui
             {
                 if (_disposed) return;
                 _disposed = true;
-                if (_hwnd != IntPtr.Zero && _control != null && !_control.IsDisposed && IsWindow(_hwnd))
+                if (_hwnd == IntPtr.Zero) return;
+
+                bool shouldUnfreeze;
+                lock (_freezeLock)
+                {
+                    int depth;
+                    if (!_freezeDepth.TryGetValue(_hwnd, out depth) || depth <= 1)
+                    {
+                        _freezeDepth.Remove(_hwnd);
+                        shouldUnfreeze = true;
+                    }
+                    else
+                    {
+                        _freezeDepth[_hwnd] = depth - 1;
+                        shouldUnfreeze = false;
+                    }
+                }
+                if (shouldUnfreeze && _control != null && !_control.IsDisposed && IsWindow(_hwnd))
                 {
                     SendMessage(_hwnd, WM_SETREDRAW, new IntPtr(1), IntPtr.Zero);
                     RedrawWindow(_hwnd, IntPtr.Zero, IntPtr.Zero,
-                        RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME);
+                        RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME);
                 }
             }
         }

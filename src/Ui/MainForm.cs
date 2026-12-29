@@ -75,6 +75,12 @@ namespace PureCS.Ui
         private int _lastDismissedQuickParamTick = 0;
         private string _cleanHotkeyStatusText = "● 未初始化";
         private string _cleanHotkeyStatusLevel = "muted";
+        private bool _cadThemeDirty = false;
+        private bool _jdpaintThemeDirty = false;
+        private string _lastAppliedFontScale = null;
+        private Control _jdpaintHomeControl = null;
+        private System.Reflection.MethodInfo _jdpaintApplyThemeMethod = null;
+        private bool _jdpaintApplyThemeResolved = false;
 
         public event EventHandler<TaskCardActionEventArgs> CadTaskRequested;
         public event EventHandler JdpaintRetryRequested;
@@ -443,14 +449,34 @@ namespace PureCS.Ui
                 _jdpaintHostPanel.Controls.Remove(control);
             }
             Win32WindowHelper.ClearAndDisposeChildren(_jdpaintHostPanel);
+            _jdpaintHomeControl = control;
+            _jdpaintApplyThemeMethod = null;
+            _jdpaintApplyThemeResolved = false;
             if (control != null)
             {
                 control.Dock = DockStyle.Fill;
                 _jdpaintHostPanel.Controls.Add(control);
+                _jdpaintThemeDirty = false;
             }
             else if (_jdpaintPlaceholderLabel != null)
             {
                 _jdpaintHostPanel.Controls.Add(_jdpaintPlaceholderLabel);
+            }
+        }
+
+        private void ApplyJdpaintControlTheme(ThemePalette pal)
+        {
+            if (_jdpaintHomeControl == null || _jdpaintHomeControl.IsDisposed) return;
+            if (!_jdpaintApplyThemeResolved)
+            {
+                _jdpaintApplyThemeMethod = _jdpaintHomeControl.GetType().GetMethod(
+                    "ApplyTheme",
+                    new Type[] { typeof(ThemePalette) });
+                _jdpaintApplyThemeResolved = true;
+            }
+            if (_jdpaintApplyThemeMethod != null)
+            {
+                _jdpaintApplyThemeMethod.Invoke(_jdpaintHomeControl, new object[] { pal });
             }
         }
 
@@ -465,6 +491,17 @@ namespace PureCS.Ui
             _sortToggleBtn.Visible = (norm == PAGE_CUT);
             _resetOrderBtn.Visible = (norm == PAGE_CUT && _cadHomeGrid.EditMode);
             _settings["last_page"] = norm;
+
+            if (norm == PAGE_CUT && _cadThemeDirty)
+            {
+                _cadThemeDirty = false;
+                _cadHomeGrid.ApplyTheme(_pal);
+            }
+            else if (norm == PAGE_SAMECOLOR && _jdpaintThemeDirty)
+            {
+                _jdpaintThemeDirty = false;
+                ApplyJdpaintControlTheme(_pal);
+            }
         }
 
         private void ToggleSortEditMode()
@@ -640,12 +677,16 @@ namespace PureCS.Ui
         public void ApplySettings(Dictionary<string, object> settings, bool saveToDisk)
         {
             if (settings == null) return;
+            bool orderChanged = !AreCardOrdersEqual(_settings, settings);
             _settings = SettingsForm.CloneSettingsDict(settings);
             string theme = GetSettingStr("ui_theme", ThemePalette.ActiveMode);
             string fontScale = GetSettingStr("ui_font_scale", ThemePalette.ActiveFontScale);
             ThemePalette.SetActiveMode(theme);
             ThemePalette.SetActiveFontScale(fontScale);
-            ApplyCardOrderFromSettings();
+            if (orderChanged)
+            {
+                ApplyCardOrderFromSettings();
+            }
             RefreshQuickParamChips();
             if (saveToDisk && _settingsService != null)
             {
@@ -655,6 +696,28 @@ namespace PureCS.Ui
                     SetStatus("参数已应用，但写入磁盘失败。", STATUS_WARNING);
                 }
             }
+        }
+
+        private static System.Collections.IEnumerable ReadRawCardOrder(Dictionary<string, object> dict)
+        {
+            object raw;
+            if (dict != null && dict.TryGetValue("task_card_order", out raw))
+            {
+                return raw as System.Collections.IEnumerable;
+            }
+            return null;
+        }
+
+        private static bool AreCardOrdersEqual(Dictionary<string, object> a, Dictionary<string, object> b)
+        {
+            List<string> oa = SettingsSchema.NormalizeTaskCardOrder(ReadRawCardOrder(a));
+            List<string> ob = SettingsSchema.NormalizeTaskCardOrder(ReadRawCardOrder(b));
+            if (oa.Count != ob.Count) return false;
+            for (int i = 0; i < oa.Count; i++)
+            {
+                if (oa[i] != ob[i]) return false;
+            }
+            return true;
         }
 
         public void RefreshQuickParamChips()
@@ -965,53 +1028,92 @@ namespace PureCS.Ui
         {
             if (IsDisposed) return;
             _pal = palette != null ? palette : ThemePalette.Current;
+            string curFontScale = ThemePalette.ActiveFontScale;
+            bool fontChanged = (_lastAppliedFontScale == null || _lastAppliedFontScale != curFontScale);
+            _lastAppliedFontScale = curFontScale;
+
             using (Win32WindowHelper.FreezeRedraw(this))
             {
-                BackColor = _pal.Bg;
+                SuspendLayout();
+                try
+                {
+                    BackColor = _pal.Bg;
 
-                _headerBar.BackColor = _pal.HeadBg;
-                _logoBox.BackColor = _pal.HeadBg;
-                _logoBox.Invalidate();
-                _titleLabel.ForeColor = _pal.HeadFg;
-                _titleLabel.Font = ThemePalette.CreateFont("header_title", 12.0f, FontStyle.Bold, null);
-                _versionBadge.BackColor = _pal.HeadBadgeBg;
-                _versionBadge.ForeColor = _pal.HeadBadgeFg;
-                _versionBadge.Font = ThemePalette.CreateFont("small", 8.2f, FontStyle.Bold, null);
-                _cadDotLabel.ForeColor = _cadConnected ? _pal.Success : _pal.Muted;
-                _cadDotLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
-                _headerDivider.BackColor = _pal.Divider;
+                    _headerBar.BackColor = _pal.HeadBg;
+                    _logoBox.BackColor = _pal.HeadBg;
+                    _logoBox.Invalidate();
+                    _titleLabel.ForeColor = _pal.HeadFg;
+                    _versionBadge.BackColor = _pal.HeadBadgeBg;
+                    _versionBadge.ForeColor = _pal.HeadBadgeFg;
+                    _cadDotLabel.ForeColor = _cadConnected ? _pal.Success : _pal.Muted;
+                    _headerDivider.BackColor = _pal.Divider;
 
-                StyleHeaderButtons();
+                    StyleHeaderButtons(fontChanged);
 
-                _mainShell.BackColor = _pal.Bg;
-                _pageStackHost.BackColor = _pal.Bg;
-                _jdpaintHostPanel.BackColor = _pal.Bg;
-                _jdpaintPlaceholderLabel.ForeColor = _pal.Muted;
-                _jdpaintPlaceholderLabel.Font = ThemePalette.CreateFont("body", 10.0f, FontStyle.Regular, null);
+                    _mainShell.BackColor = _pal.Bg;
+                    _pageStackHost.BackColor = _pal.Bg;
+                    _jdpaintHostPanel.BackColor = _pal.Bg;
+                    _jdpaintPlaceholderLabel.ForeColor = _pal.Muted;
 
-                _statusDivider.BackColor = _pal.StatusBorder;
-                _statusStrip.BackColor = _pal.StatusBg;
-                _statusTextLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
-                _statusLogHintLabel.ForeColor = _pal.Accent;
-                _statusLogHintLabel.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
-                ApplyStatusBarColors();
+                    _statusDivider.BackColor = _pal.StatusBorder;
+                    _statusStrip.BackColor = _pal.StatusBg;
+                    _statusLogHintLabel.ForeColor = _pal.Accent;
 
-                Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
+                    if (fontChanged)
+                    {
+                        _titleLabel.Font = ThemePalette.CreateFont("header_title", 12.0f, FontStyle.Bold, null);
+                        _versionBadge.Font = ThemePalette.CreateFont("small", 8.2f, FontStyle.Bold, null);
+                        _cadDotLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
+                        _jdpaintPlaceholderLabel.Font = ThemePalette.CreateFont("body", 10.0f, FontStyle.Regular, null);
+                        _statusTextLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
+                        _statusLogHintLabel.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
+                    }
+                    ApplyStatusBarColors();
+
+                    _sideRail.ApplyTheme(_pal);
+                    if (_activePage == PAGE_CUT)
+                    {
+                        _cadHomeGrid.ApplyTheme(_pal);
+                        _cadThemeDirty = false;
+                        _jdpaintThemeDirty = true;
+                    }
+                    else
+                    {
+                        ApplyJdpaintControlTheme(_pal);
+                        _jdpaintThemeDirty = false;
+                        _cadThemeDirty = true;
+                    }
+
+                    Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
+                }
+                finally
+                {
+                    ResumeLayout(false);
+                }
             }
         }
 
         private void StyleHeaderButtons()
         {
+            StyleHeaderButtons(true);
+        }
+
+        private void StyleHeaderButtons(bool updateFonts)
+        {
             bool edit = _cadHomeGrid.EditMode;
             _sortToggleBtn.BackColor = edit ? _pal.Accent : _pal.SurfaceAlt;
             _sortToggleBtn.ForeColor = edit ? _pal.BadgeOnAccentFg : _pal.TextSecondary;
             _sortToggleBtn.FlatAppearance.BorderColor = edit ? _pal.Accent : _pal.CardBorder;
-            _sortToggleBtn.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Bold, null);
 
             _resetOrderBtn.BackColor = _pal.SurfaceAlt;
             _resetOrderBtn.ForeColor = _pal.TextSecondary;
             _resetOrderBtn.FlatAppearance.BorderColor = _pal.CardBorder;
-            _resetOrderBtn.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Regular, null);
+
+            if (updateFonts)
+            {
+                _sortToggleBtn.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Bold, null);
+                _resetOrderBtn.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Regular, null);
+            }
         }
 
         private void ApplyStatusBarColors()

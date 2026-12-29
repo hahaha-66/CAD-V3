@@ -292,6 +292,7 @@ namespace PureCS.Ui
 
         private void OnGlobalThemeChanged(object sender, EventArgs e)
         {
+            if (FindForm() is MainForm) return;
             Win32WindowHelper.PostUiSafe(this, delegate { ApplyTheme(ThemePalette.Current); });
         }
 

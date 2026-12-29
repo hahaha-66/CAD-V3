@@ -40,6 +40,7 @@ try {
     $sources = $sources | Select-Object -Unique
 
     $sources += Get-ChildItem -Path (Join-Path $root "src\Ui") -Filter "*.cs" | ForEach-Object { $_.FullName }
+    $sources += Get-ChildItem -Path (Join-Path $root "src\Ui\Controls") -Filter "*.cs" | ForEach-Object { $_.FullName }
     $sources += Get-ChildItem -Path (Join-Path $root "src\Ui\Jdpaint") -Filter "*.cs" | ForEach-Object { $_.FullName }
 
     Write-Host "=== 1. Compiling $($sources.Count) source files with .NET 2.0 csc.exe /platform:x86 /warn:4 /warnaserror+ ==="

@@ -71,6 +71,9 @@ namespace PureCS.Ui
         private readonly List<string> _pageKeys = new List<string>();
         private readonly List<Panel> _pageHosts = new List<Panel>();
         private readonly bool[] _pageBuilt = new bool[PAGE_COUNT];
+        private readonly bool[] _pageThemeDirty = new bool[PAGE_COUNT];
+        private readonly bool[] _pageFontDirty = new bool[PAGE_COUNT];
+        private string _lastAppliedFontScale = null;
         private readonly List<ColorSwatchBinding> _swatches = new List<ColorSwatchBinding>();
 
         // Shell controls
@@ -598,6 +601,8 @@ namespace PureCS.Ui
                     case 11: BuildPageJdpaintMethod(host); break;
                 }
                 _pageBuilt[index] = true;
+                _pageThemeDirty[index] = false;
+                _pageFontDirty[index] = false;
                 ApplyThemeToContainer(host, _pal);
                 if (index == 8)
                 {
@@ -626,8 +631,41 @@ namespace PureCS.Ui
             {
                 _pageHosts[i].Visible = (i == index);
             }
-            LayoutPageControls(_pageHosts[index]);
-            UpdateNavSelectionVisuals();
+            if (_pageThemeDirty[index] || _pageFontDirty[index])
+            {
+                using (Win32WindowHelper.FreezeRedraw(_pageHosts[index]))
+                {
+                    _pageHosts[index].SuspendLayout();
+                    try
+                    {
+                        if (_pageThemeDirty[index])
+                        {
+                            _pageHosts[index].BackColor = _pal.CardBg;
+                            ApplyThemeToContainer(_pageHosts[index], _pal);
+                            if (index == 8)
+                            {
+                                ApplyCleanHotkeyStatusVisuals();
+                            }
+                            RefreshAllSwatches();
+                            _pageThemeDirty[index] = false;
+                        }
+                        if (_pageFontDirty[index])
+                        {
+                            LayoutPageControls(_pageHosts[index]);
+                            _pageFontDirty[index] = false;
+                        }
+                    }
+                    finally
+                    {
+                        _pageHosts[index].ResumeLayout(false);
+                    }
+                }
+            }
+            else
+            {
+                LayoutPageControls(_pageHosts[index]);
+            }
+            UpdateNavSelectionVisuals(true);
         }
 
         public bool SelectPageByKey(string key)
@@ -646,6 +684,12 @@ namespace PureCS.Ui
 
         private void UpdateNavSelectionVisuals()
         {
+            UpdateNavSelectionVisuals(false);
+        }
+
+        private void UpdateNavSelectionVisuals(bool updateFonts)
+        {
+            Font groupFont = updateFonts ? ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null) : null;
             for (int i = 0; i < _navEntries.Count; i++)
             {
                 NavEntry e = _navEntries[i];
@@ -657,23 +701,30 @@ namespace PureCS.Ui
                     e.NumLabel.ForeColor = _pal.Text;
                     e.TitleLabel.BackColor = _pal.Bg;
                     e.TitleLabel.ForeColor = _pal.Text;
-                    e.NumLabel.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null);
-                    e.TitleLabel.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null);
+                    if (updateFonts)
+                    {
+                        e.NumLabel.Font = groupFont;
+                        e.TitleLabel.Font = groupFont;
+                    }
                     e.AccentBar.Visible = false;
                 }
                 else
                 {
                     Color bg = isSelected ? _pal.CardBg : _pal.Bg;
                     Color fg = isSelected ? _pal.Accent : (e.IsGroup ? _pal.Text : _pal.TextSecondary);
-                    FontStyle style = (isSelected || e.IsGroup) ? FontStyle.Bold : FontStyle.Regular;
-                    float basePt = e.IsGroup ? 9.0f : 8.8f;
                     e.RowPanel.BackColor = bg;
                     e.NumLabel.BackColor = bg;
                     e.NumLabel.ForeColor = fg;
                     e.TitleLabel.BackColor = bg;
                     e.TitleLabel.ForeColor = fg;
-                    e.NumLabel.Font = ThemePalette.CreateFont("small", basePt, style, null);
-                    e.TitleLabel.Font = ThemePalette.CreateFont("small", basePt, style, null);
+                    if (updateFonts)
+                    {
+                        FontStyle style = (isSelected || e.IsGroup) ? FontStyle.Bold : FontStyle.Regular;
+                        float basePt = e.IsGroup ? 9.0f : 8.8f;
+                        Font itemFont = ThemePalette.CreateFont("small", basePt, style, null);
+                        e.NumLabel.Font = itemFont;
+                        e.TitleLabel.Font = itemFont;
+                    }
                     e.AccentBar.BackColor = _pal.Accent;
                     e.AccentBar.Visible = isSelected;
                     e.DirtyDot.BackColor = _pal.Warning;
@@ -898,64 +949,115 @@ namespace PureCS.Ui
         {
             if (IsDisposed) return;
             _pal = palette != null ? palette : ThemePalette.Current;
+            string curFontScale = ThemePalette.ActiveFontScale;
+            bool fontChanged = (_lastAppliedFontScale == null || _lastAppliedFontScale != curFontScale);
+            _lastAppliedFontScale = curFontScale;
+
             using (Win32WindowHelper.FreezeRedraw(this))
             {
-                BackColor = _pal.Bg;
-                _headerBar.BackColor = _pal.HeadBg;
-                _headerTitle.ForeColor = _pal.HeadFg;
-                _headerTitle.Font = ThemePalette.CreateFont("dialog_title", 12.5f, FontStyle.Bold, null);
-                RefreshAutoSaveBadgeColor();
-                _autosaveLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
-                UpdateAutosaveLabelWidth();
-                _headerDivider.BackColor = _pal.Divider;
-
-                _validationBar.BackColor = _pal.DangerSoft;
-                _validationLabel.ForeColor = _pal.Danger;
-                _validationLabel.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null);
-
-                _bodyRow.BackColor = _pal.Bg;
-                _navContainer.BackColor = _pal.Bg;
-                _navSearchBox.BackColor = _pal.InputBg;
-                _navSearchBox.ForeColor = _pal.InputFg;
-                _navScrollPanel.BackColor = _pal.Bg;
-                _navDivider.BackColor = _pal.Divider;
-                _pageStackPanel.BackColor = _pal.CardBg;
-
-                _footerDivider.BackColor = _pal.Divider;
-                _footerBar.BackColor = _pal.HeadBg;
-                StyleActionButton(_resetAllBtn, false);
-                StyleActionButton(_resetTabBtn, false);
-                StyleActionButton(_doneBtn, true);
-
-                UpdateNavSelectionVisuals();
-                for (int i = 0; i < _pageHosts.Count; i++)
+                SuspendLayout();
+                try
                 {
-                    _pageHosts[i].BackColor = _pal.CardBg;
-                    if (_pageBuilt[i])
+                    BackColor = _pal.Bg;
+                    _headerBar.BackColor = _pal.HeadBg;
+                    _headerTitle.ForeColor = _pal.HeadFg;
+                    if (fontChanged)
                     {
-                        ApplyThemeToContainer(_pageHosts[i], _pal);
-                        if (i == 8)
-                        {
-                            ApplyCleanHotkeyStatusVisuals();
-                        }
-                        LayoutPageControls(_pageHosts[i]);
+                        _headerTitle.Font = ThemePalette.CreateFont("dialog_title", 12.5f, FontStyle.Bold, null);
+                        _autosaveLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
+                        UpdateAutosaveLabelWidth();
+                        _validationLabel.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null);
                     }
+                    RefreshAutoSaveBadgeColor();
+                    _headerDivider.BackColor = _pal.Divider;
+
+                    _validationBar.BackColor = _pal.DangerSoft;
+                    _validationLabel.ForeColor = _pal.Danger;
+
+                    _bodyRow.BackColor = _pal.Bg;
+                    _navContainer.BackColor = _pal.Bg;
+                    _navSearchBox.BackColor = _pal.InputBg;
+                    _navSearchBox.ForeColor = _pal.InputFg;
+                    _navScrollPanel.BackColor = _pal.Bg;
+                    _navDivider.BackColor = _pal.Divider;
+                    _pageStackPanel.BackColor = _pal.CardBg;
+
+                    _footerDivider.BackColor = _pal.Divider;
+                    _footerBar.BackColor = _pal.HeadBg;
+                    StyleActionButton(_resetAllBtn, false);
+                    StyleActionButton(_resetTabBtn, false);
+                    StyleActionButton(_doneBtn, true);
+
+                    UpdateNavSelectionVisuals(fontChanged);
+                    for (int i = 0; i < _pageHosts.Count; i++)
+                    {
+                        if (!_pageBuilt[i]) continue;
+                        if (i == _currentPageIndex)
+                        {
+                            _pageHosts[i].BackColor = _pal.CardBg;
+                            ApplyThemeToContainer(_pageHosts[i], _pal);
+                            if (i == 8)
+                            {
+                                ApplyCleanHotkeyStatusVisuals();
+                            }
+                            if (fontChanged)
+                            {
+                                LayoutPageControls(_pageHosts[i]);
+                                _pageFontDirty[i] = false;
+                            }
+                            _pageThemeDirty[i] = false;
+                        }
+                        else
+                        {
+                            _pageThemeDirty[i] = true;
+                            if (fontChanged)
+                            {
+                                _pageFontDirty[i] = true;
+                            }
+                        }
+                    }
+                    RefreshAllSwatches();
+                    Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
                 }
-                RefreshAllSwatches();
-                Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
+                finally
+                {
+                    ResumeLayout(false);
+                }
             }
         }
 
         public void RefreshFonts()
         {
             if (IsDisposed) return;
-            _headerTitle.Font = ThemePalette.CreateFont("dialog_title", 12.5f, FontStyle.Bold, null);
-            _autosaveLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
-            UpdateAutosaveLabelWidth();
-            UpdateNavSelectionVisuals();
-            if (_currentPageIndex >= 0 && _currentPageIndex < _pageHosts.Count && _pageBuilt[_currentPageIndex])
+            _lastAppliedFontScale = ThemePalette.ActiveFontScale;
+            using (Win32WindowHelper.FreezeRedraw(this))
             {
-                LayoutPageControls(_pageHosts[_currentPageIndex]);
+                SuspendLayout();
+                try
+                {
+                    _headerTitle.Font = ThemePalette.CreateFont("dialog_title", 12.5f, FontStyle.Bold, null);
+                    _autosaveLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
+                    _validationLabel.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null);
+                    UpdateAutosaveLabelWidth();
+                    UpdateNavSelectionVisuals(true);
+                    for (int i = 0; i < _pageHosts.Count; i++)
+                    {
+                        if (!_pageBuilt[i]) continue;
+                        if (i == _currentPageIndex)
+                        {
+                            LayoutPageControls(_pageHosts[i]);
+                            _pageFontDirty[i] = false;
+                        }
+                        else
+                        {
+                            _pageFontDirty[i] = true;
+                        }
+                    }
+                }
+                finally
+                {
+                    ResumeLayout(false);
+                }
             }
         }
 

@@ -21,6 +21,7 @@ try {
     $sources += (Join-Path $root "src\App\SettingsService.cs")
     $sources += (Join-Path $root "src\App\AppStateMachine.cs")
     $sources += Get-ChildItem -Path (Join-Path $root "src\Ui") -Filter "*.cs" | ForEach-Object { $_.FullName }
+    $sources += Get-ChildItem -Path (Join-Path $root "src\Ui\Controls") -Filter "*.cs" | ForEach-Object { $_.FullName }
 
     Write-Host "=== 1. Compiling $($sources.Count) source files with .NET 2.0 csc.exe /warn:4 /warnaserror+ ==="
     $compileArgs = @(
@@ -54,7 +55,7 @@ try {
     }
 
     Write-Host "=== 3. Static boundary & line-count checks ==="
-    $uiFiles = Get-ChildItem -Path (Join-Path $root "src\Ui") -Filter "*.cs"
+    $uiFiles = @(Get-ChildItem -Path (Join-Path $root "src\Ui") -Filter "*.cs") + @(Get-ChildItem -Path (Join-Path $root "src\Ui\Controls") -Filter "*.cs")
     $forbidden = @(
         "Autodesk\.AutoCAD",
         "PureCS\.Infra\.Cad",

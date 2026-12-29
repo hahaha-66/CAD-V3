@@ -1,0 +1,418 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+namespace PureCS.Ui
+{
+    internal static class ModernInputDraw
+    {
+        public const TextFormatFlags LeftFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
+            TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
+        public const TextFormatFlags CenterFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+            TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
+
+        public static Color OuterBg(Control c, ThemePalette pal)
+        {
+            return (c.Parent != null && c.Parent.BackColor.A == 255) ? c.Parent.BackColor : pal.Bg;
+        }
+
+        public static void FillOuter(Graphics g, Control c, ThemePalette pal)
+        {
+            using (SolidBrush br = new SolidBrush(OuterBg(c, pal)))
+            {
+                g.FillRectangle(br, c.ClientRectangle);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Modern rounded CheckBox inheriting native CheckBox for full WinForms compatibility.
+    /// Draws a 15x15 rounded box with pure GDI+ checkmark (zero Unicode glyph risk).
+    /// </summary>
+    public class ModernCheckBox : CheckBox
+    {
+        private ThemePalette _pal;
+        private bool _hovered;
+
+        public ModernCheckBox()
+        {
+            _pal = ThemePalette.Current;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            DoubleBuffered = true;
+            AutoSize = false;
+            Height = 24;
+            Cursor = Cursors.Hand;
+        }
+
+        public void ApplyTheme(ThemePalette pal)
+        {
+            _pal = pal != null ? pal : ThemePalette.Current;
+            ForeColor = _pal.Text;
+            Invalidate();
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hovered = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hovered = false; Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs pevent)
+        {
+            Graphics g = pevent.Graphics;
+            ThemePalette pal = _pal != null ? _pal : ThemePalette.Current;
+            ModernInputDraw.FillOuter(g, this, pal);
+
+            SmoothingMode oldSmooth = g.SmoothingMode;
+            System.Drawing.Text.TextRenderingHint oldHint = g.TextRenderingHint;
+            UiDrawHelper.ConfigureHighQuality(g);
+            try
+            {
+                int boxSize = 15;
+                Rectangle boxRect = new Rectangle(1, (Height - boxSize) / 2, boxSize, boxSize);
+                bool isChecked = (CheckState != CheckState.Unchecked);
+                Color fill = !Enabled ? pal.SurfaceAlt : (isChecked ? pal.Accent : pal.InputBg);
+                Color border = !Enabled ? pal.Divider : (isChecked || _hovered || Focused ? pal.Accent : pal.BorderStrong);
+
+                UiDrawHelper.FillRoundedRect(g, fill, boxRect, 4);
+                UiDrawHelper.DrawRoundedRect(g, border, boxRect, 4, 1.0f);
+                if (CheckState == CheckState.Checked)
+                {
+                    UiDrawHelper.DrawCheckMark(g, boxRect, pal.BadgeOnAccentFg);
+                }
+                else if (CheckState == CheckState.Indeterminate)
+                {
+                    Rectangle bar = new Rectangle(boxRect.X + 4, boxRect.Y + boxRect.Height / 2 - 1, boxRect.Width - 8, 2);
+                    using (SolidBrush bb = new SolidBrush(pal.BadgeOnAccentFg)) { g.FillRectangle(bb, bar); }
+                }
+                Rectangle txtRect = new Rectangle(boxSize + 8, 0, Math.Max(4, Width - boxSize - 10), Height);
+                TextRenderer.DrawText(g, Text ?? "", Font, txtRect, Enabled ? pal.Text : pal.Hint, ModernInputDraw.LeftFlags);
+            }
+            finally
+            {
+                g.TextRenderingHint = oldHint;
+                g.SmoothingMode = oldSmooth;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Modern dual-ring RadioButton inheriting native RadioButton.
+    /// </summary>
+    public class ModernRadioButton : RadioButton
+    {
+        private ThemePalette _pal;
+        private bool _hovered;
+
+        public ModernRadioButton()
+        {
+            _pal = ThemePalette.Current;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            DoubleBuffered = true;
+            AutoSize = false;
+            Height = 24;
+            Cursor = Cursors.Hand;
+        }
+
+        public void ApplyTheme(ThemePalette pal)
+        {
+            _pal = pal != null ? pal : ThemePalette.Current;
+            ForeColor = _pal.Text;
+            Invalidate();
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hovered = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hovered = false; Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs pevent)
+        {
+            Graphics g = pevent.Graphics;
+            ThemePalette pal = _pal != null ? _pal : ThemePalette.Current;
+            ModernInputDraw.FillOuter(g, this, pal);
+
+            SmoothingMode oldSmooth = g.SmoothingMode;
+            System.Drawing.Text.TextRenderingHint oldHint = g.TextRenderingHint;
+            UiDrawHelper.ConfigureHighQuality(g);
+            try
+            {
+                int sz = 15;
+                Rectangle outer = new Rectangle(1, (Height - sz) / 2, sz, sz);
+                Color ring = !Enabled ? pal.Divider : (Checked || _hovered || Focused ? pal.Accent : pal.BorderStrong);
+                using (SolidBrush fb = new SolidBrush(!Enabled ? pal.SurfaceAlt : pal.InputBg))
+                using (Pen rp = new Pen(ring, Checked ? 1.5f : 1.0f))
+                {
+                    g.FillEllipse(fb, outer);
+                    g.DrawEllipse(rp, outer);
+                }
+                if (Checked)
+                {
+                    using (SolidBrush ib = new SolidBrush(Enabled ? pal.Accent : pal.Hint))
+                    {
+                        g.FillEllipse(ib, outer.X + 4, outer.Y + 4, sz - 8, sz - 8);
+                    }
+                }
+                Rectangle txtRect = new Rectangle(sz + 8, 0, Math.Max(4, Width - sz - 10), Height);
+                TextRenderer.DrawText(g, Text ?? "", Font, txtRect, Enabled ? pal.Text : pal.Hint, ModernInputDraw.LeftFlags);
+            }
+            finally
+            {
+                g.TextRenderingHint = oldHint;
+                g.SmoothingMode = oldSmooth;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Flat owner-drawn ComboBox keeping native dropdown list, wheel, and keyboard handling.
+    /// Paints crisp rounded border and vector chevron over WM_PAINT.
+    /// </summary>
+    public class ModernComboBox : ComboBox
+    {
+        private const int WM_PAINT = 0x000F;
+        private ThemePalette _pal;
+        private bool _hovered;
+
+        public ModernComboBox()
+        {
+            _pal = ThemePalette.Current;
+            DrawMode = DrawMode.OwnerDrawFixed;
+            FlatStyle = FlatStyle.Flat;
+            ItemHeight = 22;
+            DropDownStyle = ComboBoxStyle.DropDownList;
+            BackColor = _pal.InputBg;
+            ForeColor = _pal.InputFg;
+        }
+
+        public void ApplyTheme(ThemePalette pal)
+        {
+            _pal = pal != null ? pal : ThemePalette.Current;
+            BackColor = _pal.InputBg;
+            ForeColor = _pal.InputFg;
+            Invalidate();
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hovered = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hovered = false; Invalidate(); }
+
+        protected override void OnDrawItem(DrawItemEventArgs e)
+        {
+            ThemePalette pal = _pal != null ? _pal : ThemePalette.Current;
+            if (e.Index < 0 || e.Index >= Items.Count)
+            {
+                using (SolidBrush br = new SolidBrush(pal.InputBg)) { e.Graphics.FillRectangle(br, e.Bounds); }
+                return;
+            }
+            bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            using (SolidBrush br = new SolidBrush(selected ? pal.AccentSoft : pal.InputBg))
+            {
+                e.Graphics.FillRectangle(br, e.Bounds);
+            }
+            Color fg = !Enabled ? pal.Hint : (selected ? pal.RailActFg : pal.InputFg);
+            Rectangle txtRect = new Rectangle(e.Bounds.X + 7, e.Bounds.Y, Math.Max(4, e.Bounds.Width - 14), e.Bounds.Height);
+            TextRenderer.DrawText(e.Graphics, GetItemText(Items[e.Index]), Font, txtRect, fg, ModernInputDraw.LeftFlags);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == WM_PAINT && IsHandleCreated && !IsDisposed && Width > 6 && Height > 6)
+            {
+                ThemePalette pal = _pal != null ? _pal : ThemePalette.Current;
+                Color bg = Enabled ? pal.InputBg : pal.SurfaceAlt;
+                Color bd = !Enabled ? pal.Divider : ((Focused || DroppedDown || _hovered) ? pal.Accent : pal.CardBorder);
+                using (Graphics g = Graphics.FromHwnd(Handle))
+                {
+                    UiDrawHelper.ConfigureHighQuality(g);
+                    ModernInputDraw.FillOuter(g, this, pal);
+                    Rectangle box = new Rectangle(0, 0, Width - 1, Height - 1);
+                    UiDrawHelper.FillRoundedRect(g, bg, box, 6);
+                    UiDrawHelper.DrawRoundedRect(g, bd, box, 6, 1.0f);
+
+                    int arrowW = 24;
+                    string txt = SelectedIndex >= 0 && SelectedIndex < Items.Count ? GetItemText(Items[SelectedIndex]) : (Text ?? "");
+                    Rectangle txtRect = new Rectangle(8, 0, Math.Max(4, Width - arrowW - 8), Height);
+                    TextRenderer.DrawText(g, txt, Font, txtRect, Enabled ? pal.InputFg : pal.Hint, ModernInputDraw.LeftFlags);
+                    UiDrawHelper.DrawChevronDown(g, new Rectangle(Width - arrowW, 0, arrowW, Height), Enabled ? pal.Muted : pal.Hint);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Rounded single-pixel focus-bordered host wrapping a borderless TextBox and optional unit suffix.
+    /// </summary>
+    public class ModernTextBoxHost : Panel
+    {
+        private readonly TextBox _inner;
+        private readonly Label _unitLabel;
+        private ThemePalette _pal;
+        private int _cornerRadius = 6;
+        private bool _innerFocused;
+
+        public ModernTextBoxHost()
+        {
+            _pal = ThemePalette.Current;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            DoubleBuffered = true;
+            Padding = new Padding(8, 5, 8, 5);
+            Height = 30;
+            Cursor = Cursors.IBeam;
+
+            _inner = new TextBox();
+            _inner.BorderStyle = BorderStyle.None;
+            _inner.Dock = DockStyle.Fill;
+            _inner.GotFocus += delegate { _innerFocused = true; Invalidate(); };
+            _inner.LostFocus += delegate { _innerFocused = false; Invalidate(); };
+
+            _unitLabel = new Label();
+            _unitLabel.Dock = DockStyle.Right;
+            _unitLabel.AutoSize = true;
+            _unitLabel.TextAlign = ContentAlignment.MiddleRight;
+            _unitLabel.Padding = new Padding(6, 0, 0, 0);
+            _unitLabel.Visible = false;
+            _unitLabel.Cursor = Cursors.IBeam;
+            _unitLabel.Click += delegate { _inner.Focus(); };
+
+            Controls.Add(_inner);
+            Controls.Add(_unitLabel);
+            ApplyTheme(_pal);
+        }
+
+        public TextBox InnerTextBox { get { return _inner; } }
+        public int CornerRadius { get { return _cornerRadius; } set { _cornerRadius = value < 0 ? 0 : value; Invalidate(); } }
+        public override string Text { get { return _inner.Text; } set { _inner.Text = value ?? ""; } }
+
+        public string UnitText
+        {
+            get { return _unitLabel.Text; }
+            set { string val = value ?? ""; _unitLabel.Text = val; _unitLabel.Visible = val.Length > 0; }
+        }
+
+        public void ApplyTheme(ThemePalette pal)
+        {
+            _pal = pal != null ? pal : ThemePalette.Current;
+            Color bg = Enabled ? _pal.InputBg : _pal.SurfaceAlt;
+            BackColor = bg;
+            _inner.BackColor = bg;
+            _inner.ForeColor = Enabled ? _pal.InputFg : _pal.Hint;
+            _unitLabel.BackColor = bg;
+            _unitLabel.ForeColor = _pal.Muted;
+            Invalidate();
+        }
+
+        protected override void OnClick(EventArgs e) { base.OnClick(e); _inner.Focus(); }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            _inner.Enabled = Enabled;
+            ApplyTheme(_pal);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            ThemePalette pal = _pal != null ? _pal : ThemePalette.Current;
+            ModernInputDraw.FillOuter(e.Graphics, this, pal);
+            UiDrawHelper.ConfigureHighQuality(e.Graphics);
+            Rectangle box = new Rectangle(0, 0, Math.Max(1, Width - 1), Math.Max(1, Height - 1));
+            UiDrawHelper.FillRoundedRect(e.Graphics, Enabled ? pal.InputBg : pal.SurfaceAlt, box, _cornerRadius);
+            Color bd = !Enabled ? pal.Divider : (_innerFocused ? pal.Accent : pal.CardBorder);
+            UiDrawHelper.DrawRoundedRect(e.Graphics, bd, box, _cornerRadius, 1.0f);
+        }
+    }
+
+    /// <summary>
+    /// Flat TabControl with owner-drawn headers and bottom accent indicator bar.
+    /// Keeps native TabPages collection, click hit-testing, and keyboard navigation.
+    /// </summary>
+    public class ModernTabControl : TabControl
+    {
+        private ThemePalette _pal;
+        private int _hoverIndex = -1;
+
+        public ModernTabControl()
+        {
+            _pal = ThemePalette.Current;
+            DrawMode = TabDrawMode.OwnerDrawFixed;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            DoubleBuffered = true;
+            Padding = new Point(14, 6);
+            ItemSize = new Size(0, 32);
+        }
+
+        public void ApplyTheme(ThemePalette pal)
+        {
+            _pal = pal != null ? pal : ThemePalette.Current;
+            for (int i = 0; i < TabPages.Count; i++)
+            {
+                TabPages[i].BackColor = _pal.CardBg;
+                TabPages[i].ForeColor = _pal.Text;
+            }
+            Invalidate();
+        }
+
+        protected override void OnSelectedIndexChanged(EventArgs e) { base.OnSelectedIndexChanged(e); Invalidate(); }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            int hit = -1;
+            for (int i = 0; i < TabCount; i++)
+            {
+                if (GetTabRect(i).Contains(e.Location)) { hit = i; break; }
+            }
+            if (hit != _hoverIndex) { _hoverIndex = hit; Invalidate(); }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (_hoverIndex != -1) { _hoverIndex = -1; Invalidate(); }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            ThemePalette pal = _pal != null ? _pal : ThemePalette.Current;
+            using (SolidBrush bgBr = new SolidBrush(pal.Bg)) { g.FillRectangle(bgBr, ClientRectangle); }
+            if (TabCount <= 0) return;
+
+            int stripH = GetTabRect(0).Bottom + 1;
+            using (SolidBrush stripBr = new SolidBrush(pal.HeadBg)) { g.FillRectangle(stripBr, 0, 0, Width, stripH); }
+            using (Pen divPen = new Pen(pal.Divider, 1.0f)) { g.DrawLine(divPen, 0, stripH, Width, stripH); }
+
+            UiDrawHelper.ConfigureHighQuality(g);
+            for (int i = 0; i < TabCount; i++)
+            {
+                Rectangle r = GetTabRect(i);
+                bool active = (i == SelectedIndex);
+                bool hot = (i == _hoverIndex);
+                using (SolidBrush tb = new SolidBrush(active ? pal.CardBg : (hot ? pal.SurfaceHover : pal.HeadBg)))
+                {
+                    g.FillRectangle(tb, r);
+                }
+                TextRenderer.DrawText(g, TabPages[i].Text, Font, r, active ? pal.Accent : (hot ? pal.Text : pal.Muted), ModernInputDraw.CenterFlags);
+                if (active)
+                {
+                    using (SolidBrush ab = new SolidBrush(pal.Accent))
+                    {
+                        g.FillRectangle(ab, r.X + 8, r.Bottom - 2, Math.Max(8, r.Width - 16), 3);
+                    }
+                }
+            }
+
+            Rectangle pageRect = DisplayRectangle;
+            int fx = Math.Max(0, pageRect.X - 1);
+            int fy = Math.Max(stripH, pageRect.Y - 1);
+            Rectangle frame = new Rectangle(fx, fy, Math.Max(1, Width - fx - 1), Math.Max(1, Height - fy - 1));
+            using (SolidBrush bodyBr = new SolidBrush(pal.CardBg))
+            using (Pen bodyPen = new Pen(pal.CardBorder, 1.0f))
+            {
+                g.FillRectangle(bodyBr, frame);
+                g.DrawRectangle(bodyPen, frame);
+            }
+        }
+    }
+}

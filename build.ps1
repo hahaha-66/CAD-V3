@@ -334,6 +334,7 @@ foreach ($relativeFile in $hostExplicitFiles) {
 $hostMoreDirs = @(
     "src\Jdpaint",
     "src\Ui",
+    "src\Ui\Controls",
     "src\Ui\Jdpaint",
     "src\App\Host"
 )

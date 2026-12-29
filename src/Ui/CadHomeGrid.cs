@@ -296,25 +296,37 @@ namespace PureCS.Ui
         {
             if (IsDisposed) return;
             _pal = palette != null ? palette : ThemePalette.Current;
-            BackColor = _pal.Bg;
-            _gridHost.BackColor = _pal.Bg;
-            _runDivider.BackColor = _pal.Divider;
-            _runBar.BackColor = _pal.StatusBg;
-            _runStatusLabel.ForeColor = _runningTaskId != null ? _pal.RunningFg : _pal.Muted;
-
-            _cancelButton.BackColor = _pal.DangerSoft;
-            _cancelButton.ForeColor = _pal.Danger;
-            _cancelButton.FlatAppearance.BorderColor = _pal.DangerBorder;
-            _cancelButton.FlatAppearance.MouseOverBackColor = _pal.Danger;
-
-            foreach (KeyValuePair<string, TaskCardControl> kv in _cardsById)
+            using (Win32WindowHelper.FreezeRedraw(this))
             {
-                kv.Value.ApplyTheme(_pal);
+                SuspendLayout();
+                try
+                {
+                    BackColor = _pal.Bg;
+                    _gridHost.BackColor = _pal.Bg;
+                    _runDivider.BackColor = _pal.Divider;
+                    _runBar.BackColor = _pal.StatusBg;
+                    _runStatusLabel.ForeColor = _runningTaskId != null ? _pal.RunningFg : _pal.Muted;
+
+                    _cancelButton.BackColor = _pal.DangerSoft;
+                    _cancelButton.ForeColor = _pal.Danger;
+                    _cancelButton.FlatAppearance.BorderColor = _pal.DangerBorder;
+                    _cancelButton.FlatAppearance.MouseOverBackColor = _pal.Danger;
+
+                    foreach (KeyValuePair<string, TaskCardControl> kv in _cardsById)
+                    {
+                        kv.Value.ApplyTheme(_pal);
+                    }
+                }
+                finally
+                {
+                    ResumeLayout(false);
+                }
             }
         }
 
         private void OnGlobalThemeChanged(object sender, EventArgs e)
         {
+            if (FindForm() is MainForm) return;
             Win32WindowHelper.PostUiSafe(this, delegate { ApplyTheme(ThemePalette.Current); });
         }
 

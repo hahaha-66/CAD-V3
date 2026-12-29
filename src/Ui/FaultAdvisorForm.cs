@@ -66,6 +66,7 @@ namespace PureCS.Ui
     public sealed class FaultAdvisorForm : Form
     {
         private ThemePalette _pal;
+        private string _lastAppliedFontScale = null;
         private readonly float _dpiScale;
         private FaultAdvice _advice;
         private bool _pinned = false;
@@ -635,67 +636,83 @@ namespace PureCS.Ui
         {
             if (IsDisposed) return;
             _pal = palette != null ? palette : ThemePalette.Current;
+            string curFontScale = ThemePalette.ActiveFontScale;
+            bool fontChanged = (_lastAppliedFontScale == null || _lastAppliedFontScale != curFontScale);
 
-            Color sevBar = IsDangerSeverity() ? _pal.Danger : (IsInfoSeverity() ? _pal.Accent : _pal.Warning);
-            Color sevSoft = IsDangerSeverity() ? _pal.DangerSoft : (IsInfoSeverity() ? _pal.InfoSoft : _pal.WarningSoft);
-            Color sevBorder = IsDangerSeverity() ? _pal.DangerBorder : (IsInfoSeverity() ? _pal.InfoBorder : _pal.WarningBorder);
+            using (Win32WindowHelper.FreezeRedraw(this))
+            {
+                SuspendLayout();
+                try
+                {
+                    Color sevBar = IsDangerSeverity() ? _pal.Danger : (IsInfoSeverity() ? _pal.Accent : _pal.Warning);
+                    Color sevSoft = IsDangerSeverity() ? _pal.DangerSoft : (IsInfoSeverity() ? _pal.InfoSoft : _pal.WarningSoft);
+                    Color sevBorder = IsDangerSeverity() ? _pal.DangerBorder : (IsInfoSeverity() ? _pal.InfoBorder : _pal.WarningBorder);
 
-            BackColor = _pal.Bg;
-            _severityBar.BackColor = sevBar;
-            _headerPanel.BackColor = _pal.CardBg;
-            _titleLabel.ForeColor = _pal.Text;
-            _codeBadge.BackColor = sevSoft;
-            _codeBadge.ForeColor = sevBar;
-            _headerDivider.BackColor = _pal.Divider;
+                    BackColor = _pal.Bg;
+                    _severityBar.BackColor = sevBar;
+                    _headerPanel.BackColor = _pal.CardBg;
+                    _titleLabel.ForeColor = _pal.Text;
+                    _codeBadge.BackColor = sevSoft;
+                    _codeBadge.ForeColor = sevBar;
+                    _headerDivider.BackColor = _pal.Divider;
 
-            _ctxStrip.BackColor = _pal.StatusBg;
-            _ctxLabel.ForeColor = _pal.TextSecondary;
-            _safeLabel.ForeColor = _pal.Success;
-            _ctxDivider.BackColor = _pal.Divider;
+                    _ctxStrip.BackColor = _pal.StatusBg;
+                    _ctxLabel.ForeColor = _pal.TextSecondary;
+                    _safeLabel.ForeColor = _pal.Success;
+                    _ctxDivider.BackColor = _pal.Divider;
 
-            _bodyPanel.BackColor = _pal.Bg;
-            _reasonBox.BackColor = sevSoft;
-            _reasonBox.Padding = new Padding(1);
-            _reasonBox.Tag = sevBorder;
-            _reasonStripe.BackColor = sevBar;
-            _reasonIcon.ForeColor = sevBar;
-            _reasonText.ForeColor = _pal.Text;
+                    _bodyPanel.BackColor = _pal.Bg;
+                    _reasonBox.BackColor = sevSoft;
+                    _reasonBox.Padding = new Padding(1);
+                    _reasonBox.Tag = sevBorder;
+                    _reasonStripe.BackColor = sevBar;
+                    _reasonIcon.ForeColor = sevBar;
+                    _reasonText.ForeColor = _pal.Text;
 
-            _itemsHeader.ForeColor = _pal.PanelFg;
-            _itemsOuter.BackColor = _pal.CardBorder;
-            _itemsFlow.BackColor = _pal.Divider;
+                    _itemsHeader.ForeColor = _pal.PanelFg;
+                    _itemsOuter.BackColor = _pal.CardBorder;
+                    _itemsFlow.BackColor = _pal.Divider;
 
-            ApplyItemRowTheme(_itemsFlow);
+                    ApplyItemRowTheme(_itemsFlow);
 
-            _stepsHeader.ForeColor = _pal.PanelFg;
-            _stepsCard.BackColor = _pal.CardBg;
-            ApplyStepTheme(_stepsCard);
+                    _stepsHeader.ForeColor = _pal.PanelFg;
+                    _stepsCard.BackColor = _pal.CardBg;
+                    ApplyStepTheme(_stepsCard);
 
-            _techWrap.BackColor = _pal.Bg;
-            _techToggleBtn.BackColor = _pal.Bg;
-            _techToggleBtn.ForeColor = _pal.Muted;
-            _techPanel.BackColor = _pal.CardBorder;
-            _techTextBox.BackColor = _pal.SurfaceAlt;
-            _techTextBox.ForeColor = _pal.TextSecondary;
+                    _techWrap.BackColor = _pal.Bg;
+                    _techToggleBtn.BackColor = _pal.Bg;
+                    _techToggleBtn.ForeColor = _pal.Muted;
+                    _techPanel.BackColor = _pal.CardBorder;
+                    _techTextBox.BackColor = _pal.SurfaceAlt;
+                    _techTextBox.ForeColor = _pal.TextSecondary;
 
-            _footerDivider.BackColor = _pal.Divider;
-            _footerBar.BackColor = _pal.HeadBg;
+                    _footerDivider.BackColor = _pal.Divider;
+                    _footerBar.BackColor = _pal.HeadBg;
 
-            _primaryBtn.BackColor = _pal.Accent;
-            _primaryBtn.ForeColor = _pal.BadgeOnAccentFg;
-            _primaryBtn.FlatAppearance.BorderColor = _pal.Accent;
+                    _primaryBtn.BackColor = _pal.Accent;
+                    _primaryBtn.ForeColor = _pal.BadgeOnAccentFg;
+                    _primaryBtn.FlatAppearance.BorderColor = _pal.Accent;
 
-            _retryBtn.BackColor = _pal.Success;
-            _retryBtn.ForeColor = _pal.BadgeOnAccentFg;
-            _retryBtn.FlatAppearance.BorderColor = _pal.SuccessBorder;
+                    _retryBtn.BackColor = _pal.Success;
+                    _retryBtn.ForeColor = _pal.BadgeOnAccentFg;
+                    _retryBtn.FlatAppearance.BorderColor = _pal.SuccessBorder;
 
-            _closeBtn.BackColor = _primaryBtn.Visible ? _pal.SurfaceAlt : _pal.Accent;
-            _closeBtn.ForeColor = _primaryBtn.Visible ? _pal.TextSecondary : _pal.BadgeOnAccentFg;
-            _closeBtn.FlatAppearance.BorderColor = _primaryBtn.Visible ? _pal.CardBorder : _pal.Accent;
+                    _closeBtn.BackColor = _primaryBtn.Visible ? _pal.SurfaceAlt : _pal.Accent;
+                    _closeBtn.ForeColor = _primaryBtn.Visible ? _pal.TextSecondary : _pal.BadgeOnAccentFg;
+                    _closeBtn.FlatAppearance.BorderColor = _primaryBtn.Visible ? _pal.CardBorder : _pal.Accent;
 
-            SyncPinVisual();
-            RefreshFonts();
-            Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
+                    SyncPinVisual();
+                    if (fontChanged)
+                    {
+                        RefreshFonts();
+                    }
+                    Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
+                }
+                finally
+                {
+                    ResumeLayout(false);
+                }
+            }
         }
 
         private void ApplyItemRowTheme(Control root)
@@ -733,6 +750,7 @@ namespace PureCS.Ui
         public void RefreshFonts()
         {
             if (IsDisposed) return;
+            _lastAppliedFontScale = ThemePalette.ActiveFontScale;
             _titleLabel.Font = ThemePalette.CreateFont("dialog_title", 12.0f, FontStyle.Bold, null);
             _codeBadge.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
             _pinButton.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);

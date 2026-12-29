@@ -34,6 +34,7 @@ namespace PureCS.Ui
         private readonly Timer _clearConfirmTimer;
 
         private ThemePalette _pal;
+        private string _lastAppliedFontScale = null;
         private readonly float _dpiScale;
         private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
         private string _activeLevel = LEVEL_ALL;
@@ -926,53 +927,69 @@ namespace PureCS.Ui
         {
             if (IsDisposed) return;
             _pal = palette != null ? palette : ThemePalette.Current;
+            string curFontScale = ThemePalette.ActiveFontScale;
+            bool fontChanged = (_lastAppliedFontScale == null || _lastAppliedFontScale != curFontScale);
 
-            BackColor = _pal.Bg;
-            _cardContainer.BackColor = _pal.CardBorder;
-            _headBar.BackColor = _pal.HeadBg;
-            _headTitle.ForeColor = _pal.BrandBlue;
-            _headHint.ForeColor = _pal.Hint;
-            _headDivider.BackColor = _pal.Divider;
+            using (Win32WindowHelper.FreezeRedraw(this))
+            {
+                SuspendLayout();
+                try
+                {
+                    BackColor = _pal.Bg;
+                    _cardContainer.BackColor = _pal.CardBorder;
+                    _headBar.BackColor = _pal.HeadBg;
+                    _headTitle.ForeColor = _pal.BrandBlue;
+                    _headHint.ForeColor = _pal.Hint;
+                    _headDivider.BackColor = _pal.Divider;
 
-            _toolBar.BackColor = _pal.CardBg;
-            _topToolRow.BackColor = _pal.CardBg;
-            _searchRow.BackColor = _pal.CardBg;
-            _searchLbl.ForeColor = _pal.Muted;
-            _searchBox.BackColor = _pal.InputBg;
-            _searchBox.ForeColor = _pal.InputFg;
-            _searchCountLbl.ForeColor = _pal.Muted;
-            _zoomLbl.ForeColor = _pal.Muted;
+                    _toolBar.BackColor = _pal.CardBg;
+                    _topToolRow.BackColor = _pal.CardBg;
+                    _searchRow.BackColor = _pal.CardBg;
+                    _searchLbl.ForeColor = _pal.Muted;
+                    _searchBox.BackColor = _pal.InputBg;
+                    _searchBox.ForeColor = _pal.InputFg;
+                    _searchCountLbl.ForeColor = _pal.Muted;
+                    _zoomLbl.ForeColor = _pal.Muted;
 
-            _logBox.BackColor = _pal.LogBg;
-            _logBox.ForeColor = _pal.LogFg;
-            _logBox.Parent.BackColor = _pal.CardBg;
+                    _logBox.BackColor = _pal.LogBg;
+                    _logBox.ForeColor = _pal.LogFg;
+                    _logBox.Parent.BackColor = _pal.CardBg;
 
-            _detailPanel.BackColor = _pal.CardBg;
-            _detailTitle.ForeColor = _pal.BrandBlue;
-            _detailText.ForeColor = _pal.Text;
+                    _detailPanel.BackColor = _pal.CardBg;
+                    _detailTitle.ForeColor = _pal.BrandBlue;
+                    _detailText.ForeColor = _pal.Text;
 
-            _statusBar.BackColor = _pal.HeadBg;
-            _statusLeft.ForeColor = _pal.Muted;
-            _statusRight.ForeColor = _pal.BrandBlue;
+                    _statusBar.BackColor = _pal.HeadBg;
+                    _statusLeft.ForeColor = _pal.Muted;
+                    _statusRight.ForeColor = _pal.BrandBlue;
 
-            StyleNeutralButton(_closeBtn, _pal.TextSecondary);
-            if (!_clearArmed) StyleNeutralButton(_clearBtn, _pal.Muted);
-            StyleNeutralButton(_copyAllBtn, _pal.Text);
-            StyleNeutralButton(_copyLastBtn, _pal.Text);
-            StyleNeutralButton(_zoomInBtn, _pal.TextSecondary);
-            StyleNeutralButton(_zoomOutBtn, _pal.TextSecondary);
-            StyleNeutralButton(_clearSearchBtn, _pal.TextSecondary);
-            StyleNeutralButton(_prevErrBtn, _pal.TextSecondary);
-            StyleNeutralButton(_nextErrBtn, _pal.TextSecondary);
+                    StyleNeutralButton(_closeBtn, _pal.TextSecondary);
+                    if (!_clearArmed) StyleNeutralButton(_clearBtn, _pal.Muted);
+                    StyleNeutralButton(_copyAllBtn, _pal.Text);
+                    StyleNeutralButton(_copyLastBtn, _pal.Text);
+                    StyleNeutralButton(_zoomInBtn, _pal.TextSecondary);
+                    StyleNeutralButton(_zoomOutBtn, _pal.TextSecondary);
+                    StyleNeutralButton(_clearSearchBtn, _pal.TextSecondary);
+                    StyleNeutralButton(_prevErrBtn, _pal.TextSecondary);
+                    StyleNeutralButton(_nextErrBtn, _pal.TextSecondary);
 
-            _exportBtn.BackColor = _pal.BrandBlueSoft;
-            _exportBtn.ForeColor = _pal.BrandBlue;
-            _exportBtn.FlatAppearance.BorderColor = _pal.BrandBlueBorder;
-            _exportBtn.FlatAppearance.MouseOverBackColor = _pal.SurfaceHover;
+                    _exportBtn.BackColor = _pal.BrandBlueSoft;
+                    _exportBtn.ForeColor = _pal.BrandBlue;
+                    _exportBtn.FlatAppearance.BorderColor = _pal.BrandBlueBorder;
+                    _exportBtn.FlatAppearance.MouseOverBackColor = _pal.SurfaceHover;
 
-            SyncLevelButtons();
-            RefreshFonts();
-            Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
+                    SyncLevelButtons();
+                    if (fontChanged)
+                    {
+                        RefreshFonts();
+                    }
+                    Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
+                }
+                finally
+                {
+                    ResumeLayout(false);
+                }
+            }
         }
 
         private void StyleNeutralButton(Button btn, Color fg)
@@ -1023,6 +1040,7 @@ namespace PureCS.Ui
         public void RefreshFonts()
         {
             if (IsDisposed) return;
+            _lastAppliedFontScale = ThemePalette.ActiveFontScale;
             _headTitle.Font = ThemePalette.CreateFont("section", 10.5f, FontStyle.Bold, null);
             _headHint.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Regular, null);
             _searchLbl.Font = ThemePalette.CreateFont("body", 9.5f, FontStyle.Regular, null);

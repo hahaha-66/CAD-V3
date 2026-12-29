@@ -54,6 +54,7 @@ try {
     $sources += (Join-Path $root "src\App\TaskRegistry.cs")
     $sources += Get-ChildItem -LiteralPath (Join-Path $root "src\Jdpaint") -Filter "*.cs" | Sort-Object FullName | ForEach-Object { $_.FullName }
     $sources += Get-ChildItem -LiteralPath (Join-Path $root "src\Ui") -Filter "*.cs" | Sort-Object FullName | ForEach-Object { $_.FullName }
+    $sources += Get-ChildItem -LiteralPath (Join-Path $root "src\Ui\Controls") -Filter "*.cs" | Sort-Object FullName | ForEach-Object { $_.FullName }
     $sources += Get-ChildItem -LiteralPath (Join-Path $root "src\Ui\Jdpaint") -Filter "*.cs" | Sort-Object FullName | ForEach-Object { $_.FullName }
     $sources += Get-ChildItem -LiteralPath (Join-Path $root "src\App\Host") -Filter "*.cs" | Sort-Object FullName | ForEach-Object { $_.FullName }
     $sources += $genHashCs
