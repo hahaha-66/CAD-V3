@@ -18,6 +18,13 @@
 
 ## 修复记录（按时间倒序）
 
+### [2026-12-29] V3.0.0（开发联调中 / 未封版） — 修复精雕 5.21 首次点击设起点误命中假 `Ena=1` 导致起刀点落在左上角默认角点
+- **所属任务/模块**：精雕点击设起点（`src/Jdpaint/StartpointClick.Part2.cs`）。
+- **问题现象**：全新打开精雕 5.21 后，启用生成刀路（左键直点/点击设起点）点击第 1 个图形时，起刀点大概率落在左上角默认角点；第 2 次及以后恢复正常。
+- **根本原因**：实机逐毫秒探测证实，首次进入节点编修（`CMD_NODE_EDIT_TOOL = 40901`）时，右侧面板按钮 `1525`（`[&I]插入节点`）与 `1537`（`[&T]定为起点`）先以资源默认态 `Vis=1, Ena=1` 出现（伴随短暂隐藏重排闪烁 `Vis=1->0->1`），持续 `123~138ms` 后精雕才完成初始化将其置灰为 `Vis=1, Ena=0`。原逻辑仅等待按钮可见就发送拾取点击并轮询 `IsWindowEnabled(1537)`，导致首击误命中假 `Ena=1` 并抢先 `BM_CLICK(1537)`。
+- **修改文件**：`src/Jdpaint/StartpointClick.Part2.cs`（新增 `NodeEditButtonsStateProbe`、`WaitNodeEditButtonsHidden`、`WaitNodeEditButtonsReady`，在 `CMD_SELECT_TOOL` 后先等待旧节点编修按钮隐藏，在 `CMD_NODE_EDIT_TOOL` 后等待按钮可见且双双置灰完成后再发拾取点击，并保留 `0.50s` 超时兜底日志）、`tools/test_jdpaint_win32/JdpaintWin32UnitRunner.cs`（新增 `TestNodeEditButtonsWait` 离线单测覆盖冷启动闪烁重排、热启动零等待、超时兜底、持续不可见与隐藏等待）。
+- **验证方式**：`powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test_jdpaint_win32\test_compile_and_unit.ps1`（`/platform:x86 /warn:4 /warnaserror+` 零警告编译及全量单测通过）。
+
 ### [2026-12-29] V3.0.0（开发联调中 / 未封版） — 修复 `--ui-smoke` 2 主题 × 3 字号（126 视图）矩阵审计检出的 8 类真实 UI 布局重叠、越界与截断缺陷
 - **所属任务/模块**：主窗壳体（`src/Ui/MainForm.cs`）、参数设置窗（`src/Ui/SettingsForm.cs`、`src/Ui/SettingsForm.GeneralAndCad1.cs`、`src/Ui/SettingsForm.Cad2.cs`、`src/Ui/SettingsForm.Jdpaint.cs`）、精雕方案编辑器（`src/Ui/Jdpaint/JdpaintSchemeEditorForm.cs`）及离线 UI 冒烟泵帧（`src/App/Host/Program.cs`）。
 - **问题现象**：执行 `CAD插件.exe --ui-smoke`（`light`/`dark` × `standard`/`large`/`xlarge`，126 视图 / 30,956 项几何检查 / 22 项像素检查）报 `UI_AUDIT=FAIL count=246`，集中为 8 类真实缺陷：（1）`MainForm` 切换字号至 `standard` 后中部 `_pageStackHost` 与底部 `_bottomBar` 纵向重叠 3~7px；（2）`SettingsForm` 左侧分组导航 `NavRowPanel` 编号与标题重叠 2px；（3）`SettingsForm:p10`（真实刀具库）标题与右上角「如何找到刀具库？」按钮重叠；（4）`SettingsForm:p11`（精雕模板库）标题与右上角「如何找到模板文件？」按钮重叠；（5）`SchemeEditor:tab4`（核对预览）`SurfaceCard` 右越界 236px、下越界 184px；（6）`SchemeEditor:tab2`（切削用量）`主轴转速 (r/min)` 标签单行截断（`large`/`xlarge`）；（7）`SettingsForm:p4`（水平对齐）提示标签“如 BH -> BH1、BH2（仅写入对齐图层）”在 `xlarge` 截断 27px；（8）`SettingsForm:p8`（净图隔离）提示标签“存盘重开后也可还原原图层与原颜色”在 `xlarge` 截断 13px。

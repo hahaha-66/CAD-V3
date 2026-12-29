@@ -8,6 +8,12 @@ namespace PureCS.Jdpaint
 {
     public delegate void StartpointDirectExitCallback(string reason);
 
+    public delegate void NodeEditButtonsStateProbe(
+        out IntPtr btnStart,
+        out IntPtr btnInsert,
+        out bool startEnabled,
+        out bool insertEnabled);
+
     /// <summary>
     /// Low-level JDPaint 5.21 startpoint clicker and mouse-hook trigger monitor.
     /// Mirrored 1:1 from V2 src/jdpaint_samecolor/startpoint_click.py (Part 2).
@@ -90,6 +96,116 @@ namespace PureCS.Jdpaint
                 }
                 Sleep(remaining > step ? step : remaining);
             }
+        }
+
+        public static bool WaitNodeEditButtonsHidden(
+            NodeEditButtonsStateProbe probe,
+            double timeout,
+            double interval)
+        {
+            if (probe == null)
+            {
+                return true;
+            }
+            double safeTimeout = timeout > 0.0 ? timeout : 0.0;
+            double step = interval > 0.005 ? interval : 0.005;
+            Stopwatch sw = Stopwatch.StartNew();
+            while (true)
+            {
+                IntPtr curStart;
+                IntPtr curInsert;
+                bool startEnabled;
+                bool insertEnabled;
+                probe(out curStart, out curInsert, out startEnabled, out insertEnabled);
+                if (curStart == IntPtr.Zero && curInsert == IntPtr.Zero)
+                {
+                    return true;
+                }
+                double remaining = safeTimeout - sw.Elapsed.TotalSeconds;
+                if (remaining <= 0.0)
+                {
+                    return false;
+                }
+                Sleep(remaining > step ? step : remaining);
+            }
+        }
+
+        public static bool WaitNodeEditButtonsReady(
+            NodeEditButtonsStateProbe probe,
+            double visibleTimeout,
+            double resetTimeout,
+            double interval,
+            out IntPtr btnStart,
+            out IntPtr btnInsert,
+            out bool resetCompleted)
+        {
+            btnStart = IntPtr.Zero;
+            btnInsert = IntPtr.Zero;
+            resetCompleted = false;
+            if (probe == null)
+            {
+                return false;
+            }
+
+            double safeVisibleTimeout = visibleTimeout > 0.0 ? visibleTimeout : 0.0;
+            double safeResetTimeout = resetTimeout > 0.0 ? resetTimeout : 0.0;
+            double step = interval > 0.005 ? interval : 0.005;
+            bool hasFirstVisible = false;
+            double firstVisibleSec = 0.0;
+            bool lastCurVisible = false;
+            Stopwatch sw = Stopwatch.StartNew();
+
+            while (true)
+            {
+                IntPtr curStart;
+                IntPtr curInsert;
+                bool startEnabled;
+                bool insertEnabled;
+                probe(out curStart, out curInsert, out startEnabled, out insertEnabled);
+                if (curStart != IntPtr.Zero && curInsert != IntPtr.Zero)
+                {
+                    lastCurVisible = true;
+                    btnStart = curStart;
+                    btnInsert = curInsert;
+                    double elapsed = sw.Elapsed.TotalSeconds;
+                    if (!hasFirstVisible)
+                    {
+                        hasFirstVisible = true;
+                        firstVisibleSec = elapsed;
+                    }
+                    if (!startEnabled && !insertEnabled)
+                    {
+                        resetCompleted = true;
+                        return true;
+                    }
+                    if (elapsed - firstVisibleSec >= safeResetTimeout)
+                    {
+                        resetCompleted = false;
+                        return true;
+                    }
+                }
+                else
+                {
+                    lastCurVisible = false;
+                }
+
+                double remaining = safeVisibleTimeout - sw.Elapsed.TotalSeconds;
+                if (remaining <= 0.0)
+                {
+                    break;
+                }
+                Sleep(remaining > step ? step : remaining);
+            }
+
+            if (lastCurVisible && btnStart != IntPtr.Zero && btnInsert != IntPtr.Zero)
+            {
+                resetCompleted = false;
+                return true;
+            }
+            btnStart = IntPtr.Zero;
+            btnInsert = IntPtr.Zero;
+            resetCompleted = false;
+            return false;
         }
 
         // V2 Source: src/jdpaint_samecolor/startpoint_click.py:687-688 (_lparam_from_xy)
@@ -204,8 +320,19 @@ namespace PureCS.Jdpaint
 
             try
             {
+                int[] wantedIds = new int[] { BTN_SET_STARTPOINT, BTN_INSERT_NODE };
+                NodeEditButtonsStateProbe probe = delegate(out IntPtr s, out IntPtr ins, out bool sEna, out bool iEna)
+                {
+                    Dictionary<int, IntPtr> pair = FindChildrenByIds(mainHwnd, wantedIds);
+                    s = pair[BTN_SET_STARTPOINT];
+                    ins = pair[BTN_INSERT_NODE];
+                    sEna = s != IntPtr.Zero && IsWindowEnabled(s);
+                    iEna = ins != IntPtr.Zero && IsWindowEnabled(ins);
+                };
+
                 Log(logFn, "切换到图形选择工具并拾取目标图形");
                 PostMessage(mainHwnd, Win32Defs.WM_COMMAND, CMD_SELECT_TOOL, 0);
+                WaitNodeEditButtonsHidden(probe, 0.20, 0.015);
                 Sleep(0.03);
 
                 ClickAt(hit.CanvasHwnd, hit.ClientX, hit.ClientY);
@@ -216,24 +343,16 @@ namespace PureCS.Jdpaint
                 PostMessage(mainHwnd, Win32Defs.WM_COMMAND, CMD_NODE_EDIT_TOOL, 0);
 
                 double modeWait = timeout < 1.0 ? timeout : 1.0;
-                Stopwatch sw = Stopwatch.StartNew();
-                IntPtr btnStart = IntPtr.Zero;
-                IntPtr btnInsert = IntPtr.Zero;
-                int[] wantedIds = new int[] { BTN_SET_STARTPOINT, BTN_INSERT_NODE };
-                while (sw.Elapsed.TotalSeconds < modeWait)
-                {
-                    Dictionary<int, IntPtr> pair = FindChildrenByIds(mainHwnd, wantedIds);
-                    btnStart = pair[BTN_SET_STARTPOINT];
-                    btnInsert = pair[BTN_INSERT_NODE];
-                    if (btnStart != IntPtr.Zero && btnInsert != IntPtr.Zero)
-                    {
-                        break;
-                    }
-                    Sleep(0.02);
-                }
-                if (btnStart == IntPtr.Zero || btnInsert == IntPtr.Zero)
+                IntPtr btnStart;
+                IntPtr btnInsert;
+                bool resetCompleted;
+                if (!WaitNodeEditButtonsReady(probe, modeWait, 0.50, 0.015, out btnStart, out btnInsert, out resetCompleted))
                 {
                     return new StartpointResult(false, "未能进入精雕节点编修模式（请确认点击位置在图形边线上）");
+                }
+                if (!resetCompleted)
+                {
+                    Log(logFn, "节点编修按钮初始化置灰等待超时，按兜底流程继续拾取");
                 }
 
                 Sleep(0.03);

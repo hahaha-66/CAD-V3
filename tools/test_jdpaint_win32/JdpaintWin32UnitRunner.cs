@@ -295,6 +295,138 @@ namespace PureCS.Jdpaint.Tests
             Check("KB real Esc via WM_SYSKEYDOWN exits without swallowing", !kbSwallow && shouldExit && !monitor.DirectClickMode, "WM_SYSKEYDOWN Esc should exit");
         }
 
+        private static void TestNodeEditButtonsWait()
+        {
+            // 1. Cold start with fake E=1 and flicker V=1,E=1 -> V=0,E=1 -> V=1,E=1 -> V=1,E=0
+            int seqIdx = 0;
+            IntPtr startOld = new IntPtr(0x1001);
+            IntPtr insertOld = new IntPtr(0x1002);
+            IntPtr startNew = new IntPtr(0x2001);
+            IntPtr insertNew = new IntPtr(0x2002);
+            NodeEditButtonsStateProbe coldProbe = delegate(out IntPtr s, out IntPtr ins, out bool sEna, out bool iEna)
+            {
+                seqIdx++;
+                if (seqIdx == 1)
+                {
+                    s = startOld;
+                    ins = insertOld;
+                    sEna = true;
+                    iEna = true;
+                }
+                else if (seqIdx == 2)
+                {
+                    s = IntPtr.Zero;
+                    ins = IntPtr.Zero;
+                    sEna = true;
+                    iEna = true;
+                }
+                else if (seqIdx == 3)
+                {
+                    s = startNew;
+                    ins = insertNew;
+                    sEna = true;
+                    iEna = true;
+                }
+                else
+                {
+                    s = startNew;
+                    ins = insertNew;
+                    sEna = false;
+                    iEna = false;
+                }
+            };
+            IntPtr gotStart;
+            IntPtr gotInsert;
+            bool resetDone;
+            bool ok = StartpointClick.WaitNodeEditButtonsReady(coldProbe, 0.50, 0.30, 0.01, out gotStart, out gotInsert, out resetDone);
+            Check("Ready cold start flicker ok", ok && resetDone, "ok=" + ok + " resetDone=" + resetDone);
+            CheckEqual("Ready cold start latest btnStart", startNew.ToInt32(), gotStart.ToInt32());
+            CheckEqual("Ready cold start latest btnInsert", insertNew.ToInt32(), gotInsert.ToInt32());
+            CheckEqual("Ready cold start probe calls", 4, seqIdx);
+
+            // 2. Warm start: immediately V=1,E=0 returns on first probe without waiting
+            int warmCalls = 0;
+            NodeEditButtonsStateProbe warmProbe = delegate(out IntPtr s, out IntPtr ins, out bool sEna, out bool iEna)
+            {
+                warmCalls++;
+                s = startNew;
+                ins = insertNew;
+                sEna = false;
+                iEna = false;
+            };
+            ok = StartpointClick.WaitNodeEditButtonsReady(warmProbe, 0.50, 0.30, 0.01, out gotStart, out gotInsert, out resetDone);
+            Check("Ready warm start ok", ok && resetDone && gotStart == startNew && gotInsert == insertNew, "ok=" + ok + " resetDone=" + resetDone);
+            CheckEqual("Ready warm start zero wait calls", 1, warmCalls);
+
+            // 3. Fallback timeout: always V=1,E=1 past resetTimeout returns true with resetCompleted=false
+            int stuckCalls = 0;
+            NodeEditButtonsStateProbe stuckProbe = delegate(out IntPtr s, out IntPtr ins, out bool sEna, out bool iEna)
+            {
+                stuckCalls++;
+                s = startNew;
+                ins = insertNew;
+                sEna = true;
+                iEna = true;
+            };
+            ok = StartpointClick.WaitNodeEditButtonsReady(stuckProbe, 0.40, 0.06, 0.01, out gotStart, out gotInsert, out resetDone);
+            Check("Ready stuck E=1 fallback ok", ok && !resetDone && gotStart == startNew && gotInsert == insertNew && stuckCalls >= 2, "ok=" + ok + " resetDone=" + resetDone + " calls=" + stuckCalls);
+
+            // 4. Never visible: always zero past visibleTimeout returns false and clears handles
+            int missCalls = 0;
+            NodeEditButtonsStateProbe missProbe = delegate(out IntPtr s, out IntPtr ins, out bool sEna, out bool iEna)
+            {
+                missCalls++;
+                s = IntPtr.Zero;
+                ins = IntPtr.Zero;
+                sEna = false;
+                iEna = false;
+            };
+            ok = StartpointClick.WaitNodeEditButtonsReady(missProbe, 0.05, 0.30, 0.01, out gotStart, out gotInsert, out resetDone);
+            Check("Ready never visible returns false", !ok && !resetDone && gotStart == IntPtr.Zero && gotInsert == IntPtr.Zero && missCalls >= 2, "ok=" + ok + " resetDone=" + resetDone + " calls=" + missCalls);
+
+            // 5. WaitNodeEditButtonsHidden: already hidden / delayed hide / timeout
+            int hiddenNowCalls = 0;
+            NodeEditButtonsStateProbe hiddenNowProbe = delegate(out IntPtr s, out IntPtr ins, out bool sEna, out bool iEna)
+            {
+                hiddenNowCalls++;
+                s = IntPtr.Zero;
+                ins = IntPtr.Zero;
+                sEna = false;
+                iEna = false;
+            };
+            Check("Hidden immediate returns true", StartpointClick.WaitNodeEditButtonsHidden(hiddenNowProbe, 0.10, 0.01) && hiddenNowCalls == 1, "calls=" + hiddenNowCalls);
+
+            int delayedCalls = 0;
+            NodeEditButtonsStateProbe delayedProbe = delegate(out IntPtr s, out IntPtr ins, out bool sEna, out bool iEna)
+            {
+                delayedCalls++;
+                if (delayedCalls < 3)
+                {
+                    s = startOld;
+                    ins = IntPtr.Zero;
+                }
+                else
+                {
+                    s = IntPtr.Zero;
+                    ins = IntPtr.Zero;
+                }
+                sEna = false;
+                iEna = false;
+            };
+            Check("Hidden delayed returns true", StartpointClick.WaitNodeEditButtonsHidden(delayedProbe, 0.20, 0.01) && delayedCalls == 3, "calls=" + delayedCalls);
+
+            int alwaysVisCalls = 0;
+            NodeEditButtonsStateProbe alwaysVisProbe = delegate(out IntPtr s, out IntPtr ins, out bool sEna, out bool iEna)
+            {
+                alwaysVisCalls++;
+                s = startOld;
+                ins = insertOld;
+                sEna = false;
+                iEna = false;
+            };
+            Check("Hidden timeout returns false", !StartpointClick.WaitNodeEditButtonsHidden(alwaysVisProbe, 0.05, 0.01) && alwaysVisCalls >= 2, "calls=" + alwaysVisCalls);
+        }
+
         private static void TestPathTemplateConstsAndDialogs()
         {
             CheckEqual("TEMPLATE_COMMAND_ID", 41581, PathTemplateConsts.TEMPLATE_COMMAND_ID);
@@ -571,6 +703,7 @@ namespace PureCS.Jdpaint.Tests
             TestStructSizes();
             TestHotkeyParsing();
             TestStartpointStateMachine();
+            TestNodeEditButtonsWait();
             TestPathTemplateConstsAndDialogs();
             TestPathTemplateTreeLogic();
             TestSelectionProgressAndValidation();
