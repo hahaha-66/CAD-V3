@@ -1,5 +1,7 @@
 ﻿[CmdletBinding()]
-param()
+param(
+    [switch]$SkipDuplicateStaticChecks
+)
 
 $ErrorActionPreference = "Stop"
 $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -31,57 +33,77 @@ if ($allCsFiles.Count -eq 0) {
     Fail-Rule 1 "No .cs files found under src\\"
 }
 
-# Rule 1: Every .cs file under src\ <= 1200 lines
+# Rule 1: Every .cs file under src\ <= 1200 lines (warn 1001..1200)
 $overLimit = @()
+$nearLimit = @()
 $maxLines = 0
 $maxFile = ""
 foreach ($file in $allCsFiles) {
     $lineCount = [System.IO.File]::ReadAllLines($file.FullName).Length
+    $rel = $file.FullName.Substring($root.Length + 1)
     if ($lineCount -gt $maxLines) {
         $maxLines = $lineCount
-        $maxFile = $file.FullName.Substring($root.Length + 1)
+        $maxFile = $rel
     }
     if ($lineCount -gt 1200) {
-        $overLimit += ($file.FullName.Substring($root.Length + 1) + " (" + $lineCount + " lines)")
+        $overLimit += ($rel + " (" + $lineCount + " lines)")
+    } elseif ($lineCount -gt 1000) {
+        $nearLimit += [PSCustomObject]@{
+            RelPath = $rel.Replace("\", "/")
+            Lines = $lineCount
+        }
     }
 }
 if ($overLimit.Count -gt 0) {
     Fail-Rule 1 ("Files exceed 1200 lines: " + ($overLimit -join "; "))
 }
 Pass-Rule 1 ("max_lines=" + $maxLines + " (" + $maxFile + "), checked=" + $allCsFiles.Count)
+if ($nearLimit.Count -gt 0) {
+    $topNear = @($nearLimit | Sort-Object @{ Expression = "Lines"; Descending = $true }, @{ Expression = "RelPath"; Ascending = $true } | Select-Object -First 5)
+    $topNearText = ($topNear | ForEach-Object { $_.RelPath + "(" + $_.Lines + ")" }) -join ", "
+    Write-Host ("PARITY_WARN [Rule 1/12] " + $nearLimit.Count + " files in 1001..1200 lines (near cap): " + $topNearText)
+}
 
 # Rule 2: Zero silent empty catch blocks in src\**\*.cs
-$emptyCatchRx = [regex]'catch\s*(\([^)]*\))?\s*\{\s*(//[^\r\n]*\s*)*\}'
-$catchHits = @()
-foreach ($file in $allCsFiles) {
-    $content = [System.IO.File]::ReadAllText($file.FullName, [System.Text.Encoding]::UTF8)
-    $matches = $emptyCatchRx.Matches($content)
-    if ($matches.Count -gt 0) {
-        $rel = $file.FullName.Substring($root.Length + 1)
-        $catchHits += ($rel + " (" + $matches.Count + ")")
+if ($SkipDuplicateStaticChecks) {
+    Write-Host "PARITY_SKIP [Rule 2/12] skipped (already covered by full static_check.ps1 Check 2)"
+} else {
+    $emptyCatchRx = [regex]'catch\s*(\([^)]*\))?\s*\{\s*(//[^\r\n]*\s*)*\}'
+    $catchHits = @()
+    foreach ($file in $allCsFiles) {
+        $content = [System.IO.File]::ReadAllText($file.FullName, [System.Text.Encoding]::UTF8)
+        $matches = $emptyCatchRx.Matches($content)
+        if ($matches.Count -gt 0) {
+            $rel = $file.FullName.Substring($root.Length + 1)
+            $catchHits += ($rel + " (" + $matches.Count + ")")
+        }
     }
+    if ($catchHits.Count -gt 0) {
+        Fail-Rule 2 ("Empty catch block(s) found: " + ($catchHits -join "; "))
+    }
+    Pass-Rule 2 ("zero empty catch blocks across " + $allCsFiles.Count + " files")
 }
-if ($catchHits.Count -gt 0) {
-    Fail-Rule 2 ("Empty catch block(s) found: " + ($catchHits -join "; "))
-}
-Pass-Rule 2 ("zero empty catch blocks across " + $allCsFiles.Count + " files")
 
 # Rule 3: Readonly reference repo must have clean git status
-$refRepoName = Unescape-Text 'CAD\u63D2\u4EF6_V1.7.16_T3\u4EA4\u63A5\u72EC\u7ACB\u7248'
-$refRepoPath = Join-Path (Split-Path -Parent $root) $refRepoName
-if (Test-Path -LiteralPath $refRepoPath) {
-    $gitStatus = & git -C $refRepoPath status --short 2>&1
-    $gitExit = $LASTEXITCODE
-    if ($gitExit -ne 0) {
-        Fail-Rule 3 ("git status failed on reference repo (exit " + $gitExit + "): " + ($gitStatus -join " "))
-    }
-    $dirtyLines = @($gitStatus | Where-Object { $_ -and ([string]$_).Trim().Length -gt 0 })
-    if ($dirtyLines.Count -gt 0) {
-        Fail-Rule 3 ("Reference repo is dirty: " + ($dirtyLines -join "; "))
-    }
-    Pass-Rule 3 "readonly reference repo git status is clean"
+if ($SkipDuplicateStaticChecks) {
+    Write-Host "PARITY_SKIP [Rule 3/12] skipped (already covered by full static_check.ps1 Check 5)"
 } else {
-    Pass-Rule 3 "readonly reference repo not present on disk (skipped)"
+    $refRepoName = Unescape-Text 'CAD\u63D2\u4EF6_V1.7.16_T3\u4EA4\u63A5\u72EC\u7ACB\u7248'
+    $refRepoPath = Join-Path (Split-Path -Parent $root) $refRepoName
+    if (Test-Path -LiteralPath $refRepoPath) {
+        $gitStatus = & git -C $refRepoPath status --short 2>&1
+        $gitExit = $LASTEXITCODE
+        if ($gitExit -ne 0) {
+            Fail-Rule 3 ("git status failed on reference repo (exit " + $gitExit + "): " + ($gitStatus -join " "))
+        }
+        $dirtyLines = @($gitStatus | Where-Object { $_ -and ([string]$_).Trim().Length -gt 0 })
+        if ($dirtyLines.Count -gt 0) {
+            Fail-Rule 3 ("Reference repo is dirty: " + ($dirtyLines -join "; "))
+        }
+        Pass-Rule 3 "readonly reference repo git status is clean"
+    } else {
+        Pass-Rule 3 "readonly reference repo not present on disk (skipped)"
+    }
 }
 
 # Rule 4: Jdpaint wizard bridge must be registered
@@ -279,5 +301,9 @@ if ($logViewerText.Contains('+ "pt"')) {
 }
 Pass-Rule 12 "ChineseErrorFormatter coverage and LogViewerForm Chinese unit verified"
 
-Write-Host "PARITY_GATE_ALL_OK rules=12"
+if ($SkipDuplicateStaticChecks) {
+    Write-Host "PARITY_GATE_ALL_OK rules=12 (skipped=2: Rule 2, Rule 3)"
+} else {
+    Write-Host "PARITY_GATE_ALL_OK rules=12"
+}
 exit 0

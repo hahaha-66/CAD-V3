@@ -1,0 +1,65 @@
+{
+    "create_graphics":  {
+
+                        },
+    "dll_import":  {
+                       "src/Contracts/SettingsSchema.cs":  2,
+                       "src/Tasks/Task05Layout.cs":  1,
+                       "src/Ui/Jdpaint/JdpaintFloatingBarForm.cs":  1,
+                       "src/Ui/SettingsForm.cs":  1
+                   },
+    "message_box":  {
+                        "src/Tasks/Task05Layout.cs":  2,
+                        "src/Ui/Jdpaint/JdpaintSchemeEditorForm.cs":  1,
+                        "src/Ui/LogViewerForm.cs":  2,
+                        "src/Ui/SettingsForm.Jdpaint.cs":  1,
+                        "src/Ui/SettingsForm.cs":  2
+                    },
+    "regex_compiled":  {
+                           "src/Contracts/SettingsSchema.cs":  4,
+                           "src/Core/Align/Grouping.cs":  1,
+                           "src/Core/Align/LabelsAndProbe.cs":  18,
+                           "src/Core/Impurity/ImpurityModels.cs":  9,
+                           "src/Core/Inset/InsetPlanner.cs":  2,
+                           "src/Jdpaint/JdpaintParameters.cs":  2,
+                           "src/Jdpaint/MethodLibrary.Part2.cs":  2,
+                           "src/Jdpaint/PathTemplate.cs":  2,
+                           "src/Jdpaint/ToolLibrary.cs":  1,
+                           "src/Jdpaint/Win32Input.Part2.cs":  3,
+                           "src/Tasks/Task05Layout.Verify.cs":  4
+                       },
+    "start_transaction":  {
+                              "src/Tasks/Task01Bh.Cluster.cs":  1,
+                              "src/Tasks/Task01Bh.Geometry.cs":  7,
+                              "src/Tasks/Task01Bh.cs":  1,
+                              "src/Tasks/Task02Inset.Ops.cs":  1,
+                              "src/Tasks/Task02Inset.Scan.cs":  3,
+                              "src/Tasks/Task03Cut.DumpIo.cs":  1,
+                              "src/Tasks/Task03Cut.Select.cs":  4,
+                              "src/Tasks/Task03Cut.cs":  2,
+                              "src/Tasks/Task04Align.Helpers.cs":  2,
+                              "src/Tasks/Task04Align.Part2.cs":  6,
+                              "src/Tasks/Task04Align.Part3.cs":  3,
+                              "src/Tasks/Task04Align.Verify.Part2.cs":  4,
+                              "src/Tasks/Task05Layout.Draw.cs":  2,
+                              "src/Tasks/Task05Layout.Ops.cs":  5,
+                              "src/Tasks/Task05Layout.Select.cs":  1,
+                              "src/Tasks/Task06Dimension.Part2.cs":  8,
+                              "src/Tasks/Task07Dedup.cs":  3,
+                              "src/Tasks/Task08CleanImpurity.Ops.cs":  6,
+                              "src/Tasks/Task08CleanImpurity.Pick.cs":  6,
+                              "src/Tasks/Task08CleanImpurity.Scan.cs":  1
+                          },
+    "thread_sleep":  {
+                         "src/App/Host/AcadComLauncher.cs":  6,
+                         "src/App/Host/Program.cs":  1,
+                         "src/Core/Layout/PackingBoard.Part2.cs":  1,
+                         "src/Jdpaint/MethodLibrary.cs":  1,
+                         "src/Jdpaint/PathTemplate.Part2.cs":  1,
+                         "src/Jdpaint/PathTemplate.cs":  1,
+                         "src/Jdpaint/PathTemplateDialogs.cs":  3,
+                         "src/Jdpaint/StartpointClick.Part2.cs":  1,
+                         "src/Jdpaint/Win32Input.Part2.cs":  8,
+                         "src/Jdpaint/Win32Input.cs":  3
+                     }
+}

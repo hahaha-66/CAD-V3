@@ -100,3 +100,76 @@ function Get-ProjectVersionInfo {
         EXECUTABLE_VERSION = $mE.Groups[1].Value
     }
 }
+
+function Get-FileMd5Lower {
+    param([string]$Path)
+    $md5 = [System.Security.Cryptography.MD5]::Create()
+    $fs = [System.IO.File]::OpenRead($Path)
+    try {
+        $bytes = $md5.ComputeHash($fs)
+    } finally {
+        $fs.Close()
+        $md5.Clear()
+    }
+    return ([System.BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant())
+}
+
+function Get-SourceSha256Lower {
+    param([string]$RootDir)
+    $normRoot = $RootDir.TrimEnd('\', '/')
+    $srcDir = Join-Path $normRoot "src"
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $ms = New-Object System.IO.MemoryStream
+    try {
+        $files = Get-ChildItem -LiteralPath $srcDir -Recurse -Filter "*.cs" | Sort-Object FullName
+        foreach ($f in $files) {
+            $rel = $f.FullName.Substring($normRoot.Length + 1).Replace("\", "/")
+            $hdr = [System.Text.Encoding]::UTF8.GetBytes($rel + "`n")
+            $ms.Write($hdr, 0, $hdr.Length)
+            $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
+            $ms.Write($bytes, 0, $bytes.Length)
+            $ms.WriteByte(10)
+        }
+        $ms.Position = 0
+        return ([System.BitConverter]::ToString($sha.ComputeHash($ms)).Replace("-", "").ToLowerInvariant())
+    } finally {
+        $ms.Dispose()
+        $sha.Clear()
+    }
+}
+
+function Get-ProjectDocSyncConfig {
+    return @{
+        VersionSyncDocs       = @(
+            'README.md',
+            'START_HERE_FOR_AI.md',
+            'AI_HANDOFF.md',
+            'VERSION_SUMMARY.md',
+            'CHANGELOG.md',
+            'PRODUCT_SPEC_AND_BOUNDARIES.md',
+            'DESIGN.md'
+        )
+        AutoHeaderBumpDocs    = @(
+            'README.md',
+            'START_HERE_FOR_AI.md',
+            'AI_HANDOFF.md',
+            'AGENTS.md',
+            'PRODUCT_SPEC_AND_BOUNDARIES.md',
+            'DESIGN.md'
+        )
+        SealStatusDocs        = @(
+            'README.md',
+            'START_HERE_FOR_AI.md',
+            'AI_HANDOFF.md',
+            'VERSION_SUMMARY.md',
+            'CHANGELOG.md',
+            'AGENTS.md',
+            'PRODUCT_SPEC_AND_BOUNDARIES.md',
+            'DESIGN.md'
+        )
+        SettingsPageCountDocs = @(
+            'DESIGN.md',
+            'PRODUCT_SPEC_AND_BOUNDARIES.md'
+        )
+    }
+}

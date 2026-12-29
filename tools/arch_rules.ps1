@@ -1,6 +1,7 @@
 ﻿[CmdletBinding()]
 param(
-    [switch]$Staged
+    [switch]$Staged,
+    [switch]$UpdateBaseline
 )
 
 $ErrorActionPreference = "Stop"
@@ -8,6 +9,13 @@ $ErrorActionPreference = "Stop"
 $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $toolsDir
 $srcDir = Join-Path $root "src"
+. (Join-Path $toolsDir "_common.ps1")
+$baselinePath = Join-Path $toolsDir "capability_baseline.json"
+
+if ($UpdateBaseline -and $Staged) {
+    Write-Host "ARCH_RULE_FAIL: [Rule 9 Capability] -UpdateBaseline cannot be used with -Staged"
+    exit 1
+}
 
 $violations = New-Object System.Collections.Generic.List[string]
 
@@ -38,6 +46,111 @@ function Strip-CSharpCommentsAndStrings {
         return $m.Value
     }
     return [regex]::Replace($Text, $pattern, $evaluator)
+}
+
+function Strip-CSharpCommentsAndStringsPreserveLines {
+    param([string]$Text)
+    $pattern = '(/\*[\s\S]*?\*/)|(//[^\r\n]*)|(@"(?:""|[^"])*")|("(?:\\.|[^"\\])*")|(''(?:\\.|[^''\\])*'')'
+    $evaluator = [System.Text.RegularExpressions.MatchEvaluator]{
+        param($m)
+        if ($m.Groups[1].Success) {
+            return ([regex]::Replace($m.Groups[1].Value, '[^\r\n]', ' '))
+        }
+        if ($m.Groups[2].Success) {
+            return ""
+        }
+        if ($m.Groups[3].Success) {
+            $nlOnly = [regex]::Replace($m.Groups[3].Value, '[^\r\n]', '')
+            return ('""' + $nlOnly)
+        }
+        if ($m.Groups[4].Success) {
+            return '""'
+        }
+        if ($m.Groups[5].Success) {
+            return "''"
+        }
+        return $m.Value
+    }
+    return [regex]::Replace($Text, $pattern, $evaluator)
+}
+
+function Read-CapabilityBaseline {
+    param([string]$Path)
+    $map = @{}
+    if (-not (Test-Path -LiteralPath $Path)) {
+        return @{ Exists = $false; Map = $map }
+    }
+    $raw = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8)
+    $obj = $raw | ConvertFrom-Json
+    if ($null -ne $obj) {
+        foreach ($ruleProp in $obj.PSObject.Properties) {
+            $rName = [string]$ruleProp.Name
+            $rMap = @{}
+            $rVal = $ruleProp.Value
+            if ($null -ne $rVal) {
+                foreach ($fileProp in $rVal.PSObject.Properties) {
+                    $rMap[[string]$fileProp.Name] = [int]$fileProp.Value
+                }
+            }
+            $map[$rName] = $rMap
+        }
+    }
+    return @{ Exists = $true; Map = $map }
+}
+
+function Test-CapabilityWhitelisted {
+    param(
+        [string]$RelPath,
+        [string[]]$Whitelist
+    )
+    foreach ($pat in $Whitelist) {
+        if ($RelPath -match $pat) {
+            return $true
+        }
+    }
+    return $false
+}
+
+function Build-SortedCapabilityJson {
+    param(
+        [object[]]$Rules,
+        [hashtable]$ActualCounts
+    )
+    $ruleNames = New-Object System.Collections.Generic.List[string]
+    foreach ($r in $Rules) {
+        [void]$ruleNames.Add([string]$r.Name)
+    }
+    $sortedRuleNames = $ruleNames.ToArray()
+    [System.Array]::Sort($sortedRuleNames, [System.StringComparer]::Ordinal)
+
+    $rootOrdered = [ordered]@{}
+    foreach ($rn in $sortedRuleNames) {
+        $fileOrdered = [ordered]@{}
+        if ($ActualCounts.ContainsKey($rn)) {
+            $fMap = $ActualCounts[$rn]
+            if ($fMap.Count -gt 0) {
+                $fKeys = New-Object string[] $fMap.Count
+                $idx = 0
+                foreach ($k in $fMap.Keys) {
+                    if ([int]$fMap[$k] -gt 0) {
+                        $fKeys[$idx] = [string]$k
+                        $idx++
+                    }
+                }
+                if ($idx -gt 0) {
+                    $trimmed = New-Object string[] $idx
+                    [System.Array]::Copy($fKeys, $trimmed, $idx)
+                    [System.Array]::Sort($trimmed, [System.StringComparer]::Ordinal)
+                    foreach ($fk in $trimmed) {
+                        $fileOrdered[$fk] = [int]$fMap[$fk]
+                    }
+                }
+            }
+        }
+        $rootOrdered[$rn] = $fileOrdered
+    }
+    $json = ($rootOrdered | ConvertTo-Json -Depth 5)
+    return ($json.Replace("`r`n", "`n").TrimEnd() + "`n")
 }
 
 function Get-LineCount {
@@ -384,6 +497,176 @@ foreach ($entry in ($classTotals.Values | Sort-Object Lines -Descending)) {
     }
 }
 
+# Rule 9: Capability whitelist & ratchet baseline
+$capabilityRules = @(
+    @{
+        Name = "dll_import"
+        Regex = [regex]'(?:\[|\b)DllImport\s*\('
+        Whitelist = @('^src/Infra/', '^src/Jdpaint/(Win32Defs|Accessibility|PathTemplateConsts)\.cs$', '^src/Ui/Win32WindowHelper\.cs$', '^src/App/Host/(AcadComLauncher|Program)\.cs$')
+        Guidance = [regex]::Unescape('\u8BF7\u5C06 P/Invoke \u5C01\u88C5\u8FDB\u5BF9\u5E94\u5E95\u5C42\u6A21\u5757\uFF08Infra/Win32Defs/Win32WindowHelper\uFF09')
+    },
+    @{
+        Name = "thread_sleep"
+        Regex = [regex]'\bThread\.Sleep\s*\('
+        Whitelist = @('^src/Jdpaint/Win32Defs\.cs$', '^src/Infra/Storage/AtomicJson\.cs$')
+        Guidance = [regex]::Unescape('\u7CBE\u96D5\u7B49\u5F85\u8BF7\u7EDF\u4E00\u4F7F\u7528 JdpaintCancelState.Sleep / JdpaintWaitOps')
+    },
+    @{
+        Name = "message_box"
+        Regex = [regex]'\b(?:MessageBox\.Show|MessageBoxW)\s*\('
+        Whitelist = @('^src/App/Host/Program\.cs$', '^src/Ui/Controls/ThemedMessageDialog\.cs$')
+        Guidance = [regex]::Unescape('UI \u8BF7\u4F7F\u7528 ThemedMessageDialog/InlineBanner\uFF0CCAD \u4EFB\u52A1\u8BF7\u4F7F\u7528\u547D\u4EE4\u884C\u63D0\u793A')
+    },
+    @{
+        Name = "create_graphics"
+        Regex = [regex]'\bCreateGraphics\s*\('
+        Whitelist = @('^src/Ui/Win32WindowHelper\.cs$')
+        Guidance = [regex]::Unescape('\u7981\u6B62\u4E1A\u52A1\u63A7\u4EF6\u76F4\u63A5\u8C03\u7528 CreateGraphics\uFF0C\u8BF7\u590D\u7528 OnPaint Graphics \u6216 Win32WindowHelper')
+    },
+    @{
+        Name = "start_transaction"
+        Regex = [regex]'\bStartTransaction\s*\('
+        Whitelist = @('^src/Tasks/Common/', '^src/Infra/Cad/', '^src/App/Engine/')
+        Guidance = [regex]::Unescape('\u4EFB\u52A1\u5361\u65B0\u589E\u4E8B\u52A1\u8BF7\u7EDF\u4E00\u8D70 src/Tasks/Common \u5C01\u88C5')
+    },
+    @{
+        Name = "regex_compiled"
+        Regex = [regex]'\bRegexOptions\.Compiled\b'
+        Whitelist = @()
+        Guidance = [regex]::Unescape('.NET 2.0 \u4E0B RegexOptions.Compiled \u4F1A\u89E6\u53D1 Reflection.Emit \u62D6\u6162\u51B7\u542F\u52A8\uFF0C\u7981\u6B62\u65B0\u589E')
+    }
+)
+
+$capActual = @{}
+foreach ($cr in $capabilityRules) {
+    $capActual[$cr.Name] = @{}
+}
+
+foreach ($cItem in $targets) {
+    $cRel = $cItem.RelPath
+    $cRawNorm = ($cItem.Content -replace "`r`n", "`n") -replace "`r", "`n"
+    $cCodeNorm = ((Strip-CSharpCommentsAndStringsPreserveLines -Text $cRawNorm) -replace "`r`n", "`n") -replace "`r", "`n"
+    $cRawLines = $cRawNorm.Split("`n")
+    $cCodeLines = $cCodeNorm.Split("`n")
+    $cLineLen = [Math]::Min($cRawLines.Length, $cCodeLines.Length)
+
+    foreach ($cr in $capabilityRules) {
+        if (Test-CapabilityWhitelisted -RelPath $cRel -Whitelist $cr.Whitelist) {
+            continue
+        }
+        if (-not $cr.Regex.IsMatch($cCodeNorm)) {
+            continue
+        }
+        $noqaPattern = '//\s*noqa:\s*capability-' + [regex]::Escape($cr.Name) + '(?![A-Za-z0-9_-])'
+        $hitCount = 0
+        for ($cli = 0; $cli -lt $cLineLen; $cli++) {
+            $cLine = $cCodeLines[$cli]
+            if (-not $cLine) { continue }
+            $mCount = $cr.Regex.Matches($cLine).Count
+            if ($mCount -gt 0) {
+                if ($cRawLines[$cli] -match $noqaPattern) {
+                    continue
+                }
+                $hitCount += $mCount
+            }
+        }
+        if ($hitCount -gt 0) {
+            $capActual[$cr.Name][$cRel] = $hitCount
+        }
+    }
+}
+
+$baselineInfo = Read-CapabilityBaseline -Path $baselinePath
+$baselineMap = $baselineInfo.Map
+$capRegressions = New-Object System.Collections.Generic.List[string]
+
+if ($UpdateBaseline) {
+    if ($baselineInfo.Exists) {
+        foreach ($cr in $capabilityRules) {
+            $rn = $cr.Name
+            $actualRuleMap = $capActual[$rn]
+            $baseRuleMap = if ($baselineMap.ContainsKey($rn)) { $baselineMap[$rn] } else { @{} }
+            $sortedFiles = New-Object System.Collections.Generic.List[string]
+            foreach ($fk in $actualRuleMap.Keys) { [void]$sortedFiles.Add([string]$fk) }
+            $sortedArr = $sortedFiles.ToArray()
+            [System.Array]::Sort($sortedArr, [System.StringComparer]::Ordinal)
+            foreach ($fk in $sortedArr) {
+                $actualVal = [int]$actualRuleMap[$fk]
+                $allowedVal = if ($baseRuleMap.ContainsKey($fk)) { [int]$baseRuleMap[$fk] } else { 0 }
+                if ($actualVal -gt $allowedVal) {
+                    [void]$capRegressions.Add($rn + " " + $fk + " actual=" + $actualVal + " > baseline=" + $allowedVal + " (" + $cr.Guidance + ")")
+                }
+            }
+        }
+        if ($capRegressions.Count -gt 0) {
+            Write-Host ("ARCH_RULE_FAIL: [Rule 9 Capability] Refusing -UpdateBaseline (ratchet is strictly non-increasing; " + $capRegressions.Count + " regression(s)):")
+            foreach ($reg in $capRegressions) {
+                Write-Host ("ARCH_RULE_FAIL: [Rule 9 Capability] " + $reg)
+            }
+            exit 1
+        }
+    }
+
+    if ($violations.Count -gt 0) {
+        foreach ($v in $violations) {
+            Write-Host ("ARCH_RULE_FAIL: " + $v)
+        }
+        Write-Host "ARCH_RULE_FAIL: [Rule 9 Capability] Refusing -UpdateBaseline while other architecture rules fail."
+        exit 1
+    }
+
+    $baselineJson = Build-SortedCapabilityJson -Rules $capabilityRules -ActualCounts $capActual
+    Write-Utf8Atomic -Path $baselinePath -Content $baselineJson
+
+    $capSummaryParts = New-Object System.Collections.Generic.List[string]
+    $capGrandTotal = 0
+    foreach ($cr in $capabilityRules) {
+        $rn = $cr.Name
+        $ruleSum = 0
+        foreach ($fk in $capActual[$rn].Keys) {
+            $ruleSum += [int]$capActual[$rn][$fk]
+        }
+        $capGrandTotal += $ruleSum
+        [void]$capSummaryParts.Add($rn + "=" + $ruleSum)
+    }
+    Write-Host ("CAPABILITY_BASELINE_UPDATED: " + $baselinePath + " (total=" + $capGrandTotal + "; " + ($capSummaryParts -join ", ") + ")")
+    exit 0
+}
+
+foreach ($cr in $capabilityRules) {
+    $rn = $cr.Name
+    $actualRuleMap = $capActual[$rn]
+    $baseRuleMap = if ($baselineMap.ContainsKey($rn)) { $baselineMap[$rn] } else { @{} }
+    $sortedFiles = New-Object System.Collections.Generic.List[string]
+    foreach ($fk in $actualRuleMap.Keys) { [void]$sortedFiles.Add([string]$fk) }
+    $sortedArr = $sortedFiles.ToArray()
+    [System.Array]::Sort($sortedArr, [System.StringComparer]::Ordinal)
+    foreach ($fk in $sortedArr) {
+        $actualVal = [int]$actualRuleMap[$fk]
+        $allowedVal = if ($baseRuleMap.ContainsKey($fk)) { [int]$baseRuleMap[$fk] } else { 0 }
+        if ($actualVal -gt $allowedVal) {
+            Add-Violation ("[Rule 9 Capability] " + $fk + " rule=" + $rn + " count=" + $actualVal + " > baseline=" + $allowedVal + " (" + $cr.Guidance + ")")
+        }
+    }
+}
+
+$canLowerCount = 0
+if ((-not $Staged) -and $baselineInfo.Exists) {
+    foreach ($cr in $capabilityRules) {
+        $rn = $cr.Name
+        if (-not $baselineMap.ContainsKey($rn)) { continue }
+        $baseRuleMap = $baselineMap[$rn]
+        $actualRuleMap = $capActual[$rn]
+        foreach ($fk in $baseRuleMap.Keys) {
+            $allowedVal = [int]$baseRuleMap[$fk]
+            $actualVal = if ($actualRuleMap.ContainsKey($fk)) { [int]$actualRuleMap[$fk] } else { 0 }
+            if ($actualVal -lt $allowedVal) {
+                $canLowerCount++
+            }
+        }
+    }
+}
+
 if ($violations.Count -gt 0) {
     if ($null -ne $topLogicalClass) {
         Write-Host ("ARCH_RULES_STATS (files=" + $targets.Count + ", max_class=" + $topLogicalClass.Name + ":" + $topLogicalClass.Lines + "/" + $maxLogicalClassLines + ")")
@@ -392,6 +675,10 @@ if ($violations.Count -gt 0) {
         Write-Host ("ARCH_RULE_FAIL: " + $v)
     }
     exit 1
+}
+
+if ($canLowerCount -gt 0) {
+    Write-Host ("CAPABILITY_RATCHET_TIP: " + $canLowerCount + " baseline entry/entries can be lowered (run tools\arch_rules.ps1 -UpdateBaseline)")
 }
 
 $okSummary = "ARCH_RULES_OK (files=" + $targets.Count

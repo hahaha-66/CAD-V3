@@ -75,7 +75,7 @@ function Update-DocHeaderAnchored {
             $newLine = Replace-VersionTokenAnchored -Line $newLine -OldValue $OldVer -NewValue $NewVer
             $newLine = Replace-VersionTokenAnchored -Line $newLine -OldValue $OldExe -NewValue $NewExe
             $newLine = Replace-VersionTokenAnchored -Line $newLine -OldValue $OldProd -NewValue $NewProd
-            if ($isCurrentVerLine) {
+            if ($isCurrentVerLine -or ($isH1TitleLine -and $newLine.Contains($NewVer))) {
                 $evalDev = [System.Text.RegularExpressions.MatchEvaluator]{
                     param($m)
                     return $DevTag
@@ -140,7 +140,8 @@ $sealedPattern = '\u5DF2\u5C01\u7248\u6B63\u5F0F\u7248'
 $devTag = [regex]::Unescape('\u5F00\u53D1\u8054\u8C03\u4E2D / \u672A\u5C01\u7248')
 
 # Only update anchored header title / current-version declarations; never rewrite historical sections.
-$docNames = @("README.md", "START_HERE_FOR_AI.md", "AI_HANDOFF.md", "AGENTS.md")
+$docSyncCfg = Get-ProjectDocSyncConfig
+$docNames = $docSyncCfg.AutoHeaderBumpDocs
 foreach ($dn in $docNames) {
     $dp = Join-Path $root $dn
     if (-not (Test-Path -LiteralPath $dp)) {

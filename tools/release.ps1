@@ -25,51 +25,17 @@ if (-not (Test-Path -LiteralPath $releaseOutDir)) {
     New-Item -ItemType Directory -Force -Path $releaseOutDir | Out-Null
 }
 
-$releaseMetaWhitelist = @(
-    "release_history.json",
-    "package_info.json",
-    "README.md",
-    "START_HERE_FOR_AI.md",
-    "AI_HANDOFF.md",
-    "VERSION_SUMMARY.md",
-    "CHANGELOG.md",
-    "AGENTS.md"
-)
-
-function Get-FileMd5Lower {
-    param([string]$Path)
-    $md5 = [System.Security.Cryptography.MD5]::Create()
-    $fs = [System.IO.File]::OpenRead($Path)
-    try {
-        $bytes = $md5.ComputeHash($fs)
-    } finally {
-        $fs.Close()
-        $md5.Clear()
-    }
-    return ([System.BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant())
-}
-
-function Get-SourceSha256Lower {
-    $srcDir = Join-Path $root "src"
-    $sha = [System.Security.Cryptography.SHA256]::Create()
-    $ms = New-Object System.IO.MemoryStream
-    try {
-        $files = Get-ChildItem -LiteralPath $srcDir -Recurse -Filter "*.cs" | Sort-Object FullName
-        foreach ($f in $files) {
-            $rel = $f.FullName.Substring($root.Length + 1).Replace("\", "/")
-            $hdr = [System.Text.Encoding]::UTF8.GetBytes($rel + "`n")
-            $ms.Write($hdr, 0, $hdr.Length)
-            $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
-            $ms.Write($bytes, 0, $bytes.Length)
-            $ms.WriteByte(10)
-        }
-        $ms.Position = 0
-        return ([System.BitConverter]::ToString($sha.ComputeHash($ms)).Replace("-", "").ToLowerInvariant())
-    } finally {
-        $ms.Dispose()
-        $sha.Clear()
+$docSyncCfg = Get-ProjectDocSyncConfig
+$sealDocs = @($docSyncCfg.SealStatusDocs)
+$releaseMetaSeen = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+$releaseMetaList = New-Object System.Collections.Generic.List[string]
+foreach ($metaItem in (@("release_history.json", "package_info.json") + $sealDocs)) {
+    $normMeta = ([string]$metaItem).Trim().Replace("\", "/")
+    if ($normMeta.Length -gt 0 -and $releaseMetaSeen.Add($normMeta)) {
+        [void]$releaseMetaList.Add($normMeta)
     }
 }
+$releaseMetaWhitelist = $releaseMetaList.ToArray()
 
 function Get-GitDirtyPaths {
     $lines = @(& git -C $root -c core.quotepath=false status --porcelain 2>&1)
@@ -117,6 +83,10 @@ function Update-DocSealedStatus {
         $rxChangelog = '(?m)^(##\s+\[' + $escVer + '\][^\r\n]*?\uFF08[^\r\n]*?)' + $DevPattern
         return [regex]::Replace($Content, $rxChangelog, $eval)
     }
+    if ($DocName -eq "DESIGN.md") {
+        $rxH1 = '(?m)^(#[^\r\n]*' + $escVer + '[^\r\n]*?)' + $DevPattern
+        return [regex]::Replace($Content, $rxH1, $eval)
+    }
     $rxHeader = '(?m)^(>[^\r\n]*\u5F53\u524D\u7248\u672C[^\r\n]*?)' + $DevPattern
     return [regex]::Replace($Content, $rxHeader, $eval)
 }
@@ -147,7 +117,7 @@ $prodVer = $verInfo.PRODUCT_VERSION
 $exeVer = $verInfo.EXECUTABLE_VERSION
 $dateStr = [DateTime]::Now.ToString("yyyyMMdd")
 $dateIso = [DateTime]::Now.ToString("yyyy-MM-dd")
-$srcSha = Get-SourceSha256Lower
+$srcSha = Get-SourceSha256Lower -RootDir $root
 
 # Read default clean hotkey from single source of truth
 $defaultsPath = Join-Path $root "src\Contracts\Defaults.cs"
@@ -326,8 +296,6 @@ if ($Release) {
         }
     }
 }
-
-$sealDocs = @("README.md", "START_HERE_FOR_AI.md", "AI_HANDOFF.md", "VERSION_SUMMARY.md", "CHANGELOG.md", "AGENTS.md")
 
 if ($DryRun) {
     $tmplPreview = Join-Path $root "README_TEMPLATE.txt"

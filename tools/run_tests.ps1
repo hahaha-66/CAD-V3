@@ -3,6 +3,7 @@ param(
     [switch]$Fast,
     [switch]$SkipSelfCheck,
     [switch]$Strict,
+    [switch]$IncludeV2Compare,
     [switch]$Quiet,
     [string]$Filter,
     [ValidateRange(1, 8)]
@@ -44,7 +45,7 @@ function Record-Result {
         [string]$Status,
         [string]$Label,
         [string]$Detail,
-        [bool]$Unexpected = $false
+        [bool]$Unexpected = $true
     )
     if ($Status -eq "SKIP" -and $Unexpected -and $Strict) {
         $Status = "FAIL"
@@ -216,7 +217,21 @@ $testDirs = Get-ChildItem -LiteralPath $toolsDir -Directory | Where-Object { $_.
 
 foreach ($td in $testDirs) {
     $compileCheck = Join-Path $td.FullName "compile_check.ps1"
-    if (Test-Path -LiteralPath $compileCheck) {
+    $unitScript = Join-Path $td.FullName "test_compile_and_unit.ps1"
+    $goldenScript = Join-Path $td.FullName "run_golden.ps1"
+
+    $hasCompileCheck = Test-Path -LiteralPath $compileCheck
+    $hasUnitScript = Test-Path -LiteralPath $unitScript
+    $hasGoldenScript = Test-Path -LiteralPath $goldenScript
+
+    if (-not ($hasCompileCheck -or $hasUnitScript -or $hasGoldenScript)) {
+        Record-Result -Status "FAIL" `
+            -Label ("tools/" + $td.Name) `
+            -Detail ("[UNREGISTERED_TEST_DIR] " + $td.Name + ": missing standard offline entry (compile_check.ps1 / test_compile_and_unit.ps1 / run_golden.ps1)")
+        continue
+    }
+
+    if ($hasCompileCheck) {
         if ($td.Name -eq "test_host_assembly") {
             $hostLabel = "tools/test_host_assembly/compile_check.ps1"
             if ($SkipSelfCheck) {
@@ -238,16 +253,14 @@ foreach ($td in $testDirs) {
         }
     }
 
-    $unitScript = Join-Path $td.FullName "test_compile_and_unit.ps1"
-    if (Test-Path -LiteralPath $unitScript) {
+    if ($hasUnitScript) {
         Enqueue-Task -Label ("tools/" + $td.Name + "/test_compile_and_unit.ps1") `
             -FilePath "powershell.exe" `
             -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $unitScript) `
             -WorkingDirectory $root
     }
 
-    $goldenScript = Join-Path $td.FullName "run_golden.ps1"
-    if (Test-Path -LiteralPath $goldenScript) {
+    if ($hasGoldenScript) {
         $goldenLabel = "tools/" + $td.Name + "/run_golden.ps1"
         if ($Fast) {
             if (Test-LabelMatch -Label $goldenLabel) {
@@ -271,25 +284,31 @@ if (Test-Path -LiteralPath $infraBh) {
         -WorkingDirectory $root
 }
 
-# 3. Optional V2 Python golden compare_v2.py suites (decoupled from V2 by default; set V2_REPO_ROOT to enable)
+# 3. Optional V2 Python golden compare_v2.py suites (disabled by default in offline mode)
 $v2RepoName = [regex]::Unescape('CAD\u63D2\u4EF6_V1.7.16_T3\u4EA4\u63A5\u72EC\u7ACB\u7248')
 $explicitV2Root = $env:V2_REPO_ROOT
+$hasExplicitV2Root = (-not [string]::IsNullOrEmpty($explicitV2Root)) -and (Test-Path -LiteralPath $explicitV2Root)
+$v2Enabled = [bool]$IncludeV2Compare -or $hasExplicitV2Root
 $v2RepoRoot = if ($explicitV2Root) { $explicitV2Root } else { Join-Path $parent $v2RepoName }
 $v2Python = Join-Path $v2RepoRoot "ACut\python\python.exe"
 $compareScripts = @(Get-ChildItem -LiteralPath $toolsDir -Recurse -Filter "compare_v2.py" | Sort-Object FullName)
 
 $compareLabel = "compare_v2.py (" + $compareScripts.Count + " suites)"
-if ($Fast) {
+if (-not $v2Enabled) {
+    if (-not $Quiet) {
+        if (-not [string]::IsNullOrEmpty($explicitV2Root)) {
+            Write-Host ("V2_COMPARE: disabled (V2_REPO_ROOT not found: " + $explicitV2Root + "; pass -IncludeV2Compare or set a valid V2_REPO_ROOT to enable)")
+        } else {
+            Write-Host "V2_COMPARE: disabled (offline mode; pass -IncludeV2Compare or set V2_REPO_ROOT to enable)"
+        }
+    }
+} elseif ($Fast) {
     if (Test-LabelMatch -Label $compareLabel) {
         Record-Result -Status "SKIP" -Label $compareLabel -Detail "skipped via -Fast" -Unexpected $false
     }
 } elseif (-not (Test-Path -LiteralPath $v2Python)) {
     if (Test-LabelMatch -Label $compareLabel) {
-        if ($explicitV2Root) {
-            Record-Result -Status "SKIP" -Label $compareLabel -Detail ("V2 Python not found under V2_REPO_ROOT: " + $v2Python) -Unexpected $true
-        } else {
-            Record-Result -Status "SKIP" -Label $compareLabel -Detail "V2 repo decoupled (set V2_REPO_ROOT to run optional V2 parity suites)" -Unexpected $false
-        }
+        Record-Result -Status "SKIP" -Label $compareLabel -Detail ("V2 Python not found: " + $v2Python) -Unexpected $true
     }
 } else {
     foreach ($cs in $compareScripts) {
@@ -301,7 +320,7 @@ if ($Fast) {
     }
 }
 
-if ($filterPattern -and $queue.Count -eq 0 -and $skipped -eq 0) {
+if ($filterPattern -and $queue.Count -eq 0 -and $skipped -eq 0 -and $failed -eq 0) {
     if (Test-Path -LiteralPath $tmpLogDir) {
         Remove-Item -LiteralPath $tmpLogDir -Recurse -Force -ErrorAction SilentlyContinue
     }
@@ -390,7 +409,7 @@ $totalSw.Stop()
 $filterSuffix = if ($filterPattern) { " FILTER=" + $Filter } else { "" }
 Write-Host "=== Test Summary ==="
 Write-Host ("TOTAL=" + ($passed + $failed + $skipped) + " PASSED=" + $passed + " FAILED=" + $failed + " SKIPPED=" + $skipped + " UNEXPECTED_SKIPPED=" + $unexpectedSkipped + $filterSuffix + " ELAPSED=" + [math]::Round($totalSw.Elapsed.TotalSeconds, 2) + "s")
-if ($failed -gt 0) {
+if ($failed -gt 0 -or ($Strict -and $unexpectedSkipped -gt 0)) {
     Write-Host "RUN_TESTS_FAIL"
     exit 1
 }

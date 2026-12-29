@@ -17,6 +17,8 @@ try {
 
 $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $toolsDir
+. (Join-Path $PSScriptRoot "_common.ps1")
+$docSyncCfg = Get-ProjectDocSyncConfig
 $srcDir = Join-Path $root "src"
 
 $errors = New-Object System.Collections.Generic.List[string]
@@ -46,6 +48,41 @@ function Strip-CSharpCommentsAndStrings {
         return $m.Value
     }
     return [regex]::Replace($Text, $pattern, $evaluator)
+}
+
+function Strip-CSharpCommentsOnly {
+    param([string]$Text)
+    $pattern = '(/\*[\s\S]*?\*/)|(//[^\r\n]*)|(@"(?:""|[^"])*")|("(?:\\.|[^"\\])*")|(''(?:\\.|[^''\\])*'')'
+    $evaluator = [System.Text.RegularExpressions.MatchEvaluator]{
+        param($m)
+        if ($m.Groups[1].Success) {
+            return ([regex]::Replace($m.Groups[1].Value, '[^\r\n]', ' '))
+        }
+        if ($m.Groups[2].Success) {
+            return ""
+        }
+        return $m.Value
+    }
+    return [regex]::Replace($Text, $pattern, $evaluator)
+}
+
+function Test-PathCombineThreePlusArgs {
+    param([string]$CodeOnly)
+    $rx = [regex]'(?<![A-Za-z0-9_])(?:System\.IO\.)?Path\s*\.\s*Combine\s*\('
+    foreach ($m in $rx.Matches($CodeOnly)) {
+        $i = $m.Index + $m.Length
+        $depth = 1
+        $commas = 0
+        while ($i -lt $CodeOnly.Length -and $depth -gt 0) {
+            $ch = $CodeOnly[$i]
+            if ($ch -eq '(') { $depth++ }
+            elseif ($ch -eq ')') { $depth-- }
+            elseif ($ch -eq ',' -and $depth -eq 1) { $commas++ }
+            $i++
+        }
+        if ($commas -ge 2) { return $true }
+    }
+    return $false
 }
 
 function Get-TargetCsFiles {
@@ -129,6 +166,18 @@ foreach ($item in $csFiles) {
     if ($varDeclRx.IsMatch($codeOnly)) {
         Add-CheckError ("[Check 1 C#2.0] " + $rel + ": forbidden 'var' local declaration")
     }
+    if ($codeOnly -match '(?<![A-Za-z0-9_])(?:System\.)?(?:String|string)\s*\.\s*IsNullOrWhiteSpace\s*\(') {
+        Add-CheckError ("[Check 1 .NET3.5+] " + $rel + ": forbidden String.IsNullOrWhiteSpace (requires .NET 4.0+)")
+    }
+    if ($codeOnly -match '(?<![A-Za-z0-9_])HashSet\s*<') {
+        Add-CheckError ("[Check 1 .NET3.5+] " + $rel + ": forbidden HashSet<T> (requires .NET 3.5+)")
+    }
+    if ($codeOnly -match '(?<![A-Za-z0-9_])Tuple\s*<') {
+        Add-CheckError ("[Check 1 .NET3.5+] " + $rel + ": forbidden Tuple<...> (requires .NET 4.0+)")
+    }
+    if (Test-PathCombineThreePlusArgs -CodeOnly $codeOnly) {
+        Add-CheckError ("[Check 1 .NET3.5+] " + $rel + ": forbidden 3+ argument Path.Combine(...) (requires .NET 4.0+)")
+    }
 
     # Check 2a: Empty catch blocks (allow only if not empty)
     $noBlockComments = [regex]::Replace($raw, '/\*[\s\S]*?\*/', '')
@@ -137,12 +186,61 @@ foreach ($item in $csFiles) {
     }
 }
 
-# Check 2b: DiffGuard for broad silent catches in added lines (per-catch +/-1 line noqa context)
+# Check 2b: DiffGuard for newly added risks (silent catch, Part*.cs split, raw GDI+, long new method)
 if ($DiffGuard) {
     $gitDir = Join-Path $root ".git"
     if (Test-Path -LiteralPath $gitDir) {
         $silentCatchBodyRx = [regex]'catch\s*(\(\s*(?:System\.)?Exception[^)]*\))?\s*\{\s*(?:return(?:\s+(?:null|false|0|""))?|continue|break)\s*;\s*\}'
         $noqaRx = [regex]'//\s*noqa:\s*silent-catch'
+        $noqaPartSplitRx = [regex]'//\s*noqa:\s*part-split(?![A-Za-z0-9_-])'
+        $noqaGdiRx = [regex]'//\s*noqa:\s*gdi-lifetime(?![A-Za-z0-9_-])'
+        $noqaLongMethodRx = [regex]'//\s*noqa:\s*long-method(?![A-Za-z0-9_-])'
+        $gdiAllocRx = [regex]'\bnew\s+(?:Font|Pen|SolidBrush|Bitmap)\s*\('
+        $gdiUsingRx = [regex]'\busing\s*\('
+        $gdiReturnRx = [regex]'\breturn\s+new\b'
+        $hunkHeaderRx = [regex]'^@@\s+-\d+(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@'
+        $methodSigWithModRx = [regex]'^\s*(?:(?:public|private|protected|internal|static|virtual|override|sealed|new|unsafe)\s+)+(?:[A-Za-z_][A-Za-z0-9_<>\.\[\],\s]*?\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\('
+        $methodSigNoModRx = [regex]'^\s*(?:void|bool|int|long|short|byte|sbyte|uint|ulong|ushort|double|float|decimal|char|string|object)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\('
+        $ctrlKeywordRx = [regex]'^\s*(?:else\s+)?(?:if|for|foreach|while|switch|catch|using|lock|fixed|delegate|return|throw|new|case|default)\b'
+        $partSplitFileRx = [regex]'^src/.*\.Part[0-9]+\.cs$'
+        $gdiSkipFileRx = [regex]'/(?:ThemePalette|UiDrawHelper)\.cs$'
+
+        $stripPreserveLines = {
+            param([string]$Text)
+            $pat = '(/\*[\s\S]*?\*/)|(//[^\r\n]*)|(@"(?:""|[^"])*")|("(?:\\.|[^"\\])*")|(''(?:\\.|[^''\\])*'')'
+            $ev = [System.Text.RegularExpressions.MatchEvaluator]{
+                param($m)
+                if ($m.Groups[1].Success) { return ([regex]::Replace($m.Groups[1].Value, '[^\r\n]', ' ')) }
+                if ($m.Groups[2].Success) { return "" }
+                if ($m.Groups[3].Success) { return ('""' + [regex]::Replace($m.Groups[3].Value, '[^\r\n]', '')) }
+                if ($m.Groups[4].Success) { return '""' }
+                if ($m.Groups[5].Success) { return "''" }
+                return $m.Value
+            }
+            return [regex]::Replace($Text, $pat, $ev)
+        }
+
+        $readDiffTargetText = {
+            param([string]$RelPath, [bool]$PreferCached)
+            if ($PreferCached) {
+                $prevEap = $ErrorActionPreference
+                try {
+                    $ErrorActionPreference = "Continue"
+                    $rawLines = & git -C $root -c core.quotepath=false show (":" + $RelPath) 2>&1
+                } finally {
+                    $ErrorActionPreference = $prevEap
+                }
+                if ($LASTEXITCODE -eq 0) {
+                    return ($rawLines -join "`n")
+                }
+                return $null
+            }
+            $full = Join-Path $root ($RelPath.Replace("/", "\"))
+            if (Test-Path -LiteralPath $full) {
+                return [System.IO.File]::ReadAllText($full, [System.Text.Encoding]::UTF8)
+            }
+            return $null
+        }
 
         $checkAddedBuffer = {
             param([string]$FilePath, [System.Collections.Generic.List[string]]$Lines)
@@ -183,14 +281,57 @@ if ($DiffGuard) {
             }
         }
 
-        $diffArgsList = New-Object System.Collections.Generic.List[object]
+        $addedPartChecked = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+        $gdiChecked = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+        $longMethodChecked = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+
+        $diffModes = New-Object System.Collections.Generic.List[object]
         if ($Staged) {
-            [void]$diffArgsList.Add(@("diff", "--cached", "-U3", "--", "src"))
+            [void]$diffModes.Add(@{ Cached = $true; Args = @("diff", "--cached", "-U3", "--", "src"); AddFilterArgs = @("diff", "--cached", "--name-only", "--diff-filter=A", "--", "src") })
         } else {
-            [void]$diffArgsList.Add(@("diff", "--cached", "-U3", "--", "src"))
-            [void]$diffArgsList.Add(@("diff", "-U3", "--", "src"))
+            [void]$diffModes.Add(@{ Cached = $true; Args = @("diff", "--cached", "-U3", "--", "src"); AddFilterArgs = @("diff", "--cached", "--name-only", "--diff-filter=A", "--", "src") })
+            [void]$diffModes.Add(@{ Cached = $false; Args = @("diff", "-U3", "--", "src"); AddFilterArgs = @("diff", "--name-only", "--diff-filter=A", "--", "src") })
         }
-        foreach ($dargs in $diffArgsList) {
+
+        # 2b-1: Newly added mechanical Part*.cs split files (tag: part-split)
+        foreach ($dm in $diffModes) {
+            $addArgs = $dm.AddFilterArgs
+            $prevEap = $ErrorActionPreference
+            try {
+                $ErrorActionPreference = "Continue"
+                $addedFiles = & git -C $root -c core.quotepath=false @addArgs 2>&1
+            } finally {
+                $ErrorActionPreference = $prevEap
+            }
+            if ($LASTEXITCODE -ne 0) {
+                throw ("git diff --diff-filter=A failed (exit " + $LASTEXITCODE + "): " + ($addedFiles -join " "))
+            }
+            foreach ($af in $addedFiles) {
+                $relAf = ([string]$af).Trim().Replace("\", "/")
+                if (-not $relAf) { continue }
+                if (-not $partSplitFileRx.IsMatch($relAf)) { continue }
+                if (-not $addedPartChecked.Add($relAf)) { continue }
+                $afText = & $readDiffTargetText $relAf ([bool]$dm.Cached)
+                if ($null -eq $afText) { continue }
+                $afNorm = ($afText -replace "`r`n", "`n") -replace "`r", "`n"
+                $afLines = $afNorm.Split("`n")
+                $headEnd = [Math]::Min(10, $afLines.Length)
+                $hasPartNoqa = $false
+                for ($hi = 0; $hi -lt $headEnd; $hi++) {
+                    if ($noqaPartSplitRx.IsMatch($afLines[$hi])) {
+                        $hasPartNoqa = $true
+                        break
+                    }
+                }
+                if (-not $hasPartNoqa) {
+                    Add-CheckError ("[Check 2b DiffGuard] " + $relAf + ": newly added mechanical Part*.cs split file (missing // noqa: part-split; split by responsibility instead)")
+                }
+            }
+        }
+
+        foreach ($dm in $diffModes) {
+            $dargs = $dm.Args
+            $isCachedMode = [bool]$dm.Cached
             $prevEap = $ErrorActionPreference
             try {
                 $ErrorActionPreference = "Continue"
@@ -203,22 +344,193 @@ if ($DiffGuard) {
             }
             $curFile = ""
             $addedBuf = New-Object System.Collections.Generic.List[string]
+            $newLineNo = 0
+            $addedLinesByFile = @{}
+            $addedLineTextByFile = @{}
+
             foreach ($dl in $diffLines) {
                 $s = [string]$dl
                 if ($s.StartsWith("+++ b/")) {
                     & $checkAddedBuffer $curFile $addedBuf
-                    $curFile = $s.Substring(6).Trim()
+                    $curFile = $s.Substring(6).Trim().Replace("\", "/")
                     $addedBuf = New-Object System.Collections.Generic.List[string]
+                    $newLineNo = 0
+                    if (-not $addedLinesByFile.ContainsKey($curFile)) {
+                        $addedLinesByFile[$curFile] = New-Object System.Collections.Generic.HashSet[int]
+                        $addedLineTextByFile[$curFile] = @{}
+                    }
+                }
+                elseif ($s.TrimEnd() -eq "+++ /dev/null") {
+                    & $checkAddedBuffer $curFile $addedBuf
+                    $curFile = ""
+                    $addedBuf = New-Object System.Collections.Generic.List[string]
+                    $newLineNo = 0
                 }
                 elseif ($s.StartsWith("@@ ")) {
                     & $checkAddedBuffer $curFile $addedBuf
                     $addedBuf = New-Object System.Collections.Generic.List[string]
+                    $hm = $hunkHeaderRx.Match($s)
+                    if ($hm.Success) {
+                        $newLineNo = [int]$hm.Groups[1].Value
+                    } else {
+                        $newLineNo = 0
+                    }
                 }
                 elseif ($s.StartsWith("+") -and (-not $s.StartsWith("+++"))) {
-                    [void]$addedBuf.Add($s.Substring(1))
+                    $lineText = $s.Substring(1)
+                    [void]$addedBuf.Add($lineText)
+                    if ($curFile -and $newLineNo -gt 0) {
+                        [void]$addedLinesByFile[$curFile].Add($newLineNo)
+                        $addedLineTextByFile[$curFile][$newLineNo] = $lineText
+                        $newLineNo++
+                    }
+                }
+                elseif ($s.StartsWith(" ")) {
+                    if ($newLineNo -gt 0) {
+                        $newLineNo++
+                    }
                 }
             }
             & $checkAddedBuffer $curFile $addedBuf
+
+            # 2b-2: Newly added raw GDI+ allocation in src/Ui/ (tag: gdi-lifetime)
+            # 2b-3: Purely newly added method > 150 lines in src/*.cs (tag: long-method)
+            foreach ($relFile in ($addedLinesByFile.Keys | Sort-Object)) {
+                if (-not $relFile.EndsWith(".cs", [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+                $lineSet = $addedLinesByFile[$relFile]
+                if ($lineSet.Count -eq 0) { continue }
+                $lineTextMap = $addedLineTextByFile[$relFile]
+
+                $fileRaw = & $readDiffTargetText $relFile $isCachedMode
+                $rawLinesArr = $null
+                $codeLinesArr = $null
+                $maxIdx = 0
+                if ($null -ne $fileRaw) {
+                    $fileRawNorm = ($fileRaw -replace "`r`n", "`n") -replace "`r", "`n"
+                    $fileCodeNorm = ((& $stripPreserveLines $fileRawNorm) -replace "`r`n", "`n") -replace "`r", "`n"
+                    $rawLinesArr = $fileRawNorm.Split("`n")
+                    $codeLinesArr = $fileCodeNorm.Split("`n")
+                    $maxIdx = [Math]::Min($rawLinesArr.Length, $codeLinesArr.Length)
+                }
+
+                # 2b-2 GDI+
+                if ($relFile.StartsWith("src/Ui/", [System.StringComparison]::OrdinalIgnoreCase) -and (-not $gdiSkipFileRx.IsMatch($relFile))) {
+                    foreach ($ln in ($lineSet | Sort-Object)) {
+                        $dedupKey = $relFile + "|" + $ln
+                        if ($gdiChecked.Contains($dedupKey)) { continue }
+                        $rawLine = [string]$lineTextMap[$ln]
+                        if ($noqaGdiRx.IsMatch($rawLine)) { continue }
+                        if ($null -ne $codeLinesArr -and $ln -ge 1 -and $ln -le $maxIdx) {
+                            $codePart = $codeLinesArr[$ln - 1]
+                        } else {
+                            $codePart = (& $stripPreserveLines $rawLine)
+                        }
+                        if (-not $gdiAllocRx.IsMatch($codePart)) { continue }
+                        if ($gdiUsingRx.IsMatch($codePart) -or $gdiReturnRx.IsMatch($codePart)) { continue }
+                        [void]$gdiChecked.Add($dedupKey)
+                        Add-CheckError ("[Check 2b DiffGuard] " + $relFile + ":" + $ln + ": newly added raw GDI+ allocation without using(...) (missing // noqa: gdi-lifetime; wrap in using (...) or reuse ThemePalette cache)")
+                    }
+                }
+
+                # 2b-3 Long newly added method (>150 lines)
+                if ($null -eq $fileRaw) { continue }
+
+                foreach ($ln in ($lineSet | Sort-Object)) {
+                    if ($ln -lt 1 -or $ln -gt $maxIdx) { continue }
+                    $mKey = $relFile + "|" + $ln
+                    if ($longMethodChecked.Contains($mKey)) { continue }
+                    $sigCode = $codeLinesArr[$ln - 1]
+                    $sigTrim = $sigCode.Trim()
+                    if (-not $sigTrim) { continue }
+                    if ($sigTrim.StartsWith("#") -or $sigTrim.StartsWith("[") -or $sigTrim.EndsWith(";")) { continue }
+                    if ($ctrlKeywordRx.IsMatch($sigCode)) { continue }
+                    if (-not $sigTrim.Contains("(")) { continue }
+
+                    $methodName = ""
+                    $mm = $methodSigWithModRx.Match($sigCode)
+                    if ($mm.Success) {
+                        $methodName = $mm.Groups[1].Value
+                    } else {
+                        $mm2 = $methodSigNoModRx.Match($sigCode)
+                        if ($mm2.Success) {
+                            $methodName = $mm2.Groups[1].Value
+                        }
+                    }
+                    if (-not $methodName) { continue }
+                    # Avoid matching assignments like "Foo x = Bar("
+                    $parenPos = $sigCode.IndexOf("(")
+                    if ($parenPos -ge 0 -and $sigCode.Substring(0, $parenPos).Contains("=")) { continue }
+
+                    # Locate opening brace of the method body (on signature line or next lines before ';')
+                    $openLine = 0
+                    $scanEnd = [Math]::Min($maxIdx, $ln + 12)
+                    $aborted = $false
+                    for ($sl = $ln; $sl -le $scanEnd; $sl++) {
+                        $scanText = $codeLinesArr[$sl - 1]
+                        if ($scanText.Contains("{")) {
+                            $openLine = $sl
+                            break
+                        }
+                        if ($scanText.Contains(";")) {
+                            $aborted = $true
+                            break
+                        }
+                    }
+                    if ($aborted -or $openLine -le 0) { continue }
+
+                    # Count matching braces to find closing line of method body
+                    $depth = 0
+                    $started = $false
+                    $endLine = 0
+                    for ($bl = $openLine; $bl -le $maxIdx; $bl++) {
+                        $bText = $codeLinesArr[$bl - 1]
+                        for ($ci = 0; $ci -lt $bText.Length; $ci++) {
+                            $ch = $bText[$ci]
+                            if ($ch -eq "{") {
+                                $depth++
+                                $started = $true
+                            } elseif ($ch -eq "}") {
+                                if ($started) {
+                                    $depth--
+                                    if ($depth -eq 0) {
+                                        $endLine = $bl
+                                        break
+                                    }
+                                }
+                            }
+                        }
+                        if ($endLine -gt 0) { break }
+                    }
+                    if ($endLine -le $ln) { continue }
+
+                    $methodLines = $endLine - $ln + 1
+                    if ($methodLines -le 150) { continue }
+
+                    # Only block purely newly added methods (avoid flagging edits to existing long methods)
+                    $totalNonEmpty = 0
+                    $addedNonEmpty = 0
+                    for ($ml = $ln; $ml -le $endLine; $ml++) {
+                        if ($rawLinesArr[$ml - 1].Trim().Length -gt 0) {
+                            $totalNonEmpty++
+                            if ($lineSet.Contains($ml)) {
+                                $addedNonEmpty++
+                            }
+                        }
+                    }
+                    if ($totalNonEmpty -eq 0) { continue }
+                    if (($addedNonEmpty / [double]$totalNonEmpty) -lt 0.90) { continue }
+
+                    # Allow // noqa: long-method on signature line or preceding line
+                    $hasLongNoqa = $noqaLongMethodRx.IsMatch($rawLinesArr[$ln - 1])
+                    if ((-not $hasLongNoqa) -and ($ln -ge 2)) {
+                        $hasLongNoqa = $noqaLongMethodRx.IsMatch($rawLinesArr[$ln - 2])
+                    }
+                    if ($hasLongNoqa) { continue }
+
+                    [void]$longMethodChecked.Add($mKey)
+                    Add-CheckError ("[Check 2b DiffGuard] " + $relFile + ":" + $ln + ": newly added method '" + $methodName + "' has " + $methodLines + " lines (>150; missing // noqa: long-method)")
+                }
+            }
         }
     }
 }
@@ -319,7 +631,7 @@ if (-not $SkipCopyFreshness) {
 
     if ($curVer) {
         # Docs version sync
-        foreach ($docName in @("README.md", "START_HERE_FOR_AI.md", "AI_HANDOFF.md", "VERSION_SUMMARY.md", "CHANGELOG.md")) {
+        foreach ($docName in $docSyncCfg.VersionSyncDocs) {
             $docPath = Join-Path $root $docName
             if (-not (Test-Path -LiteralPath $docPath)) {
                 Add-CheckError ("[Check 4 VersionSync] Missing required doc: " + $docName)
@@ -376,15 +688,15 @@ if (-not $SkipCopyFreshness) {
             $sealedLabel = [regex]::Unescape('\u5DF2\u5C01\u7248\u6B63\u5F0F\u7248')
             $devLabel1 = [regex]::Unescape('\u5F00\u53D1\u8054\u8C03\u4E2D')
             $devLabel2 = [regex]::Unescape('\u672A\u5C01\u7248')
-            foreach ($docName in @("README.md", "AI_HANDOFF.md", "VERSION_SUMMARY.md")) {
+            foreach ($docName in $docSyncCfg.SealStatusDocs) {
                 $docPath = Join-Path $root $docName
                 if (-not (Test-Path -LiteralPath $docPath)) { continue }
                 $lines = @(Get-Content -LiteralPath $docPath -Encoding UTF8 -TotalCount 25)
-                if ($docName -eq "VERSION_SUMMARY.md") {
+                if ($docName -eq "VERSION_SUMMARY.md" -or $docName -eq "CHANGELOG.md") {
                     $sectionLines = New-Object System.Collections.ArrayList
                     $seenHeading = $false
                     foreach ($ln in $lines) {
-                        if ($ln -match '^##\s+V\d') {
+                        if ($ln -match '^##\s+\[?V\d') {
                             if ($seenHeading) { break }
                             $seenHeading = $true
                         }
@@ -401,6 +713,40 @@ if (-not $SkipCopyFreshness) {
                 }
             }
         }
+    }
+
+    # Check 4 SettingsPageCountSync: verify doc page counts match SettingsForm._pageKeys
+    if (Test-Path -LiteralPath $settingsCs) {
+        $sRaw = [System.IO.File]::ReadAllText($settingsCs, [System.Text.Encoding]::UTF8)
+        $sNoComments = Strip-CSharpCommentsOnly -Text $sRaw
+        $pageKeyMatches = [regex]::Matches($sNoComments, '_pageKeys\s*\.\s*Add\s*\(\s*"[^"]+"\s*\)')
+        $actualPageCount = $pageKeyMatches.Count
+        if ($actualPageCount -le 0) {
+            Add-CheckError "[Check 4 SettingsPageCountSync] Unable to parse _pageKeys entries in src\Ui\SettingsForm.cs"
+        } else {
+            $pageCountRx = [regex]([regex]::Unescape('\u7EDF\u4E00') + '\s*(\d+)\s*' + [regex]::Unescape('\u9875'))
+            foreach ($docName in $docSyncCfg.SettingsPageCountDocs) {
+                $docPath = Join-Path $root $docName
+                if (-not (Test-Path -LiteralPath $docPath)) {
+                    Add-CheckError ("[Check 4 SettingsPageCountSync] Missing doc: " + $docName)
+                    continue
+                }
+                $docText = [System.IO.File]::ReadAllText($docPath, [System.Text.Encoding]::UTF8)
+                $pMatches = $pageCountRx.Matches($docText)
+                if ($pMatches.Count -eq 0) {
+                    Add-CheckError ("[Check 4 SettingsPageCountSync] " + $docName + ": missing settings page count wording (expected " + $actualPageCount + ")")
+                    continue
+                }
+                foreach ($pm in $pMatches) {
+                    $docCount = [int]$pm.Groups[1].Value
+                    if ($docCount -ne $actualPageCount) {
+                        Add-CheckError ("[Check 4 SettingsPageCountSync] " + $docName + ": found '" + $pm.Value + "' (" + $docCount + ") != actual SettingsForm._pageKeys count (" + $actualPageCount + ")")
+                    }
+                }
+            }
+        }
+    } else {
+        Add-CheckError "[Check 4 SettingsPageCountSync] Missing src\Ui\SettingsForm.cs"
     }
 
     # AI_HANDOFF.md auto-managed build info consistency check

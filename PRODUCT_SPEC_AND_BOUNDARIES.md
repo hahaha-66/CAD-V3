@@ -1,6 +1,6 @@
-# CAD插件 PureCS（V3.0.0）— 功能全景、能力边界与核心原则规范
+# CAD插件 PureCS（V3.0.1）— 功能全景、能力边界与核心原则规范
 
-> 当前版本：**V3.0.0（开发联调中 / 未封版）**。
+> 当前版本：**V3.0.1（已封版正式版）**。
 > 本文件继承只读基准仓 `CAD插件_V1.7.16_T3交接独立版` 的全部产品边界，并适配纯 C# 2.0 / `.NET 2.0` 单文件便携版架构；自动化防走样细则见 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md)。
 
 ---
@@ -33,10 +33,10 @@
 - **桥接与异步硬约束**：`PathTemplateWizardOps.cs` 与 `JdpaintWorkspaceController.cs` 均须注册 `ToolpathWizardBridge.Register()`；方案同步操作走 `ThreadPool.QueueUserWorkItem` 异步执行不阻塞 UI；取消时通过 `FindOpenWizard` 清理残留路径向导；严禁在执行路径调用阻断式大弹窗 `RaiseFaultAdvice(..., true)`。
 - 自动同步 `Method.mth` 原生模板清单；`src\Jdpaint\ToolLibrary.cs`、`src\Jdpaint\SchemeStore.cs`、`JdpaintSchemeEditorForm` 与 `ToolpathWizardBridge` 底层保留。
 
-### 3. 统一 11 页非模态参数设置窗与辅助窗口
+### 3. 统一 13 页非模态参数设置窗与辅助窗口
 
-- 轮廓切割与精雕共用统一 11 页非模态“参数设置”窗口（左侧纵向分组导航，实时自动保存并提示 `"已自动保存"`）：
-  - `1 通用设置`（`1.1 选图反馈与临时变色`、`1.2 界面字号`、`1.3 界面主题`）
+- 轮廓切割与精雕共用统一 13 页非模态“参数设置”窗口（左侧纵向分组导航，实时自动保存并提示 `"已自动保存"`）：
+  - `1 通用设置`（`1.1 选图反馈`、`1.2 界面字号`、`1.3 界面主题`）
   - `2 轮廓切割`（`2.1 闭合多段线`～`2.8 净图隔离`）
   - `3 精雕`（`3.1 设起点并生成刀路`、`3.2 精雕模板库`）
 - 独立日志窗口（`LogViewerForm.cs`）、任务故障排错窗口（`FaultAdvisorForm.cs`）与快捷参数弹窗（`QuickParamDialog.cs`，重写 `OnDeactivate` 且下拉框展开时不误关）。

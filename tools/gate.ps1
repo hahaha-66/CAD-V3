@@ -129,7 +129,7 @@ switch ($cmdLower) {
         if ($SkipCopyFreshness) { $sArgs += "-SkipCopyFreshness" }
         Invoke-Stage -Label "static_check" -ScriptPath $staticScript -Arguments $sArgs
         Invoke-Stage -Label "arch_rules" -ScriptPath $archScript -Arguments @()
-        Invoke-Stage -Label "parity_gate" -ScriptPath $parityScript -Arguments @()
+        Invoke-Stage -Label "parity_gate" -ScriptPath $parityScript -Arguments @("-SkipDuplicateStaticChecks")
         $tArgs = @("-Strict")
         if ($Fast) { $tArgs += "-Fast" }
         if ($SkipSelfCheck) { $tArgs += "-SkipSelfCheck" }
@@ -143,7 +143,7 @@ switch ($cmdLower) {
         if ($SkipCopyFreshness) { $sArgs += "-SkipCopyFreshness" }
         Invoke-Stage -Label "static_check" -ScriptPath $staticScript -Arguments $sArgs
         Invoke-Stage -Label "arch_rules" -ScriptPath $archScript -Arguments @()
-        Invoke-Stage -Label "parity_gate" -ScriptPath $parityScript -Arguments @()
+        Invoke-Stage -Label "parity_gate" -ScriptPath $parityScript -Arguments @("-SkipDuplicateStaticChecks")
         $rArgs = @()
         $hasGatesFlag = $false
         if ($ExtraArgs) {
