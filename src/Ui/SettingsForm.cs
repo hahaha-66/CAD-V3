@@ -521,7 +521,7 @@ namespace PureCS.Ui
 
             Label titleLbl = new Label();
             titleLbl.Text = title;
-            titleLbl.SetBounds(S(isGroup ? 24 : 42), 0, initW - S(isGroup ? 32 : 56), row.Height);
+            titleLbl.SetBounds(S(isGroup ? 28 : 44), 0, initW - S(isGroup ? 42 : 58), row.Height);
             titleLbl.TextAlign = ContentAlignment.MiddleLeft;
             titleLbl.AutoEllipsis = true;
             titleLbl.BackColor = Color.Transparent;
@@ -587,7 +587,7 @@ namespace PureCS.Ui
                 if (e.IsGroup && !firstGroup) y += S(4);
                 if (e.IsGroup) firstGroup = false;
                 e.RowPanel.SetBounds(0, y + scrollY, w, e.RowPanel.Height);
-                int titleX = S(e.IsGroup ? 24 : 42);
+                int titleX = e.NumLabel.Right + S(2);
                 e.TitleLabel.SetBounds(titleX, 0, Math.Max(S(60), w - titleX - S(14)), e.RowPanel.Height);
                 e.DirtyDot.Left = Math.Max(S(20), w - S(11));
                 y += e.RowPanel.Height + S(e.IsGroup ? 2 : 1);

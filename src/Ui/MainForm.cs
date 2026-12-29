@@ -1061,7 +1061,8 @@ namespace PureCS.Ui
                 }
                 finally
                 {
-                    ResumeLayout(false);
+                    ResumeLayout(true);
+                    PerformLayout();
                 }
             }
         }

@@ -133,6 +133,9 @@ namespace PureCS.Ui.Jdpaint
         public string GenerateCardChipText { get { return _generateChipCache; } }
         public string FloatingBarCardBadgeText { get { return _floatingBadgeCache; } }
         public string ConnectionText { get { return _connDisplayText ?? ""; } }
+        internal Control ConnTextControl { get { return _connTextBox; } }
+        internal Control ConnDotControl { get { return _connDotBox; } }
+        internal Control TriggerBadgeControl { get { return _triggerBadgeBox; } }
 
         public void AttachHostMainForm(MainForm mainForm)
         {

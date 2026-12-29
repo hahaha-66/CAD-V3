@@ -36,6 +36,7 @@ namespace PureCS.UiPart2Test
                 TestQuickParamDialog();
                 TestSettingsForm12PagesAndRoundTrip();
                 TestMainFormIntegration(tempSettings);
+                TestUiSmokeAuditorNegativeCases();
                 Console.WriteLine("ALL OFFSCREEN TESTS PASSED: " + _passed + " assertions.");
                 return 0;
             }
@@ -417,6 +418,140 @@ namespace PureCS.UiPart2Test
             }
 
             Console.WriteLine("  [OK] MainForm (SideRail + CadHomeGrid + JDPaint slot + StatusStrip + LogViewer + Persistence + 800x600 + DualTheme)");
+        }
+
+        private static bool HasFailureContaining(UiAuditResult res, string token)
+        {
+            for (int i = 0; i < res.Failures.Count; i++)
+            {
+                if (res.Failures[i].IndexOf(token, StringComparison.Ordinal) >= 0)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static void TestUiSmokeAuditorNegativeCases()
+        {
+            // 1. Deliberate sibling overlap
+            using (Form host = new Form())
+            {
+                host.Size = new Size(300, 200);
+                host.ShowInTaskbar = false;
+                Panel p = new Panel();
+                p.Bounds = new Rectangle(10, 10, 240, 120);
+                Label a = new Label();
+                a.Name = "OverlapA";
+                a.Bounds = new Rectangle(10, 10, 80, 24);
+                Label b = new Label();
+                b.Name = "OverlapB";
+                b.Bounds = new Rectangle(60, 16, 80, 24);
+                p.Controls.Add(a);
+                p.Controls.Add(b);
+                host.Controls.Add(p);
+                host.Show();
+                Application.DoEvents();
+
+                UiAuditResult res = new UiAuditResult();
+                UiSmokeAuditor.AuditControlTree(p, "neg/overlap", res);
+                Assert(!res.Passed && HasFailureContaining(res, "OVERLAP"),
+                    "UiSmokeAuditor must detect overlapping siblings");
+                host.Close();
+            }
+
+            // 2. Deliberate parent clipping (out of bounds)
+            using (Form host = new Form())
+            {
+                host.Size = new Size(300, 200);
+                host.ShowInTaskbar = false;
+                Panel p = new Panel();
+                p.Bounds = new Rectangle(10, 10, 150, 80);
+                Button btn = new Button();
+                btn.Name = "ClippedBtn";
+                btn.Text = "OK";
+                btn.Bounds = new Rectangle(110, 10, 80, 24);
+                p.Controls.Add(btn);
+                host.Controls.Add(p);
+                host.Show();
+                Application.DoEvents();
+
+                UiAuditResult res = new UiAuditResult();
+                UiSmokeAuditor.AuditControlTree(p, "neg/clip", res);
+                Assert(!res.Passed && HasFailureContaining(res, "CLIP"),
+                    "UiSmokeAuditor must detect child clipped beyond parent bounds");
+                host.Close();
+            }
+
+            // 3. Deliberate single-line text truncation
+            using (Form host = new Form())
+            {
+                host.Size = new Size(300, 200);
+                host.ShowInTaskbar = false;
+                Panel p = new Panel();
+                p.Bounds = new Rectangle(10, 10, 240, 80);
+                Label lbl = new Label();
+                lbl.Name = "TruncLabel";
+                lbl.AutoSize = false;
+                lbl.AutoEllipsis = false;
+                lbl.Font = ThemePalette.CreateSizedFont(10.0f, FontStyle.Regular);
+                lbl.Text = "这是一段故意超长用于验证单行文字截断拦截的测试文本内容";
+                lbl.Bounds = new Rectangle(8, 8, 60, 20);
+                p.Controls.Add(lbl);
+                host.Controls.Add(p);
+                host.Show();
+                Application.DoEvents();
+
+                UiAuditResult res = new UiAuditResult();
+                UiSmokeAuditor.AuditControlTree(p, "neg/truncate", res);
+                Assert(!res.Passed && HasFailureContaining(res, "TRUNCATE"),
+                    "UiSmokeAuditor must detect single-line text truncation");
+                host.Close();
+            }
+
+            // 4. Deliberate blank owner-drawn Panel
+            using (Form host = new Form())
+            {
+                host.Size = new Size(200, 120);
+                host.ShowInTaskbar = false;
+                Panel blank = new Panel();
+                blank.Name = "BlankOwnerDraw";
+                blank.BackColor = Color.White;
+                blank.Bounds = new Rectangle(10, 10, 100, 30);
+                host.Controls.Add(blank);
+                host.Show();
+                Application.DoEvents();
+
+                UiAuditResult res = new UiAuditResult();
+                UiSmokeAuditor.AuditControlNotBlank(blank, "neg/blank", "BlankOwnerDraw", 1, res);
+                Assert(!res.Passed && HasFailureContaining(res, "BLANK_CTRL"),
+                    "UiSmokeAuditor must detect blank owner-drawn control");
+                host.Close();
+            }
+
+            // 5. Deliberate uniform solid-color PNG file
+            string tempPng = Path.Combine(
+                Path.GetTempPath(),
+                "purecs_ui_uniform_" + Guid.NewGuid().ToString("N") + ".png");
+            try
+            {
+                using (Bitmap bmp = new Bitmap(64, 48))
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.Clear(Color.FromArgb(240, 240, 240));
+                    bmp.Save(tempPng, System.Drawing.Imaging.ImageFormat.Png);
+                }
+                string reason;
+                bool ok = UiSmokeAuditor.AuditImageFileNotUniform(tempPng, out reason);
+                Assert(!ok && reason.IndexOf("IMAGE_UNIFORM", StringComparison.Ordinal) >= 0,
+                    "UiSmokeAuditor must reject uniform solid-color screenshot PNG");
+            }
+            finally
+            {
+                TryDelete(tempPng);
+            }
+
+            Console.WriteLine("  [OK] UiSmokeAuditor negative interception (overlap / clip / truncate / blank / uniform PNG)");
         }
 
         private static Button FindButtonByText(Control root, string text)

@@ -645,7 +645,7 @@ namespace PureCS.Ui
                 EventHandler handler = RestoreImpurityRequested;
                 if (handler != null) handler(this, EventArgs.Empty);
             });
-            Label restoreHint = AddLabel(g2, "存盘重开后也可还原原图层与原颜色", GRID_PAD_X + restoreBtnW + 12, CARD_BODY_Y + 64, 220, 24, "muted");
+            Label restoreHint = AddLabel(g2, "存盘重开后也可还原原图层与原颜色", GRID_PAD_X + restoreBtnW + 12, CARD_BODY_Y + 64, 260, 24, "muted");
 
             SurfaceCard warn = CreateNoteBanner(
                 host,
@@ -656,7 +656,9 @@ namespace PureCS.Ui
             {
                 int cw = Math.Max(420, L(g2.Width));
                 defHint.Visible = (cw >= L(_cleanHotkeyDisableBtn.Right) + 84);
-                restoreHint.Visible = (cw >= GRID_PAD_X + restoreBtnW + 180);
+                int availHintW = cw - GRID_PAD_X - L(restoreHint.Left);
+                restoreHint.Visible = (availHintW >= 180);
+                if (restoreHint.Visible) restoreHint.Width = S(Math.Max(180, Math.Min(280, availHintW)));
                 _cleanHotkeyStatusLbl.Width = S(Math.Max(200, cw - GetGridCtrlX() - GRID_PAD_X));
                 warn.Top = g2.Bottom + S(CARD_GAP_Y);
             };

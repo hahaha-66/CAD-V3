@@ -209,6 +209,7 @@ namespace PureCS.Ui.Jdpaint
             {
                 if (_tabs.SelectedTab == _pageVerify)
                 {
+                    LayoutVerifyPage();
                     RefreshVerifyPreview();
                 }
             };
@@ -315,29 +316,29 @@ namespace PureCS.Ui.Jdpaint
         private void BuildCuttingPage(TabPage page)
         {
             int y = 20;
-            AddRowLabel(page, "主轴转速 (r/min)", 20, y);
-            _spindleSpeedBox = AddText(page, "16000", 140, y, 150);
+            page.Controls.Add(MakeLabel("主轴转速 (r/min)", 20, y, 134, 26));
+            _spindleSpeedBox = AddText(page, "16000", 158, y, 140);
 
             AddRowLabel(page, "进给速度", 320, y);
             _feedSpeedBox = AddText(page, "6", 430, y, 150);
 
             y += 38;
             AddRowLabel(page, "吃刀深度 (mm)", 20, y);
-            _cutDepthBox = AddText(page, "1", 140, y, 150);
+            _cutDepthBox = AddText(page, "1", 158, y, 140);
 
             AddRowLabel(page, "开槽深度 (mm)", 320, y);
             _slotDepthBox = AddText(page, "0", 430, y, 150);
 
             y += 38;
             AddRowLabel(page, "路径间距 (mm)", 20, y);
-            _pathSpacingBox = AddText(page, "0.5", 140, y, 150);
+            _pathSpacingBox = AddText(page, "0.5", 158, y, 140);
 
             AddRowLabel(page, "下刀角度 (度)", 320, y);
             _rampingAngleBox = AddText(page, "0.5", 430, y, 150);
 
             y += 38;
             AddRowLabel(page, "进刀方式", 20, y);
-            _rampingModeCombo = AddDropDown(page, RampingMode.Values, 140, y, 150);
+            _rampingModeCombo = AddDropDown(page, RampingMode.Values, 158, y, 140);
 
             Label tip = MakeLabel("校验规则：吃刀深度不能大于第 1 页“轮廓切割”的加工深度。", 20, y + 46, 560, 24);
             tip.Tag = "muted";
@@ -408,8 +409,6 @@ namespace PureCS.Ui.Jdpaint
             _verifyCard.ShowShadow = false;
             _verifyCard.CornerRadius = 8;
             _verifyCard.Padding = new Padding(S(8), S(6), S(8), S(6));
-            _verifyCard.SetBounds(S(16), S(64), Math.Max(S(420), page.ClientSize.Width - S(32)), Math.Max(S(220), page.ClientSize.Height - S(80)));
-            _verifyCard.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
 
             _verifyBox = new TextBox();
             _verifyBox.Multiline = true;
@@ -422,6 +421,22 @@ namespace PureCS.Ui.Jdpaint
             page.Controls.Add(_verifyTitleLabel);
             page.Controls.Add(_verifyNoteLabel);
             page.Controls.Add(_verifyCard);
+            page.Resize += delegate { LayoutVerifyPage(); };
+            LayoutVerifyPage();
+        }
+
+        private void LayoutVerifyPage()
+        {
+            if (_pageVerify == null || _pageVerify.IsDisposed || _verifyCard == null || _verifyCard.IsDisposed) return;
+            int cw = _pageVerify.ClientSize.Width;
+            int ch = _pageVerify.ClientSize.Height;
+            if (cw <= S(64) || ch <= S(96)) return;
+            int padX = S(16);
+            int topY = S(64);
+            int innerW = Math.Max(S(120), cw - padX * 2);
+            if (_verifyTitleLabel != null) _verifyTitleLabel.SetBounds(padX, S(12), innerW, S(24));
+            if (_verifyNoteLabel != null) _verifyNoteLabel.SetBounds(padX, S(36), innerW, S(22));
+            _verifyCard.SetBounds(padX, topY, innerW, Math.Max(S(80), ch - topY - S(16)));
         }
 
         private void LayoutTopBar()
@@ -1093,6 +1108,7 @@ namespace PureCS.Ui.Jdpaint
                         _verifyBox.Font = ThemePalette.CreateFont("body", 9.0f, FontStyle.Regular, null);
                         LayoutTopBar();
                     }
+                    LayoutVerifyPage();
                     Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
                 }
                 finally

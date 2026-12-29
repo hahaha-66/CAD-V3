@@ -440,7 +440,7 @@ namespace PureCS.Ui
             _alignAutoPrefixBox = AddTextBox(
                 g2, GetStr("align_auto_label_prefix", SettingsSchema.ALIGN_AUTO_LABEL_DEFAULT_PREFIX),
                 ctrlX, CARD_BODY_Y + 34 + GRID_ROW_STEP, GRID_NUM_W);
-            AddLabel(g2, "如 BH -> BH1、BH2（仅写入对齐图层）", ctrlX + GRID_NUM_W + 10, CARD_BODY_Y + 34 + GRID_ROW_STEP, 240, GRID_ROW_H, "muted");
+            AddLabel(g2, "如 BH -> BH1、BH2（仅写入对齐图层）", ctrlX + GRID_NUM_W + 10, CARD_BODY_Y + 34 + GRID_ROW_STEP, 300, GRID_ROW_H, "muted");
 
             SurfaceCard g3 = CreateGroupPanel(host, "三、数量后缀自动复制", 4, 386, w, 114);
             _alignExpandQtyCheck = AddCheckBox(

@@ -249,6 +249,15 @@ namespace PureCS.Ui
                 MessageBox.Show(this, helpBody, helpTitle, MessageBoxButtons.OK, MessageBoxIcon.Information);
             });
             helpBtn.Tag = "card_header_right";
+            Control g1Title = null;
+            for (int ti = 0; ti < g1.Controls.Count; ti++)
+            {
+                if ((g1.Controls[ti].Tag as string) == "title") { g1Title = g1.Controls[ti]; break; }
+            }
+            if (g1Title != null)
+            {
+                g1Title.Width = Math.Max(S(120), helpBtn.Left - g1Title.Left - S(8));
+            }
 
             summaryLabel = AddLabel(g1, defaultSummary, GRID_PAD_X, 40, Math.Max(280, w - 36), 22, "muted");
             AddLabel(g1, "文件路径", GRID_PAD_X, 68, lw, GRID_ROW_H, null);
@@ -288,6 +297,12 @@ namespace PureCS.Ui
             _pageRelayouts[host] = delegate
             {
                 int cw = Math.Max(420, L(g1.Width));
+                int curHelpW = MeasurePresetButtonWidth(helpBtnText, 116);
+                helpBtn.SetBounds(g1.Width - S(curHelpW) - S(12), S(6), S(curHelpW), S(24));
+                if (g1Title != null)
+                {
+                    g1Title.Width = Math.Max(S(120), helpBtn.Left - g1Title.Left - S(8));
+                }
                 sumRef.Width = S(Math.Max(200, cw - GRID_PAD_X * 2));
                 int rx = cw - GRID_PAD_X - redetectW;
                 int bx = rx - 6 - browseW;

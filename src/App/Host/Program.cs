@@ -465,6 +465,68 @@ namespace PureCS.Host
                     CaptureControlToPng(bar, shotBar);
                     bar.Hide();
 
+                    // 5. Hard image uniformity check on screenshots
+                    UiAuditResult imageCheck = new UiAuditResult();
+                    string[] shotPaths = new string[] { shotCad, shotJdp, shotSettings, shotBar };
+                    for (int si = 0; si < shotPaths.Length; si++)
+                    {
+                        imageCheck.PixelChecks++;
+                        string imgErr;
+                        if (!UiSmokeAuditor.AuditImageFileNotUniform(shotPaths[si], out imgErr))
+                        {
+                            imageCheck.AddFailure(imgErr);
+                        }
+                    }
+
+                    // 6. Full 2x3 theme/font matrix audit (overlap / clip / truncate / owner-drawn pixel)
+                    UiMatrixAuditCallbacks jdCallbacks = new UiMatrixAuditCallbacks();
+                    jdCallbacks.JdHomeControl = coordinator.JdpaintHome;
+                    jdCallbacks.ConnTextControl = coordinator.JdpaintHome.ConnTextControl;
+                    jdCallbacks.ConnDotControl = coordinator.JdpaintHome.ConnDotControl;
+                    jdCallbacks.TriggerBadgeControl = coordinator.JdpaintHome.TriggerBadgeControl;
+                    jdCallbacks.ConnTextGetter = delegate { return coordinator.JdpaintHome.ConnectionText; };
+                    jdCallbacks.OpenSchemeEditor = delegate
+                    {
+                        JdpaintSchemeEditorForm ed = coordinator.JdpaintHome.EnsureSchemeEditor();
+                        ed.StartPosition = FormStartPosition.Manual;
+                        ed.Location = new Point(100, 80);
+                        ed.Show();
+                        return ed;
+                    };
+                    jdCallbacks.GetSchemeWizardTabs = delegate(Form f)
+                    {
+                        JdpaintSchemeEditorForm ed = f as JdpaintSchemeEditorForm;
+                        return ed != null ? ed.WizardTabs : null;
+                    };
+                    jdCallbacks.CloseSchemeEditor = delegate(Form f)
+                    {
+                        JdpaintSchemeEditorForm ed = f as JdpaintSchemeEditorForm;
+                        if (ed != null)
+                        {
+                            ed.AllowRealClose();
+                            ed.Close();
+                        }
+                    };
+                    jdCallbacks.ShowFloatingBar = delegate
+                    {
+                        JdpaintFloatingBarForm fb = coordinator.JdpaintHome.EnsureFloatingBar();
+                        fb.SetCollapsed(false);
+                        fb.ShowNoActivate();
+                        fb.Location = new Point(120, 120);
+                        return fb;
+                    };
+                    jdCallbacks.HideFloatingBar = delegate(Form f)
+                    {
+                        f.Hide();
+                    };
+
+                    UiAuditResult audit = UiSmokeAuditor.RunMatrixAudit(main, jdCallbacks, delegate { PumpFramesFast(); });
+                    audit.PixelChecks += imageCheck.PixelChecks;
+                    for (int fi = 0; fi < imageCheck.Failures.Count; fi++)
+                    {
+                        audit.AddFailure(imageCheck.Failures[fi]);
+                    }
+
                     main.Close();
 
                     Console.WriteLine("PURECS_UI_SMOKE=OK");
@@ -472,6 +534,28 @@ namespace PureCS.Host
                     Console.WriteLine("SHOT_HOME_JDPAINT=" + shotJdp);
                     Console.WriteLine("SHOT_SETTINGS_P5=" + shotSettings);
                     Console.WriteLine("SHOT_FLOATING_BAR=" + shotBar);
+
+                    if (!audit.Passed)
+                    {
+                        Console.WriteLine(
+                            "UI_AUDIT=FAIL count=" + audit.Failures.Count +
+                            " combos=" + audit.CombosChecked +
+                            " views=" + audit.ViewsChecked +
+                            " geometry_checks=" + audit.GeometryChecks +
+                            " pixel_checks=" + audit.PixelChecks);
+                        int limit = Math.Min(20, audit.Failures.Count);
+                        for (int i = 0; i < limit; i++)
+                        {
+                            Console.WriteLine("UI_AUDIT_FAIL[" + i + "]=" + audit.Failures[i]);
+                        }
+                        return 1;
+                    }
+
+                    Console.WriteLine(
+                        "UI_AUDIT=PASS combos=" + audit.CombosChecked +
+                        " views=" + audit.ViewsChecked +
+                        " geometry_checks=" + audit.GeometryChecks +
+                        " pixel_checks=" + audit.PixelChecks);
                     return 0;
                 }
             }
@@ -498,6 +582,14 @@ namespace PureCS.Host
             {
                 Application.DoEvents();
                 Thread.Sleep(25);
+            }
+        }
+
+        private static void PumpFramesFast()
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                Application.DoEvents();
             }
         }
 
