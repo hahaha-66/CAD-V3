@@ -41,6 +41,8 @@ namespace PureCS.Ui.Jdpaint
         private bool _suppressComboEvent = false;
         private string _connDisplayText = "未检测到窗口";
         private Color _connDotColor = Color.Gray;
+        private Color _connTextColor = Color.Gray;
+        private Font _connTextFont = null;
         private string _triggerBadgeText = "Alt+左键";
         private string _triggerBadgeKind = "enabled";
 
@@ -58,7 +60,7 @@ namespace PureCS.Ui.Jdpaint
         private SurfaceCard _topCard;
         private Panel _statusRow;
         private Panel _connDotBox;
-        private Label _connTextLabel;
+        private Panel _connTextBox;
         private Panel _triggerBadgeBox;
         private Panel _selectorRow;
         private RoundedButton _prevTplBtn;
@@ -130,7 +132,7 @@ namespace PureCS.Ui.Jdpaint
         public JdpaintSchemeEditorForm SchemeEditor { get { return _schemeEditor; } }
         public string GenerateCardChipText { get { return _generateChipCache; } }
         public string FloatingBarCardBadgeText { get { return _floatingBadgeCache; } }
-        public string ConnectionText { get { return _connTextLabel != null ? _connTextLabel.Text : ""; } }
+        public string ConnectionText { get { return _connDisplayText ?? ""; } }
 
         public void AttachHostMainForm(MainForm mainForm)
         {
@@ -208,15 +210,18 @@ namespace PureCS.Ui.Jdpaint
             _connDotBox.Paint += OnConnDotPaint;
             Win32WindowHelper.EnableDoubleBuffer(_connDotBox);
 
-            _connTextLabel = MakeLabel(_connDisplayText, ContentAlignment.MiddleLeft, _pal.Muted, _pal.CardBg);
-            _connTextLabel.AutoEllipsis = true;
+            _connTextColor = _pal.Muted;
+            _connTextBox = new Panel();
+            _connTextBox.Paint += OnConnTextPaint;
+            Win32WindowHelper.EnableDoubleBuffer(_connTextBox);
+            _toolTip.SetToolTip(_connTextBox, _connDisplayText);
 
             _triggerBadgeBox = new Panel();
             _triggerBadgeBox.Paint += OnTriggerBadgePaint;
             Win32WindowHelper.EnableDoubleBuffer(_triggerBadgeBox);
 
             _statusRow.Controls.Add(_connDotBox);
-            _statusRow.Controls.Add(_connTextLabel);
+            _statusRow.Controls.Add(_connTextBox);
             _statusRow.Controls.Add(_triggerBadgeBox);
 
             _selectorRow = new Panel();
@@ -347,6 +352,19 @@ namespace PureCS.Ui.Jdpaint
             }
         }
 
+        private void OnConnTextPaint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(_pal.CardBg);
+            UiDrawHelper.ConfigureHighQuality(g);
+            Font f = _connTextFont != null
+                ? _connTextFont
+                : ThemePalette.CreateSizedFont(GetTierPt(8.2f, 8.8f, 9.5f), FontStyle.Bold);
+            Rectangle r = new Rectangle(0, 0, Math.Max(1, _connTextBox.Width), Math.Max(1, _connTextBox.Height));
+            TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+            TextRenderer.DrawText(g, _connDisplayText ?? "", f, r, _connTextColor, flags);
+        }
+
         private void OnTriggerBadgePaint(object sender, PaintEventArgs e)
         {
             Graphics g = e.Graphics;
@@ -376,7 +394,7 @@ namespace PureCS.Ui.Jdpaint
             int innerW = Math.Max(S(180), hostW - pad * 2);
 
             // Pre-compute total height so standard/large/xlarge fit one screen with zero vertical scroll
-            int statusH = S(GetTierPx(20, 22, 24));
+            int statusH = S(GetTierPx(22, 24, 26));
             int selH = S(GetTierPx(28, 30, 32));
             int genH = S(GetTierPx(34, 37, 40));
             int topCardH = S(6) + statusH + S(4) + selH + S(5) + genH + S(6);
@@ -416,7 +434,8 @@ namespace PureCS.Ui.Jdpaint
                 int badgeW = S(GetTierPx(74, 82, 92));
                 _connDotBox.SetBounds(0, 0, S(14), statusH);
                 _triggerBadgeBox.SetBounds(cw - badgeW, S(1), badgeW, statusH - S(2));
-                _connTextLabel.SetBounds(_connDotBox.Right + S(2), 0, Math.Max(S(60), cw - badgeW - _connDotBox.Right - S(6)), statusH);
+                _connTextBox.SetBounds(_connDotBox.Right + S(2), 0, Math.Max(S(60), cw - badgeW - _connDotBox.Right - S(6)), statusH);
+                _connTextBox.Invalidate();
                 cy += statusH + S(4);
 
                 _selectorRow.SetBounds(cx, cy, cw, selH);
@@ -732,16 +751,16 @@ namespace PureCS.Ui.Jdpaint
                     _connDisplayText = "已连接" + sel;
                     Color fg = (!e.SelectionCount.HasValue || e.SelectionCount.Value > 0) ? _pal.Success : _pal.Warning;
                     _connDotColor = fg;
-                    _connTextLabel.ForeColor = fg;
+                    _connTextColor = fg;
                 }
                 else
                 {
                     _connDisplayText = "未检测到窗口";
                     _connDotColor = _pal.Hint;
-                    _connTextLabel.ForeColor = _pal.Muted;
+                    _connTextColor = _pal.Muted;
                 }
-                _connTextLabel.Text = _connDisplayText;
-                _toolTip.SetToolTip(_connTextLabel, _connDisplayText);
+                _toolTip.SetToolTip(_connTextBox, _connDisplayText);
+                _connTextBox.Invalidate();
                 _connDotBox.Invalidate();
             });
         }
@@ -777,8 +796,9 @@ namespace PureCS.Ui.Jdpaint
                     _connDotBox.BackColor = _pal.CardBg;
                     _connDotColor = _controller.IsConnected ? _pal.Success : _pal.Hint;
                     _connDotBox.Invalidate();
-                    _connTextLabel.BackColor = _pal.CardBg;
-                    _connTextLabel.ForeColor = _controller.IsConnected ? _pal.Success : _pal.Muted;
+                    _connTextBox.BackColor = _pal.CardBg;
+                    _connTextColor = _controller.IsConnected ? _pal.Success : _pal.Muted;
+                    _connTextBox.Invalidate();
                     _triggerBadgeBox.BackColor = _pal.CardBg;
                     _triggerBadgeBox.Invalidate();
                     _prevTplBtn.ApplyTheme(_pal);
@@ -828,7 +848,8 @@ namespace PureCS.Ui.Jdpaint
                         Font dashValFont = ThemePalette.CreateSizedFont(GetTierPt(13.0f, 14.0f, 15.0f), FontStyle.Bold);
                         Font dashValCompact = ThemePalette.CreateSizedFont(GetTierPt(11.5f, 12.6f, 13.8f), FontStyle.Bold);
 
-                        _connTextLabel.Font = smallBold;
+                        _connTextFont = smallBold;
+                        _connTextBox.Invalidate();
                         _tplCombo.Font = smallBold;
                         _tplCombo.ItemHeight = S(GetTierPx(22, 24, 26));
                         _generateBtn.Font = genFont;

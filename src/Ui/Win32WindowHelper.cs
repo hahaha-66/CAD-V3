@@ -39,6 +39,10 @@ namespace PureCS.Ui
         private const uint SWP_NOZORDER = 0x0004;
         private const uint SWP_NOACTIVATE = 0x0010;
         private const uint SWP_FRAMECHANGED = 0x0020;
+        private const uint SWP_SHOWWINDOW = 0x0040;
+
+        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
 
         private const int WINDOW_FRAME_MARGIN = 8;
 
@@ -77,6 +81,9 @@ namespace PureCS.Ui
 
         [DllImport("user32.dll")]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool BringWindowToTop(IntPtr hWnd);
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
@@ -359,7 +366,9 @@ namespace PureCS.Ui
         }
 
         /// <summary>
-        /// Safely restores and brings a Form to the foreground without modifying TopMost.
+        /// Safely restores and brings a Form to the foreground and top of non-topmost Z-order
+        /// without leaving TopMost enabled.
+        /// Safe on Windows XP SP3 and Windows 10/11.
         /// </summary>
         public static void BringWindowToFrontSafe(Form form)
         {
@@ -377,29 +386,33 @@ namespace PureCS.Ui
                     ShowWindow(hwnd, SW_SHOW);
                 }
 
-                if (!SetForegroundWindow(hwnd))
+                IntPtr fg = GetForegroundWindow();
+                uint dummy;
+                uint fgTid = (fg != IntPtr.Zero) ? GetWindowThreadProcessId(fg, out dummy) : 0;
+                uint curTid = GetCurrentThreadId();
+                bool attached = false;
+                try
                 {
-                    IntPtr fg = GetForegroundWindow();
-                    uint dummy;
-                    uint fgTid = (fg != IntPtr.Zero) ? GetWindowThreadProcessId(fg, out dummy) : 0;
-                    uint curTid = GetCurrentThreadId();
-                    bool attached = false;
-                    try
+                    if (fgTid != 0 && fgTid != curTid)
                     {
-                        if (fgTid != 0 && fgTid != curTid)
-                        {
-                            attached = AttachThreadInput(curTid, fgTid, true);
-                        }
-                        SetForegroundWindow(hwnd);
+                        attached = AttachThreadInput(curTid, fgTid, true);
                     }
-                    finally
+                    if (!form.TopMost)
                     {
-                        if (attached)
-                        {
-                            AttachThreadInput(curTid, fgTid, false);
-                        }
+                        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+                        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+                    }
+                    BringWindowToTop(hwnd);
+                    SetForegroundWindow(hwnd);
+                }
+                finally
+                {
+                    if (attached)
+                    {
+                        AttachThreadInput(curTid, fgTid, false);
                     }
                 }
+                form.BringToFront();
                 form.Activate();
             }
             catch (Exception ex)

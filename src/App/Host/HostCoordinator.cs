@@ -827,6 +827,7 @@ namespace PureCS.Host
                     if (!_disposing && _mainForm != null && !_mainForm.IsDisposed)
                     {
                         _mainForm.ReturnToFrontAfterCadTask();
+                        WriteHostLog("CAD 任务结束（" + (outcome ?? "") + "），已执行主窗回焦。");
                     }
                 });
             }

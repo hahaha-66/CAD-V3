@@ -18,6 +18,13 @@
 
 ## 修复记录（按时间倒序）
 
+### [2026-12-29] V3.0.0（开发联调中 / 未封版） — 修复 CAD 任务结束/ESC 取消后主窗回焦 Z 序被压在 AutoCAD 下方，及 125% DPI 精雕页状态文本空白
+- **所属任务/模块**：主窗 Win32 回焦与宿主日志（`src/Ui/Win32WindowHelper.cs`、`src/App/Host/HostCoordinator.cs`）；精雕刀路窄栏顶部连接状态区（`src/Ui/Jdpaint/JdpaintHomePanel.cs`）。
+- **问题现象**：（1）在 AutoCAD 2007 中触发任务并按 `ESC` 取消后，插件主窗尝试回焦但仍被压在 AutoCAD 窗口 Z 序下方，用户不可见；（2）125% DPI（120 DPI）真机下切到“精雕刀路”页签后，顶部状态卡片左侧仅显示灰圆点、旁侧“未检测到窗口”文字出现空白。
+- **根本原因**：（1）`Win32WindowHelper.BringWindowToFrontSafe` 仅调用 `SetForegroundWindow`/`form.Activate()`，未在 `AttachThreadInput` 保护下执行瞬态 Z 序抬升脉冲（`SetWindowPos(HWND_TOPMOST -> HWND_NOTOPMOST)`）与 `BringWindowToTop`/`form.BringToFront()`，当 AutoCAD 刚处理 `ESC` 触发前景锁时主窗无法抬升至 Z 序上方；同时 `HostCoordinator.FinishActiveCadTask` 回焦后未写宿主日志留痕；（2）`JdpaintHomePanel.cs` 原 `211-212` 行使用原生 `Label` 并开启 `AutoEllipsis = true` 置于启用了 `DoubleBuffered` 的 `_statusRow` 容器内，且 `statusH = S(GetTierPx(20, 22, 24))`（`385` 行）在 125% DPI 粗体下余量偏紧；切页首帧绘制时原生 `Label` 未输出文字（与 `repro_jdpaint_before.png` 实测一致，点右侧 `x=285..307` 空白而 `_connDotBox` 自绘圆点正常显示）。
+- **修改文件**：`src/Ui/Win32WindowHelper.cs`、`src/App/Host/HostCoordinator.cs`、`src/Ui/Jdpaint/JdpaintHomePanel.cs`（另将 `_connTextLabel` 改为双缓冲自绘 `Panel _connTextBox`，采用 `UiDrawHelper.ConfigureHighQuality` `ClearTypeGridFit` + `TextRenderer.DrawText` 渲染并适当提高 `statusH` 至 `GetTierPx(22, 24, 26)`，完整保留 `ConnectionText` 属性与窄栏无滚动条约束）。
+- **验证方式**：`build.ps1`、`tools\gate.ps1 verify` 及本机 AutoCAD 2007 125% DPI 真机复测（验证 `精雕刀路` 顶部状态截图、`BH` + `ESC` 取消后 `CAD插件` Z 序严格在 AutoCAD 之前且 `TOPMOST=False`、`host.log` 回焦记录）。
+
 ### [2026-12-29] V3.0.0（开发联调中 / 未封版） — 修复 `SettingsForm` 大字号标签与输入框重叠及 `CadHomeGrid.InlineEditor` 字体引用缓存规范
 - **所属任务/模块**：UI 设置窗与主窗快改面板（`src/Ui/SettingsForm.cs`、`src/Ui/SettingsForm.GeneralAndCad1.cs`、`src/Ui/SettingsForm.Cad2.cs`、`src/Ui/SettingsForm.Jdpaint.cs`、`src/Ui/CadHomeGrid.InlineEditor.cs`、`src/Ui/CadHomeGrid.cs`）。
 - **问题现象**：参数设置窗写死 `GRID_LABEL_W = 100` 与 `GRID_CTRL_X = 114`（`16 + 100 = 116 > 114`），在 `xlarge` 大字号下 6 字标签与输入框重叠；`BuildPageGeneral` 以 `g1.Controls[5]` 硬编码索引控制提示显隐；设置窗初始/最小尺寸未复用 `ThemePalette.SETTINGS_WIN_*` 常量；`CadHomeGrid.InlineEditor` 每次重建快改面板均直接调用 `CreateSizedFont` 获取字体引用且未做实例字段缓存。
