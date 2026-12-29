@@ -4,9 +4,9 @@
 
 ## V3.0.2（开发联调中 / 未封版 · 2026-12-29）
 
-- **本周期目标**：落地四大统一底座与能力白名单棘轮迁移（当前处于开发联调中 / 未封版）。
-- **前置护栏已完成（Phase 0）**：新增能力白名单棘轮基线（`tools\capability_baseline.json`）、文档同步配置单源化（`tools\_common.ps1` / `static_check.ps1` / `bump_version.ps1` / `release.ps1`）及 14 套离线单元测试套件。
-- **当前进展（Phase 1 前置闭环）**：已完成升号至 `V3.0.2` 与 `build.ps1` 复用 `tools\_common.ps1` 公共函数收口。
+- **Phase 0 已完成**：新增能力白名单棘轮基线（`tools\capability_baseline.json`）、文档同步单源化（`tools\_common.ps1` / `static_check.ps1` / `bump_version.ps1` / `release.ps1` / `build.ps1`）及 14 组离线单元测试脱钩，离线测试达 **24/24（0 SKIP）**。
+- **Phase 1 已完成**：落地四大统一底座（新增 9 个源码文件：`Core\Common\{GeometryMath,MTextNormalizer}.cs`、`JdpaintWaitOps.cs`、`Tasks\Common\{CadTaskRunner,CadLayerOps,CadPickOps}.cs`、`Ui\Controls\{ThemedMessageDialog,InlineBanner}.cs`、`JdpaintSchemeEditorForm.Layout.cs`）并完成首批痛点迁移；能力基线存量从 **154** 压低至 **103**，全库 `message_box` 与 `dup_ensure_layer` 归零；`JdpaintSchemeEditorForm.cs` 从 **1,200** 降至 **828** 行（移出 ≥1,100 行高危表）。
+- **下一步待办**：本机 AutoCAD 2007 / JDPaint 5.21 交互实测（Task05 超板材命令行确认、Task07 受保护层跳过提示、Task03/06 点选参考线、UI 主题确认弹窗与日志内联条）；封版前按规范走 Windows XP SP3 全自动实测。
 
 ## V3.0.1（已封版正式版 · 2026-12-29）
 

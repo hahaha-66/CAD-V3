@@ -8,33 +8,32 @@
 | --- | ---: | ---: |
 | Contracts | 6 | 2483 |
 | Infra | 10 | 3754 |
-| Core | 65 | 50725 |
-| Tasks | 37 | 27346 |
+| Core | 67 | 50658 |
+| Tasks | 40 | 27825 |
 | App | 11 | 7524 |
-| Ui | 30 | 20544 |
-| Jdpaint | 23 | 18375 |
-| **合计** | **182** | **130751** |
+| Ui | 33 | 21662 |
+| Jdpaint | 24 | 18606 |
+| **合计** | **191** | **132512** |
 
 ## 2. 高危大文件（≥ 1,100 行，上限 1,200 行）
 
 | 文件 | 行数 | 余量 | 主要类型 |
 | --- | ---: | ---: | --- |
-| `src/Ui/Jdpaint/JdpaintSchemeEditorForm.cs` | 1200 [HIGH] | 0 | JdpaintSchemeEditorForm |
 | `src/Core/Align/AlignPlanRunner.cs` | 1199 [HIGH] | 1 | AlignPlanRunner |
 | `src/Core/Layout/PackingStrategy.cs` | 1191 [HIGH] | 9 | PackingStrategy (partial), SpotChoice, CompactScore |
 | `src/Ui/Jdpaint/JdpaintWorkspaceController.cs` | 1188 [HIGH] | 12 | JdpaintTemplatePreviewSnapshot, JdpaintRunStatusEventArgs, JdpaintConnectionEventArgs, JdpaintLogEventArgs, JdpaintBusyEventArgs ... (+2) |
 | `src/Tasks/Task05Layout.Verify.cs` | 1187 [HIGH] | 13 | Task05Layout (partial), PbOutlineEntry, PbLabelBoxEntry, PbProblemDiag |
 | `src/App/Host/AcadComLauncher.cs` | 1183 [HIGH] | 17 | AcadComLauncher, ComWorkItem, RECT |
 | `src/Core/Cut/FacesAndPlanning.Part2.cs` | 1182 [HIGH] | 18 | FacesAndPlanning (partial), SegCacheEntry, IndexedDouble, ChainNode, IndexedChainNode ... (+2) |
-| `src/Core/Dimension/DimensionCore.cs` | 1181 [HIGH] | 19 | DimensionPoint, DimensionBBox, DimensionContour, DimensionCutLine, DimensionReference ... (+11) |
 | `src/Core/Cut/FacesAndPlanning.cs` | 1177 [HIGH] | 23 | CutPlanConfig, CutEntity, CutLoop, CutLoopNearest, CutLoopOfResult ... (+11) |
-| `src/Core/Align/LabelsAndProbe.cs` | 1175 [HIGH] | 25 | LabelsAndProbe (partial), CopyFeaturePattern, CopyFeatureSuffix |
-| `src/Jdpaint/StartpointClick.Part2.cs` | 1175 [HIGH] | 25 | StartpointClick (partial), StartPointClickMonitor, HookStartState |
-| `src/Ui/SettingsForm.cs` | 1169 [HIGH] | 31 | SettingsSavedEventArgs, SettingsForm (partial), NavRowPanel, SearchClearButton, NavEntry ... (+1) |
-| `src/Ui/LogViewerForm.cs` | 1154 [HIGH] | 46 | LogViewerForm |
+| `src/Ui/SettingsForm.cs` | 1175 [HIGH] | 25 | SettingsSavedEventArgs, SettingsForm (partial), NavRowPanel, SearchClearButton, NavEntry ... (+1) |
+| `src/Jdpaint/StartpointClick.Part2.cs` | 1174 [HIGH] | 26 | StartpointClick (partial), StartPointClickMonitor, HookStartState |
+| `src/Ui/LogViewerForm.cs` | 1164 [HIGH] | 36 | LogViewerForm |
+| `src/Core/Dimension/DimensionCore.cs` | 1161 [HIGH] | 39 | DimensionPoint, DimensionBBox, DimensionContour, DimensionCutLine, DimensionReference ... (+11) |
 | `src/Jdpaint/Win32Input.Part2.cs` | 1152 [HIGH] | 48 | Win32Input (partial) |
 | `src/Jdpaint/PathTemplate.cs` | 1149 [HIGH] | 51 | TemplateChoice, PathTemplate (partial) |
 | `src/Jdpaint/Accessibility.cs` | 1144 [HIGH] | 56 | WIN32_GUID, VariantRecord, VARIANT, AccessibilityError, ComInitialization ... (+7) |
+| `src/Core/Align/LabelsAndProbe.cs` | 1141 [HIGH] | 59 | LabelsAndProbe (partial), CopyFeaturePattern, CopyFeatureSuffix |
 | `src/Core/Inset/InsetPlanner.cs` | 1140 [HIGH] | 60 | InsetPlanner |
 | `src/Ui/MainForm.cs` | 1135 [HIGH] | 65 | MainForm (partial) |
 | `src/Core/Layout/Labels.cs` | 1130 [HIGH] | 70 | BoardFooterLine, Labels (partial), ReferenceIdentityComparer, BandMap, FullWindowCacheKey ... (+5) |
@@ -42,9 +41,8 @@
 | `src/Jdpaint/MethodLibrary.cs` | 1126 [HIGH] | 74 | MthMethodRecord, MthTemplateChoice, TemplateDetailGroup, MthChoicesResult, CalibratedDetailsResult ... (+7) |
 | `src/Core/Layout/ProfileAndFrontier.Part2.cs` | 1120 [HIGH] | 80 | ProfileAndFrontier (partial), KernelCacheKey, BaseCandidateKey, ProfileCacheKey, PointSetIdentity ... (+4) |
 | `src/Tasks/Task04Align.Part3.cs` | 1118 [HIGH] | 82 | Task04Align (partial), DqInteractivePick |
-| `src/Jdpaint/PathTemplate.Part2.cs` | 1108 [HIGH] | 92 | RemoteMemory, TemplateApplyResult, TemplateConfig, PathTemplate (partial) |
+| `src/Jdpaint/PathTemplate.Part2.cs` | 1112 [HIGH] | 88 | RemoteMemory, TemplateApplyResult, TemplateConfig, PathTemplate (partial) |
 | `src/App/Host/HostCoordinator.cs` | 1106 [HIGH] | 94 | HostCoordinator |
-| `src/Core/Align/DeviationAndRotation.cs` | 1106 [HIGH] | 94 | DeviationAndRotation (partial), MatchPair |
 
 ## 3. 全量文件与核心类型索引
 
@@ -74,30 +72,32 @@
 | `src/Infra/Storage/AtomicJson.cs` | 536 | AtomicJson |
 | `src/Infra/Storage/MiniJson.cs` | 712 | MiniJson, JsonParser, JsonWriter |
 
-### Core (65 个文件, 50725 行)
+### Core (67 个文件, 50658 行)
 
 | 文件 | 行数 | 主要类型 |
 | --- | ---: | --- |
 | `src/Core/Align/AlignModels.Part2.cs` | 165 | ScanContour (partial), AlignOptions (partial), AlignGroup (partial), AlignLayoutItem (partial), AlignLayoutKind ... (+5) |
-| `src/Core/Align/AlignModels.cs` | 968 | AlignMath, AlignCollection, Point2D, BBox, Size2D ... (+28) |
+| `src/Core/Align/AlignModels.cs` | 964 | AlignMath, AlignCollection, Point2D, BBox, Size2D ... (+28) |
 | `src/Core/Align/AlignPlanRunner.cs` | 1199 [HIGH] | AlignPlanRunner |
 | `src/Core/Align/AlignValueHelpers.cs` | 162 | AlignValueHelpers |
 | `src/Core/Align/DeviationAndRotation.Part2.cs` | 316 | DeviationAndRotation (partial) |
-| `src/Core/Align/DeviationAndRotation.cs` | 1106 [HIGH] | DeviationAndRotation (partial), MatchPair |
+| `src/Core/Align/DeviationAndRotation.cs` | 1093 | DeviationAndRotation (partial), MatchPair |
 | `src/Core/Align/Grouping.Part2.cs` | 539 | Grouping (partial), MatchingEdge, MatchingEdgeKey, MatchingAdjEdge, MatchingSideNode ... (+3) |
 | `src/Core/Align/Grouping.Part3.cs` | 951 | Grouping (partial), RankedShape, MatchCandidate |
 | `src/Core/Align/Grouping.Part4.cs` | 584 | Grouping (partial) |
 | `src/Core/Align/Grouping.cs` | 651 | Grouping (partial), GroupingContext, GroupGridRow, AttachmentChoice, SharedChoice ... (+3) |
 | `src/Core/Align/LabelsAndProbe.Part2.cs` | 340 | LabelsAndProbe (partial) |
 | `src/Core/Align/LabelsAndProbe.Part3.cs` | 207 | LabelsAndProbe (partial) |
-| `src/Core/Align/LabelsAndProbe.cs` | 1175 [HIGH] | LabelsAndProbe (partial), CopyFeaturePattern, CopyFeatureSuffix |
+| `src/Core/Align/LabelsAndProbe.cs` | 1141 [HIGH] | LabelsAndProbe (partial), CopyFeaturePattern, CopyFeatureSuffix |
 | `src/Core/Align/LayoutAndValidate.Part2.cs` | 789 | LayoutAndValidate (partial), HorizontalPiece, MemberOwner |
 | `src/Core/Align/LayoutAndValidate.cs` | 552 | LayoutAndValidate (partial), RawUnlabeledGroup |
 | `src/Core/Align/SpatialAndGeometry.Part2.cs` | 1002 | SpatialAndGeometry (partial), Segment2, SegmentBoundsEntry, OutEdge |
 | `src/Core/Align/SpatialAndGeometry.Part3.cs` | 546 | SpatialAndGeometry (partial), MemberPointsCacheKey |
 | `src/Core/Align/SpatialAndGeometry.cs` | 740 | SpatialAndGeometry (partial), HorizontalPairCandidate, ShapeEntry, SapEntry, RowIdentityKey ... (+2) |
-| `src/Core/Bh/BhFilter.cs` | 628 | BhPoint, BhOpenRow, BhColorPair, BhFilterResult, BhScanStat ... (+6) |
-| `src/Core/Cut/AcutGeometry.cs` | 969 | AcutGeometry |
+| `src/Core/Bh/BhFilter.cs` | 621 | BhPoint, BhOpenRow, BhColorPair, BhFilterResult, BhScanStat ... (+6) |
+| `src/Core/Common/GeometryMath.cs` | 100 | GeometryMath |
+| `src/Core/Common/MTextNormalizer.cs` | 65 | MTextNormalizer |
+| `src/Core/Cut/AcutGeometry.cs` | 925 | AcutGeometry |
 | `src/Core/Cut/CurvesAndHits.cs` | 546 | CurvesAndHits, SplitPt |
 | `src/Core/Cut/CutModels.cs` | 479 | CutPoint, CutBBox, CutArcParams, CutHit, CutChainHit ... (+19) |
 | `src/Core/Cut/FacesAndPlanning.Part2.cs` | 1182 [HIGH] | FacesAndPlanning (partial), SegCacheEntry, IndexedDouble, ChainNode, IndexedChainNode ... (+2) |
@@ -105,16 +105,16 @@
 | `src/Core/Cut/OffsetAndPaths.Part2.cs` | 780 | OffsetAndPaths (partial) |
 | `src/Core/Cut/OffsetAndPaths.cs` | 821 | OffsetAndPaths (partial), CrossingEdge |
 | `src/Core/Dimension/DimensionCore.Part2.cs` | 1046 | DimensionCore (partial), CutAxis, CutSeg, CutGroup, IndexedCutAxis ... (+1) |
-| `src/Core/Dimension/DimensionCore.cs` | 1181 [HIGH] | DimensionPoint, DimensionBBox, DimensionContour, DimensionCutLine, DimensionReference ... (+11) |
+| `src/Core/Dimension/DimensionCore.cs` | 1161 [HIGH] | DimensionPoint, DimensionBBox, DimensionContour, DimensionCutLine, DimensionReference ... (+11) |
 | `src/Core/Impurity/ImpurityClassify.Part2.cs` | 669 | ImpurityClassify (partial), AreaDescItem, RectSizeKey, ParentRectKey |
 | `src/Core/Impurity/ImpurityClassify.Part3.cs` | 840 | ImpurityClassify (partial) |
 | `src/Core/Impurity/ImpurityClassify.cs` | 553 | ImpurityClassify (partial) |
 | `src/Core/Impurity/ImpurityGeometry.Part2.cs` | 672 | ImpurityGeometry (partial), LoopEdge, CoreSeg |
-| `src/Core/Impurity/ImpurityGeometry.cs` | 813 | ImpurityGeometry (partial), SapSortItem |
-| `src/Core/Impurity/ImpurityModels.cs` | 722 | ImpurityConsts, ImpurityCancelledException, ImpurityPoint, ImpurityBox, ImpurityStyle ... (+19) |
-| `src/Core/Impurity/ImpurityText.cs` | 509 | ImpurityText |
+| `src/Core/Impurity/ImpurityGeometry.cs` | 770 | ImpurityGeometry (partial), SapSortItem |
+| `src/Core/Impurity/ImpurityModels.cs` | 717 | ImpurityConsts, ImpurityCancelledException, ImpurityPoint, ImpurityBox, ImpurityStyle ... (+19) |
+| `src/Core/Impurity/ImpurityText.cs` | 495 | ImpurityText |
 | `src/Core/Inset/InsetGeometry.cs` | 1007 | InsetGeometry, HeapEntry, ActiveMinHeap, AreaIndexPair, PieceSortEntry |
-| `src/Core/Inset/InsetModels.cs` | 706 | InsetConstants, InsetPoint, InsetBox, InsetColorToken, InsetArcParams ... (+18) |
+| `src/Core/Inset/InsetModels.cs` | 686 | InsetConstants, InsetPoint, InsetBox, InsetColorToken, InsetArcParams ... (+18) |
 | `src/Core/Inset/InsetPlanner.cs` | 1140 [HIGH] | InsetPlanner |
 | `src/Core/Layout/GapBandsAndVerify.Part2.cs` | 1129 [HIGH] | GapBandsAndVerify (partial), PreverifyEntry |
 | `src/Core/Layout/GapBandsAndVerify.Part3.cs` | 640 | GapBandsAndVerify (partial) |
@@ -129,7 +129,7 @@
 | `src/Core/Layout/OrchestrateAndValidate.Part2.cs` | 1038 | OrchestrateAndValidate (partial), GapOffsetEntry |
 | `src/Core/Layout/OrchestrateAndValidate.cs` | 1014 | EmbeddedContourFilterResult, LayoutSummary, OrchestrateAndValidate (partial), SelectedContourEntry |
 | `src/Core/Layout/PackingBoard.Part2.cs` | 629 | PackingBoard (partial), PassRank |
-| `src/Core/Layout/PackingBoard.cs` | 812 | PackingBoard (partial), BoardIdentityEntry |
+| `src/Core/Layout/PackingBoard.cs` | 818 | PackingBoard (partial), BoardIdentityEntry |
 | `src/Core/Layout/PackingStrategy.Part2.cs` | 830 | PackingStrategy (partial), BoardRank, SyntheticGroupEntry, SortEntry |
 | `src/Core/Layout/PackingStrategy.Part3.cs` | 433 | PackingStrategy (partial) |
 | `src/Core/Layout/PackingStrategy.cs` | 1191 [HIGH] | PackingStrategy (partial), SpotChoice, CompactScore |
@@ -142,15 +142,18 @@
 | `src/Core/Layout/ProfileAndFrontier.cs` | 1096 | ProfileAndFrontier (partial) |
 | `src/Core/Overlap/OverlapCore.Part2.cs` | 1049 | OverlapCore (partial), GeomRecord, StyleKey, BucketKey, CircleBucketKey ... (+7) |
 | `src/Core/Overlap/OverlapCore.Part3.cs` | 897 | OverlapCore (partial) |
-| `src/Core/Overlap/OverlapCore.cs` | 963 | OverlapPoint, OverlapVertexPair, OverlapEntity, OverlapSignature, OverlapPlanItem ... (+3) |
+| `src/Core/Overlap/OverlapCore.cs` | 929 | OverlapPoint, OverlapVertexPair, OverlapEntity, OverlapSignature, OverlapPlanItem ... (+3) |
 
-### Tasks (37 个文件, 27346 行)
+### Tasks (40 个文件, 27825 行)
 
 | 文件 | 行数 | 主要类型 |
 | --- | ---: | --- |
 | `src/Tasks/Common/CadEntityUtils.cs` | 390 | CadEntityUtils |
+| `src/Tasks/Common/CadLayerOps.cs` | 164 | CadLayerOps |
+| `src/Tasks/Common/CadPickOps.cs` | 270 | CadPickReferenceOptions, CadPickReferenceResult, CadPickOps |
 | `src/Tasks/Common/CadScanner.Part2.cs` | 957 | CadScanner (partial) |
 | `src/Tasks/Common/CadScanner.cs` | 797 | CadScanOptions, CadScanner (partial), CadLayerState |
+| `src/Tasks/Common/CadTaskRunner.cs` | 192 | CadWriteOptions, CadTaskRunner |
 | `src/Tasks/Common/DimAssocProtector.cs` | 663 | DimAssocProtector, SavedDimTextState |
 | `src/Tasks/Task01Bh.Cluster.cs` | 391 | Task01Bh (partial), PeditCandidate |
 | `src/Tasks/Task01Bh.Dimensions.cs` | 26 | Task01Bh (partial) |
@@ -164,7 +167,7 @@
 | `src/Tasks/Task03Cut.Models.cs` | 468 | QgRunOptions, QgPieceRecord, QgShapeResult, QgSkippedItem, QgApplyResult ... (+8) |
 | `src/Tasks/Task03Cut.Planner.Part2.cs` | 598 | Task03Cut (partial) |
 | `src/Tasks/Task03Cut.Planner.cs` | 726 | Task03Cut (partial), SegNodeRef, SegNodeItem, PolyNodeEntry, CutEdgeKey ... (+3) |
-| `src/Tasks/Task03Cut.Select.cs` | 303 | Task03Cut (partial) |
+| `src/Tasks/Task03Cut.Select.cs` | 283 | Task03Cut (partial) |
 | `src/Tasks/Task03Cut.cs` | 956 | Task03Cut (partial) |
 | `src/Tasks/Task04Align.Helpers.cs` | 472 | Task04Align (partial) |
 | `src/Tasks/Task04Align.Part2.cs` | 1058 | Task04Align (partial), DqLabelJob |
@@ -174,14 +177,14 @@
 | `src/Tasks/Task04Align.cs` | 888 | DqRunOptions, DqApplyItemResult, DqLabelOverlap, DqLabelMove, DqDeformedDetail ... (+3) |
 | `src/Tasks/Task05Layout.Draw.cs` | 1054 | Task05Layout (partial), GlyphTemplateKey, PbNativeLabelJob |
 | `src/Tasks/Task05Layout.Models.cs` | 578 | PbRunOptions, PbApplyItemResult, PbApplyBoardResult, PbDeformedDetail, PbOversizedItem ... (+9) |
-| `src/Tasks/Task05Layout.Ops.cs` | 567 | Task05Layout (partial) |
-| `src/Tasks/Task05Layout.Select.cs` | 647 | Task05Layout (partial) |
+| `src/Tasks/Task05Layout.Ops.cs` | 535 | Task05Layout (partial) |
+| `src/Tasks/Task05Layout.Select.cs` | 649 | Task05Layout (partial) |
 | `src/Tasks/Task05Layout.Verify.cs` | 1187 [HIGH] | Task05Layout (partial), PbOutlineEntry, PbLabelBoxEntry, PbProblemDiag |
-| `src/Tasks/Task05Layout.cs` | 1024 | Task05Layout (partial), PbPickResult |
-| `src/Tasks/Task06Dimension.Part2.cs` | 1057 | Task06Dimension (partial) |
+| `src/Tasks/Task05Layout.cs` | 1016 | Task05Layout (partial), PbPickResult |
+| `src/Tasks/Task06Dimension.Part2.cs` | 952 | Task06Dimension (partial) |
 | `src/Tasks/Task06Dimension.cs` | 578 | BzRunOptions, BzDimensionRecord, BzSkippedItem, BzApplyResult, Task06Dimension (partial) |
-| `src/Tasks/Task07Dedup.cs` | 890 | QcRunOptions, QcGroupResult, QcSkippedItem, QcApplyResult, Task07Dedup |
-| `src/Tasks/Task08CleanImpurity.Ops.cs` | 1083 | Task08CleanImpurity (partial), ApplyCleanupOutcome, PromptDeleteOutcome, ApplyRestoreOutcome, GrayBlockContext ... (+1) |
+| `src/Tasks/Task07Dedup.cs` | 937 | QcRunOptions, QcGroupResult, QcSkippedItem, QcApplyResult, Task07Dedup ... (+1) |
+| `src/Tasks/Task08CleanImpurity.Ops.cs` | 1052 | Task08CleanImpurity (partial), ApplyCleanupOutcome, PromptDeleteOutcome, ApplyRestoreOutcome, GrayBlockContext ... (+1) |
 | `src/Tasks/Task08CleanImpurity.Pick.cs` | 436 | Task08CleanImpurity (partial), InteractivePickState |
 | `src/Tasks/Task08CleanImpurity.Scan.cs` | 908 | Task08CleanImpurity (partial), BlockColorScanState |
 | `src/Tasks/Task08CleanImpurity.cs` | 911 | JtRunOptions, JthRunOptions, JtApplyResult, JthRestoreResult, Task08CleanImpurity (partial) |
@@ -202,26 +205,29 @@
 | `src/App/SettingsService.cs` | 255 | SettingsService |
 | `src/App/TaskRegistry.cs` | 448 | TaskPage1Tuple, TaskRegistry |
 
-### Ui (30 个文件, 20544 行)
+### Ui (33 个文件, 21662 行)
 
 | 文件 | 行数 | 主要类型 |
 | --- | ---: | --- |
 | `src/Ui/AppIconHelper.cs` | 95 | AppIconHelper |
 | `src/Ui/CadHomeGrid.InlineEditor.cs` | 625 | InlineParamsSavedEventArgs, CadHomeGrid (partial) |
 | `src/Ui/CadHomeGrid.cs` | 1046 | TaskCardActionEventArgs, CadHomeGrid (partial), TaskRowControl |
+| `src/Ui/Controls/InlineBanner.cs` | 536 | InlineBannerLevel, InlineBanner |
 | `src/Ui/Controls/ModernInputs.cs` | 428 | ModernInputDraw, ModernCheckBox, ModernRadioButton, ModernComboBox, ModernTextBoxHost ... (+1) |
 | `src/Ui/Controls/RoundedButton.cs` | 342 | UiButtonVariant, RoundedButton |
 | `src/Ui/Controls/SurfaceCard.cs` | 197 | SurfaceCard |
 | `src/Ui/Controls/ThemedForm.cs` | 208 | ThemedForm |
+| `src/Ui/Controls/ThemedMessageDialog.cs` | 555 | ThemedMessageKind, ThemedMessageDialog |
 | `src/Ui/Controls/UiDrawHelper.cs` | 231 | UiDrawHelper |
 | `src/Ui/FaultAdvisorForm.cs` | 794 | FaultAdviceItem, FaultAdvice, LocateHandlesEventArgs, FaultAdvisorForm |
 | `src/Ui/Jdpaint/JdpaintFloatingBarForm.cs` | 949 | JdpaintTemplateSelectedEventArgs, JdpaintPositionEventArgs, JdpaintFloatingBarForm |
 | `src/Ui/Jdpaint/JdpaintHomePanel.Floating.cs` | 438 | JdpaintHomePanel (partial) |
 | `src/Ui/Jdpaint/JdpaintHomePanel.cs` | 904 | JdpaintSettingsTabEventArgs, JdpaintChipClickEventArgs, JdpaintHomePanel (partial), JdpaintTaskRowControl |
-| `src/Ui/Jdpaint/JdpaintSchemeEditorForm.cs` | 1200 [HIGH] | JdpaintSchemeEditorForm |
+| `src/Ui/Jdpaint/JdpaintSchemeEditorForm.Layout.cs` | 383 | JdpaintSchemeEditorForm (partial) |
+| `src/Ui/Jdpaint/JdpaintSchemeEditorForm.cs` | 828 | JdpaintSchemeEditorForm (partial) |
 | `src/Ui/Jdpaint/JdpaintWorkspaceController.Execution.cs` | 705 | JdpaintWorkspaceController (partial) |
 | `src/Ui/Jdpaint/JdpaintWorkspaceController.cs` | 1188 [HIGH] | JdpaintTemplatePreviewSnapshot, JdpaintRunStatusEventArgs, JdpaintConnectionEventArgs, JdpaintLogEventArgs, JdpaintBusyEventArgs ... (+2) |
-| `src/Ui/LogViewerForm.cs` | 1154 [HIGH] | LogViewerForm |
+| `src/Ui/LogViewerForm.cs` | 1164 [HIGH] | LogViewerForm |
 | `src/Ui/MainForm.DockAndFocus.cs` | 314 | MainForm (partial) |
 | `src/Ui/MainForm.cs` | 1135 [HIGH] | MainForm (partial) |
 | `src/Ui/QuickParamDialog.cs` | 642 | QuickParamSavedEventArgs, QuickParamDialog |
@@ -230,29 +236,30 @@
 | `src/Ui/SettingsForm.GeneralAndCad1.cs` | 595 | SettingsForm (partial) |
 | `src/Ui/SettingsForm.Helpers.cs` | 965 | SettingsForm (partial) |
 | `src/Ui/SettingsForm.Jdpaint.cs` | 411 | SettingsForm (partial) |
-| `src/Ui/SettingsForm.cs` | 1169 [HIGH] | SettingsSavedEventArgs, SettingsForm (partial), NavRowPanel, SearchClearButton, NavEntry ... (+1) |
+| `src/Ui/SettingsForm.cs` | 1175 [HIGH] | SettingsSavedEventArgs, SettingsForm (partial), NavRowPanel, SearchClearButton, NavEntry ... (+1) |
 | `src/Ui/SideRail.cs` | 619 | SideRailEventArgs, SideRail, RailItem |
 | `src/Ui/ThemePalette.cs` | 835 | IThemeAwareControl, ThemePalette |
 | `src/Ui/UiSmokeAuditor.cs` | 604 | UiMatrixAuditCallbacks, UiAuditResult, UiSmokeAuditor |
 | `src/Ui/VectorIcons.cs` | 717 | VectorIcons |
 | `src/Ui/Win32WindowHelper.cs` | 738 | Win32WindowHelper, RECT, RedrawFreezeScope |
 
-### Jdpaint (23 个文件, 18375 行)
+### Jdpaint (24 个文件, 18606 行)
 
 | 文件 | 行数 | 主要类型 |
 | --- | ---: | --- |
 | `src/Jdpaint/Accessibility.cs` | 1144 [HIGH] | WIN32_GUID, VariantRecord, VARIANT, AccessibilityError, ComInitialization ... (+7) |
 | `src/Jdpaint/HotkeyManager.cs` | 851 | HotkeyModifierOption, ParsedHotkey, HotkeyStartResult, HotkeyManager, HotkeyWorkerState |
 | `src/Jdpaint/JdpaintParameters.cs` | 901 | ParameterError, RadiusCompensation, ApproachMethod, CuttingDirection, MachiningOrder ... (+10) |
+| `src/Jdpaint/JdpaintWaitOps.cs` | 221 | JdpaintWaitOptions, JdpaintWaitOps |
 | `src/Jdpaint/MethodLibrary.Part2.cs` | 788 | MethodLibrary (partial) |
 | `src/Jdpaint/MethodLibrary.cs` | 1126 [HIGH] | MthMethodRecord, MthTemplateChoice, TemplateDetailGroup, MthChoicesResult, CalibratedDetailsResult ... (+7) |
-| `src/Jdpaint/PathTemplate.Part2.cs` | 1108 [HIGH] | RemoteMemory, TemplateApplyResult, TemplateConfig, PathTemplate (partial) |
+| `src/Jdpaint/PathTemplate.Part2.cs` | 1112 [HIGH] | RemoteMemory, TemplateApplyResult, TemplateConfig, PathTemplate (partial) |
 | `src/Jdpaint/PathTemplate.cs` | 1149 [HIGH] | TemplateChoice, PathTemplate (partial) |
 | `src/Jdpaint/PathTemplateConsts.cs` | 206 | TemplateError, IToolpathWizardSession, IToolpathWizardBridge, TVITEMW, PathTemplateConsts |
-| `src/Jdpaint/PathTemplateDialogs.cs` | 1079 | TemplateItem, DialogButtonInfo, GroupMethodMatch, TemplateDialog, StackEntry ... (+1) |
+| `src/Jdpaint/PathTemplateDialogs.cs` | 1081 | TemplateItem, DialogButtonInfo, GroupMethodMatch, TemplateDialog, StackEntry ... (+1) |
 | `src/Jdpaint/PathTemplateWizardOps.cs` | 374 | TemplateSaveResult, PathTemplateWizardOps |
 | `src/Jdpaint/SchemeStore.cs` | 444 | SchemeStoreError, SchemeIssue, SchemeStore |
-| `src/Jdpaint/StartpointClick.Part2.cs` | 1175 [HIGH] | StartpointClick (partial), StartPointClickMonitor, HookStartState |
+| `src/Jdpaint/StartpointClick.Part2.cs` | 1174 [HIGH] | StartpointClick (partial), StartPointClickMonitor, HookStartState |
 | `src/Jdpaint/StartpointClick.cs` | 656 | StartpointCanvasHit, StartpointResult, StartpointMonitorStartResult, StartpointClick (partial), CachedJdpaintEntry |
 | `src/Jdpaint/ToolLibrary.cs` | 1061 | ToolLibraryError, ToolDoubleField, Tool, ToolGroup, ToolLibrary ... (+2) |
 | `src/Jdpaint/ToolpathWizard.Part2.cs` | 940 | ToolpathWizard (partial) |
@@ -263,4 +270,4 @@
 | `src/Jdpaint/ToolpathWizardTree.cs` | 492 | RowClickCandidate, ToolRowPath, ToolpathWizardTree |
 | `src/Jdpaint/Win32Defs.cs` | 717 | JdpaintCancelledException, JdpaintCancelState, Win32DebugLog, Win32Defs, POINT ... (+10) |
 | `src/Jdpaint/Win32Input.Part2.cs` | 1152 [HIGH] | Win32Input (partial) |
-| `src/Jdpaint/Win32Input.cs` | 685 | WindowError, WindowInfo, Win32Input (partial), WindowCandidate |
+| `src/Jdpaint/Win32Input.cs` | 690 | WindowError, WindowInfo, Win32Input (partial), WindowCandidate |

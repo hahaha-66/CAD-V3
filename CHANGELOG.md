@@ -2,14 +2,16 @@
 
 ## [V3.0.2] - 2026-12-29（开发联调中 / 未封版）
 
-### 已完成（Phase 0 护栏与 Phase 1 前置收口）
-- **能力白名单棘轮与门禁加固**：新增 `tools\capability_baseline.json` 并接入 `tools\arch_rules.ps1`、`tools\parity_gate.ps1` 与 `tools\static_check.ps1`，收紧分层与防走样检查。
-- **文档同步单源化（SSOT）**：在 `tools\_common.ps1` 集中维护 `Get-ProjectDocSyncConfig`，联动 `tools\bump_version.ps1`、`tools\release.ps1` 与 `tools\static_check.ps1`。
-- **14 套离线单元测试套件**：补齐 `test_align_part1`、`test_app_contracts`、`test_cut_part1`、`test_cut_part2`、`test_dimension_core`、`test_gdi_text`、`test_impurity_part1`、`test_inset_core`、`test_jdpaint_data`、`test_layout_gapbands`、`test_layout_labels`、`test_layout_part1`、`test_layout_part2`、`test_overlap_core` 并接入 `tools\run_tests.ps1`。
-- **升号与构建脚本收口**：升号至 `V3.0.2`（开发联调中 / 未封版）；`build.ps1` 改为 dot-source 复用 `tools\_common.ps1` 中的 `Get-FileSha256Upper`、`Get-FileMd5Lower`、`Get-SourceSha256Lower`、`Write-Utf8Atomic`，消除重复实现。
+### 已完成（Phase 0 护栏与 Phase 1 四大统一底座）
+- **Phase 0 门禁加固与离线测试脱钩**：新增 `tools\capability_baseline.json` 棘轮基线并接入 `tools\arch_rules.ps1`、`tools\parity_gate.ps1` 与 `tools\static_check.ps1`；在 `tools\_common.ps1` 单源化 `Get-ProjectDocSyncConfig` 并联动 `bump_version.ps1` / `release.ps1` / `static_check.ps1`；`build.ps1` 复用 `tools\_common.ps1` 公共哈希与原子写入函数；补齐 14 套离线单元测试套件并完成脱钩，离线测试达 **24/24（0 SKIP）**。
+- **Phase 1 四大统一底座落地与首批痛点迁移**：
+  - 新增 9 个源码文件：`src\Core\Common\{GeometryMath,MTextNormalizer}.cs`、`src\Jdpaint\JdpaintWaitOps.cs`、`src\Tasks\Common\{CadTaskRunner,CadLayerOps,CadPickOps}.cs`、`src\Ui\Controls\{ThemedMessageDialog,InlineBanner}.cs`、`src\Ui\Jdpaint\JdpaintSchemeEditorForm.Layout.cs`；
+  - 能力白名单棘轮基线（`tools\capability_baseline.json`）存量计数从 **154** 压低至 **103**，全库 `message_box` 与 `dup_ensure_layer` 全部归零（0）；
+  - 拆分 `JdpaintSchemeEditorForm.cs` 布局代码，行数从 **1,200** 降至 **828** 行（移出 ≥1,100 行高危区）。
 
-### 计划中（Phase 1）
-- 落地四大统一底座与能力白名单棘轮迁移。
+### 下一步待办
+- **本机 AutoCAD 2007 / JDPaint 5.21 交互实测验证**：重点验证 Task05 超板材命令行确认、Task07 受保护层跳过提示、Task03/06 点选参考线、UI 主题确认弹窗与日志内联条；
+- **封版前终验**：按规范执行 Windows XP SP3 全自动端到端实测并生成回执后，再同号转正封版。
 
 ## [V3.0.1] — 2026-12-29（已封版正式版）
 

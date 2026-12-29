@@ -20,21 +20,21 @@
 
 ## 2. 已完成并验证的能力与门禁
 
-- **纯 C# 2.0 两段式单文件架构**：`PureCS.Engine.dll` 内嵌于 `dist\CAD插件.exe`，运行期 SHA256 校验按需释放至用户目录。
-- **V2.0 黄金对拍全通**：14/14 黄金对拍 0 差异（覆盖核心几何与任务契约）。
-- **1:1 复刻与找茬清零**：11 项 1:1 找茬问题清零；任务 8 全局热键（默认 `Alt+Q`）已接线；任务 2 局部细笔画失败正确降级回报并全中文提示；精雕 `ToolpathWizardBridge` 双处注册并异步执行不阻塞 UI；任务 3 选图高亮与撤销组顺序已修正；高分屏 `AutoScaleMode.None` + `ClearTypeGridFit` 已落地。
-- **工程护栏与文档底座已对齐 V2.0**：
-  - [`AGENTS.md`](AGENTS.md)（完整 13 条硬性规则适配 C# 2.0 / `.NET 2.0`）；
-  - [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md)（12 条防走样契约由 `tools\parity_gate.ps1` 自动拦截）；
-  - [`PRODUCT_SPEC_AND_BOUNDARIES.md`](PRODUCT_SPEC_AND_BOUNDARIES.md)、[`DESIGN.md`](DESIGN.md)、[`BUGFIX_LOG.md`](BUGFIX_LOG.md)、[`CHANGELOG.md`](CHANGELOG.md)、[`VERSION_SUMMARY.md`](VERSION_SUMMARY.md)、[`START_HERE_FOR_AI.md`](START_HERE_FOR_AI.md)、`package_info.json`、`release_history.json`（已封版 `V3.0.0`、`V3.0.1`）；
-  - 统一门禁体系对接 `tools\gate.ps1 fast|verify|release` 与 `.githooks\pre-commit`。
+- **Phase 0（门禁与离线测试脱钩）**：新增 `tools\capability_baseline.json` 棘轮基线与文档同步单源化（`tools\_common.ps1` 联动 `build.ps1` / `bump_version.ps1` / `release.ps1` / `static_check.ps1`）；补齐 14 组离线单元测试脱钩，离线测试达 **24/24（0 SKIP）**。
+- **Phase 1（四大统一底座与首批痛点迁移）**：新增 9 个源码文件（`Core\Common\{GeometryMath,MTextNormalizer}.cs`、`JdpaintWaitOps.cs`、`Tasks\Common\{CadTaskRunner,CadLayerOps,CadPickOps}.cs`、`Ui\Controls\{ThemedMessageDialog,InlineBanner}.cs`、`JdpaintSchemeEditorForm.Layout.cs`）；`capability_baseline.json` 从 **154** 压低至 **103**，全库 `message_box` 与 `dup_ensure_layer` 归零；`JdpaintSchemeEditorForm.cs` 从 **1,200** 降至 **828** 行（移出 ≥1,100 行高危区）。
+- **基础架构与历史基线**：纯 C# 2.0 两段式单文件架构、`PureCS.Engine.dll` SHA256 释放、14/14 V2 黄金对拍 0 差异、11 项 1:1 找茬清零与 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md) 12 条防走样契约均保持生效。
+- **工程护栏与文档底座**：[`AGENTS.md`](AGENTS.md)（13 条硬性规则 + 四大统一底座/能力基线/一 Bug 一守门用例）、[`PARITY_CONTRACT.md`](PARITY_CONTRACT.md)、[`docs\CODE_INDEX.md`](docs/CODE_INDEX.md)、[`CHANGELOG.md`](CHANGELOG.md)、[`VERSION_SUMMARY.md`](VERSION_SUMMARY.md)、`release_history.json`（已封版 `V3.0.0`、`V3.0.1`），统一门禁走 `tools\gate.ps1 fast|verify|release`。
 
-## 3. 已封版状态与下一步
+## 3. 当前状态与下一步待办
 
-1. **已完成**：`CadScanner.cs` / `CadScanner.Part2.cs` 已归位至 `src\Tasks\Common\`（消除 `Infra -> Core` 分层倒挂），`build.ps1` 已接入防走样 + 架构 + 静态三重硬门禁；`V3.0.1` 已完成本机及 Windows XP SP3 全自动端到端实测 21/21 + 4 截图人工验图，并通过 `tools\gate.ps1 release -Promote -Archive` 同号转正封版与本地双 zip 归档。
-2. **已完成发布**：已绑定 GitHub `hahaha-66/CAD-V3` 与 Gitee `hahaha1998/cad-v3` 远端并完成 `v3.0.1` 双端双包上传；后续如改 `src\` 或 `build.ps1`，须先运行 `tools\bump_version.ps1` 升号。
+1. **当前版本状态**：`V3.0.2` 处于 **开发联调中 / 未封版**（Phase 0 与 Phase 1 已完成并通过全量离线门禁 `tools\gate.ps1 verify`）。
+2. **下一步待办**：
+   - 本机 AutoCAD 2007 / JDPaint 5.21 交互实测验证（重点：Task05 超板材命令行确认、Task07 受保护层跳过提示、Task03/06 点选参考线、UI 主题确认弹窗与日志内联条）；
+   - 封版前按规范执行 Windows XP SP3 全自动端到端实测并生成回执，随后再执行 `tools\gate.ps1 release -Promote -Archive` 同号转正封版。
+3. **历史已封版**：`V3.0.1` 已在 `release_history.json` 封版并完成 GitHub `hahaha-66/CAD-V3` 与 Gitee `hahaha1998/cad-v3` 双端双包上传。
 
 ## 4. 风险提醒
 
-- `V3.0.1` 已在 `release_history.json` 封版为正式版，严禁在未升号情况下继续修改 `src\` 或覆盖已封版产物；
+- `V3.0.2` 仍未封版，严禁在文档或包名中误标“已封版正式版”；
+- `V3.0.1` 已在 `release_history.json` 封版为正式版，严禁覆盖已封版产物；
 - 本项目已与 V2.0 历史仓独立切割，不再绑定旧 V2 远端；如需查阅旧 V2 参考仓须保持零修改。

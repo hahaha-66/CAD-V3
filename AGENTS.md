@@ -34,7 +34,7 @@
 10. **【规则 10】单点改动与零静默 `catch`**：单轮只做单一明确闭环，禁顺手大改无关代码；`src\` 严禁空 `catch`，异常须日志/中文提示/显式降级。
 11. **【规则 11】单闭环验通即本地提交**：验通后主动 `git commit`（仅暂存相关文件；未经要求严禁 `git push`）。
 12. **【规则 12】核心大文件改动超 30 行必审 diff**：核心算法/任务入口/主窗/精雕控制器单次改动 >30 行，提交前必派独立干净上下文只读审查子智能体专审 `git diff`。
-13. **【规则 13】统一门禁、Hook 与六层架构**：启用 `tools\install_hooks.ps1`（`.githooks\pre-commit`），统一走 `tools\gate.ps1 fast|verify|release`；单向依赖 `Contracts(0) -> Infra(1) -> Core(2) -> Tasks(3) -> App(4) -> Ui(5)`，组合根白名单仅 `Program.cs`/`HostCoordinator.cs`，共享层 `src\Tasks\Common\`，`src\Jdpaint\` 独立域禁 CAD Core 反依；单文件 `≤ 1,200` 行；严守 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md) 12 条红线。
+13. **【规则 13】统一门禁、Hook 与六层架构**：启用 `tools\install_hooks.ps1`（`.githooks\pre-commit`），统一走 `tools\gate.ps1 fast|verify|release`；单向依赖 `Contracts(0) -> Infra(1) -> Core(2) -> Tasks(3) -> App(4) -> Ui(5)`，组合根白名单仅 `Program.cs`/`HostCoordinator.cs`，共享层 `src\Tasks\Common\`，`src\Jdpaint\` 独立域禁 CAD Core 反依；单文件 `≤ 1,200` 行；严守 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md) 12 条红线。新增/重构优先复用四大统一底座入口：`src\Core\Common\`（通用几何/MText 归一化）、`src\Jdpaint\JdpaintWaitOps.cs`（精雕统一等待轮询）、`src\Tasks\Common\`（`CadTaskRunner`、`CadLayerOps`、`CadPickOps` 等事务/图层/点选底座）、`src\Ui\Controls\`（`ThemedMessageDialog`、`InlineBanner` 弹窗/提示条）；能力白名单与棘轮基线 `tools\capability_baseline.json` 严格“只减不增”，消除存量后经 `-UpdateBaseline` 收紧；遵守“一 Bug 一自动化守门用例”契约，修真实缺陷必补回归单测或门禁断言防复发。
 
 ## 3. 常用命令、发版流程与高频暗坑
 

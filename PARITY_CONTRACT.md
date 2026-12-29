@@ -37,3 +37,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\parity_gate.ps1
 # 完整构建（构建末尾自动执行 parity_gate.ps1 + arch_rules.ps1 + static_check.ps1 三重门禁）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
+
+## 系统性防复发契约（能力白名单 + 棘轮基线 + 统一底座优先）
+
+- **能力白名单与棘轮基线**：`tools\capability_baseline.json` 记录 `dll_import`、`regex_compiled`、`start_transaction`、`thread_sleep`、`message_box`、`dup_ensure_layer`、`create_graphics` 等敏感/易重复能力的存量计数，由门禁脚本自动校验，严格执行**只减不增**；每消除一批存量调用，必须通过 `-UpdateBaseline` 同步收紧基线（禁止手动调高基线放行新违例）。
+- **统一底座优先**：新功能与缺陷修复优先收口复用四大统一底座——`src\Core\Common\`（`GeometryMath`、`MTextNormalizer`）、`src\Jdpaint\JdpaintWaitOps.cs`、`src\Tasks\Common\`（`CadTaskRunner`、`CadLayerOps`、`CadPickOps`）与 `src\Ui\Controls\`（`ThemedMessageDialog`、`InlineBanner`），严禁绕过底座新增零散 `MessageBox`、重复 `EnsureLayer`、裸事务或硬编码睡眠轮询。
+- **一 Bug 一自动化守门用例**：每次真实缺陷修复后，须补充至少 1 条对应的离线单元测试（`tools\run_tests.ps1`）或门禁静态断言，确保同类问题无法回流。
