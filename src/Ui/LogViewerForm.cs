@@ -57,6 +57,7 @@ namespace PureCS.Ui
         private Panel _searchRow;
         private Panel _searchRight;
         private Panel _toolDivider;
+        private InlineBanner _errorBanner;
         private Dictionary<string, RoundedButton> _levelButtons;
         private RoundedButton _zoomOutBtn;
         private Label _zoomLbl;
@@ -526,8 +527,14 @@ namespace PureCS.Ui
             _logCard.Controls.Add(_logBox);
             logHolder.Controls.Add(_logCard);
 
+            // Inline notification banner (hidden until an export/runtime warning occurs)
+            _errorBanner = new InlineBanner();
+            _errorBanner.Dock = DockStyle.Top;
+            _errorBanner.ClearBanner();
+
             // Dock order: Fill first, then Bottom/Top
             _cardContainer.Controls.Add(logHolder);
+            _cardContainer.Controls.Add(_errorBanner);
             _cardContainer.Controls.Add(_detailDivider);
             _cardContainer.Controls.Add(_detailPanel);
             _cardContainer.Controls.Add(_statusDivider);
@@ -911,17 +918,18 @@ namespace PureCS.Ui
                         sb.AppendLine(_history[i]);
                     }
                     File.WriteAllText(dlg.FileName, sb.ToString(), new UTF8Encoding(true));
+                    _errorBanner.ClearBanner();
                     _statusLeft.Text = "日志已导出：" + Path.GetFileName(dlg.FileName);
                 }
                 catch (IOException ex)
                 {
                     Trace.TraceWarning("Log export failed: " + ex.Message);
-                    MessageBox.Show(this, ChineseErrorFormatter.Format("导出失败：", ex), "导出日志", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    _errorBanner.ShowMessage(InlineBannerLevel.Warning, "导出日志：" + ChineseErrorFormatter.Format("导出失败：", ex));
                 }
                 catch (UnauthorizedAccessException ex)
                 {
                     Trace.TraceWarning("Log export access denied: " + ex.Message);
-                    MessageBox.Show(this, ChineseErrorFormatter.Format("无写入权限：", ex), "导出日志", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    _errorBanner.ShowMessage(InlineBannerLevel.Warning, "导出日志：" + ChineseErrorFormatter.Format("无写入权限：", ex));
                 }
             }
         }
@@ -997,6 +1005,7 @@ namespace PureCS.Ui
                     _searchRow.BackColor = _pal.RailBg;
                     _searchRight.BackColor = _pal.RailBg;
                     _toolDivider.BackColor = _pal.Divider;
+                    _errorBanner.ApplyTheme(_pal);
                     _searchLbl.ForeColor = _pal.Muted;
                     _searchHost.ApplyTheme(_pal);
                     _searchCountLbl.ForeColor = _pal.Muted;
@@ -1088,6 +1097,7 @@ namespace PureCS.Ui
             _clearSearchBtn.Font = btnFont;
             _prevErrBtn.Font = btnFont;
             _nextErrBtn.Font = btnFont;
+            _errorBanner.ApplyTheme(_pal);
             foreach (KeyValuePair<string, RoundedButton> kv in _levelButtons)
             {
                 kv.Value.Font = (kv.Key == _activeLevel) ? boldBtnFont : btnFont;

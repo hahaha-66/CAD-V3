@@ -226,7 +226,7 @@ namespace PureCS.Ui
             int helpW = MeasurePresetButtonWidth(helpBtnText, 116);
             RoundedButton helpBtn = AddGhostButton(host, helpBtnText, 4 + w - helpW - 2, 56, helpW, 22, delegate
             {
-                MessageBox.Show(this, helpBody, helpTitle, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ThemedMessageDialog.ShowInfo(this, helpTitle, helpBody);
             });
             helpBtn.Tag = "group_right_btn";
             _groupRightControls[g1] = helpBtn;

@@ -253,8 +253,13 @@ namespace PureCS.UiSmokeTest
                 string e7 = ChineseErrorFormatter.FormatMessage("前缀：", "前缀：内缩距离必须大于 0");
                 Check(e7 == "前缀：内缩距离必须大于 0", "ChineseErrorFormatter avoids duplicate Chinese prefix");
 
-                // Reset default theme
+                // 8. InlineBanner & ThemedMessageDialog 6-combination (Dark/Light x Standard/Large/XLarge) smoke tests
+                RunInlineBannerSmokeMatrix();
+                RunThemedMessageDialogSmokeMatrix();
+
+                // Reset default theme & font scale
                 ThemePalette.SetActiveMode(ThemePalette.MODE_LIGHT);
+                ThemePalette.SetActiveFontScale(ThemePalette.DEFAULT_FONT_SCALE);
                 Console.WriteLine("ALL SMOKE CHECKS PASSED: " + _passed);
                 return 0;
             }
@@ -262,6 +267,173 @@ namespace PureCS.UiSmokeTest
             {
                 Console.Error.WriteLine(ex.ToString());
                 return 1;
+            }
+        }
+
+        private static bool RectInside(Rectangle inner, Rectangle outer)
+        {
+            return inner.Left >= outer.Left &&
+                   inner.Top >= outer.Top &&
+                   inner.Right <= outer.Right &&
+                   inner.Bottom <= outer.Bottom;
+        }
+
+        private static void RunInlineBannerSmokeMatrix()
+        {
+            string[] modes = new string[] { ThemePalette.MODE_LIGHT, ThemePalette.MODE_DARK };
+            string[] scales = new string[]
+            {
+                ThemePalette.FONT_SCALE_STANDARD,
+                ThemePalette.FONT_SCALE_LARGE,
+                ThemePalette.FONT_SCALE_XLARGE
+            };
+            InlineBannerLevel[] levels = new InlineBannerLevel[]
+            {
+                InlineBannerLevel.Info,
+                InlineBannerLevel.Success,
+                InlineBannerLevel.Warning,
+                InlineBannerLevel.Error
+            };
+            string longMsg = "导出日志失败：目标目录无写入权限，请确认路径是否被其他程序占用，或切换至桌面/文档目录后重试（原始错误已按纯中文格式化）。";
+
+            using (InlineBanner banner = new InlineBanner())
+            {
+                int closedCount = 0;
+                banner.Closed += delegate { closedCount++; };
+                Check(!banner.Visible, "InlineBanner initially hidden");
+
+                banner.Size = new Size(640, 42);
+                for (int mi = 0; mi < modes.Length; mi++)
+                {
+                    ThemePalette pal = ThemePalette.SetActiveMode(modes[mi]);
+                    for (int si = 0; si < scales.Length; si++)
+                    {
+                        ThemePalette.SetActiveFontScale(scales[si]);
+                        banner.ApplyTheme(pal);
+                        string tag = modes[mi] + "/" + scales[si];
+                        for (int li = 0; li < levels.Length; li++)
+                        {
+                            banner.ShowMessage(levels[li], longMsg);
+                            Check(banner.Visible && banner.IsShown, "InlineBanner visible " + tag + " " + levels[li]);
+                            Rectangle cr = banner.ClientRectangle;
+                            Rectangle iconR = banner.IconBounds;
+                            Rectangle textR = banner.TextBounds;
+                            Rectangle closeR = banner.CloseButtonBounds;
+                            Check(iconR.Width > 0 && iconR.Height > 0 && RectInside(iconR, cr), "InlineBanner icon inside " + tag + " " + levels[li]);
+                            Check(textR.Width > 0 && textR.Height > 0 && RectInside(textR, cr), "InlineBanner text inside " + tag + " " + levels[li]);
+                            Check(closeR.Width > 0 && closeR.Height > 0 && RectInside(closeR, cr), "InlineBanner close inside " + tag + " " + levels[li]);
+                            Check(!iconR.IntersectsWith(textR), "InlineBanner icon/text non-overlap " + tag + " " + levels[li]);
+                            Check(!textR.IntersectsWith(closeR), "InlineBanner text/close non-overlap " + tag + " " + levels[li]);
+                            Check(!iconR.IntersectsWith(closeR), "InlineBanner icon/close non-overlap " + tag + " " + levels[li]);
+                            using (Bitmap bmp = new Bitmap(banner.Width, banner.Height))
+                            {
+                                banner.DrawToBitmap(bmp, new Rectangle(0, 0, banner.Width, banner.Height));
+                                Check(HasNonUniformPixels(bmp), "InlineBanner renders " + tag + " " + levels[li]);
+                            }
+                        }
+                    }
+                }
+
+                banner.PerformCloseClick();
+                Check(!banner.Visible && closedCount == 1, "InlineBanner PerformCloseClick hides and raises Closed");
+                banner.ShowMessage(InlineBannerLevel.Info, "测试消息");
+                banner.ClearBanner();
+                Check(!banner.Visible && banner.BannerText.Length == 0, "InlineBanner ClearBanner resets state");
+            }
+        }
+
+        private static void VerifyDialogLayout(ThemedMessageDialog dlg, string tag)
+        {
+            Check(dlg.AutoScaleMode == AutoScaleMode.None, "ThemedMessageDialog AutoScaleMode.None " + tag);
+            Check(dlg.AcceptButton != null && dlg.CancelButton != null, "ThemedMessageDialog accept/cancel wired " + tag);
+            Check(dlg.Width <= 800 && dlg.Height <= 600, "ThemedMessageDialog fits 800x600 " + tag + " (" + dlg.Width + "x" + dlg.Height + ")");
+
+            Rectangle clientR = new Rectangle(0, 0, dlg.ClientSize.Width, dlg.ClientSize.Height);
+            Check(RectInside(dlg.BodyHost.Bounds, clientR), "ThemedMessageDialog body inside client " + tag);
+            Check(RectInside(dlg.FooterPanel.Bounds, clientR), "ThemedMessageDialog footer inside client " + tag);
+            Check(!dlg.BodyHost.Bounds.IntersectsWith(dlg.FooterPanel.Bounds), "ThemedMessageDialog body/footer non-overlap " + tag);
+
+            Rectangle bodyR = dlg.BodyHost.ClientRectangle;
+            Check(RectInside(dlg.IconPanel.Bounds, bodyR), "ThemedMessageDialog icon inside body " + tag);
+            Check(RectInside(dlg.TextScrollPanel.Bounds, bodyR), "ThemedMessageDialog text panel inside body " + tag);
+            Check(!dlg.IconPanel.Bounds.IntersectsWith(dlg.TextScrollPanel.Bounds), "ThemedMessageDialog icon/text non-overlap " + tag);
+
+            Check(!dlg.TitleLabel.Bounds.IntersectsWith(dlg.MessageLabel.Bounds), "ThemedMessageDialog title/message non-overlap " + tag);
+            Check(dlg.TitleLabel.Bottom <= dlg.MessageLabel.Top, "ThemedMessageDialog title above message " + tag);
+
+            Rectangle footerR = dlg.FooterPanel.ClientRectangle;
+            RoundedButton prim = dlg.PrimaryButton;
+            Check(prim != null && RectInside(prim.Bounds, footerR), "ThemedMessageDialog primary btn inside footer " + tag);
+            Size primNeed = TextRenderer.MeasureText(prim.Text, prim.Font, new Size(400, 100), TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            Check(prim.Width >= primNeed.Width + 16, "ThemedMessageDialog primary btn fits text " + tag);
+
+            RoundedButton sec = dlg.SecondaryButton;
+            if (sec != null)
+            {
+                Check(RectInside(sec.Bounds, footerR), "ThemedMessageDialog secondary btn inside footer " + tag);
+                Check(!sec.Bounds.IntersectsWith(prim.Bounds), "ThemedMessageDialog buttons non-overlap " + tag);
+                Size secNeed = TextRenderer.MeasureText(sec.Text, sec.Font, new Size(400, 100), TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                Check(sec.Width >= secNeed.Width + 16, "ThemedMessageDialog secondary btn fits text " + tag);
+            }
+
+            if (!dlg.TextScrollPanel.VerticalScroll.Visible)
+            {
+                Check(dlg.MessageLabel.Bottom <= dlg.TextScrollPanel.ClientSize.Height + 2, "ThemedMessageDialog message not clipped " + tag);
+            }
+
+            using (Bitmap bmp = new Bitmap(Math.Max(1, dlg.Width), Math.Max(1, dlg.Height)))
+            {
+                dlg.DrawToBitmap(bmp, new Rectangle(0, 0, bmp.Width, bmp.Height));
+                Check(HasNonUniformPixels(bmp), "ThemedMessageDialog renders " + tag);
+            }
+        }
+
+        private static void RunThemedMessageDialogSmokeMatrix()
+        {
+            string[] modes = new string[] { ThemePalette.MODE_LIGHT, ThemePalette.MODE_DARK };
+            string[] scales = new string[]
+            {
+                ThemePalette.FONT_SCALE_STANDARD,
+                ThemePalette.FONT_SCALE_LARGE,
+                ThemePalette.FONT_SCALE_XLARGE
+            };
+            string longChinese =
+                "确定将全部轮廓切割参数与精雕触发键恢复为默认值吗？\n" +
+                "（不影响界面主题、字号与手动指定的精雕库路径）\n" +
+                "提示：本操作仅更新内存中的当前配置草稿，点击“保存设置”后才会写入本地配置文件，不会修改任何 AutoCAD 图纸。";
+
+            for (int mi = 0; mi < modes.Length; mi++)
+            {
+                ThemePalette pal = ThemePalette.SetActiveMode(modes[mi]);
+                for (int si = 0; si < scales.Length; si++)
+                {
+                    ThemePalette.SetActiveFontScale(scales[si]);
+                    string tag = modes[mi] + "/" + scales[si];
+
+                    using (ThemedMessageDialog confirmDlg = ThemedMessageDialog.CreateForPreview(
+                        ThemedMessageKind.Confirm, "恢复全部默认参数", longChinese, "恢复全部默认", "取消", true))
+                    {
+                        confirmDlg.ApplyTheme(pal);
+                        Check(confirmDlg.Destructive && confirmDlg.PrimaryButton.Variant == UiButtonVariant.Danger,
+                            "ThemedMessageDialog destructive danger variant " + tag);
+                        VerifyDialogLayout(confirmDlg, tag + "/confirm_destructive");
+                    }
+
+                    using (ThemedMessageDialog infoDlg = ThemedMessageDialog.CreateForPreview(
+                        ThemedMessageKind.Info, "精雕刀具库说明", longChinese, "确定", null, false))
+                    {
+                        infoDlg.ApplyTheme(pal);
+                        Check(infoDlg.SecondaryButton == null, "ThemedMessageDialog info single button " + tag);
+                        VerifyDialogLayout(infoDlg, tag + "/info");
+                    }
+
+                    using (ThemedMessageDialog warnDlg = ThemedMessageDialog.CreateForPreview(
+                        ThemedMessageKind.Warning, "参数提示", "请先检查输入参数范围后重试。", "确定", null, false))
+                    {
+                        warnDlg.ApplyTheme(pal);
+                        VerifyDialogLayout(warnDlg, tag + "/warning");
+                    }
+                }
             }
         }
     }

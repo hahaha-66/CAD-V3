@@ -11,10 +11,7 @@
 
                          },
     "message_box":  {
-                        "src/Ui/Jdpaint/JdpaintSchemeEditorForm.cs":  1,
-                        "src/Ui/LogViewerForm.cs":  2,
-                        "src/Ui/SettingsForm.Jdpaint.cs":  1,
-                        "src/Ui/SettingsForm.cs":  2
+
                     },
     "regex_compiled":  {
                            "src/Contracts/SettingsSchema.cs":  4,

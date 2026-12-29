@@ -835,13 +835,16 @@ namespace PureCS.Ui
                     break;
                 }
             }
-            DialogResult res = MessageBox.Show(
+            if (!ThemedMessageDialog.Confirm(
                 this,
-                "确定将 " + label + " 的参数恢复为默认值吗？",
                 "恢复本页默认参数",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question);
-            if (res != DialogResult.Yes) return;
+                "确定将 " + label + " 的参数恢复为默认值吗？",
+                "恢复默认",
+                "取消",
+                false))
+            {
+                return;
+            }
 
             string key = _pageKeys[_currentPageIndex];
             Dictionary<string, object> defaults = SettingsSchema.DefaultGuiSettings();
@@ -881,13 +884,16 @@ namespace PureCS.Ui
 
         private void ResetAllSettings()
         {
-            DialogResult res = MessageBox.Show(
+            if (!ThemedMessageDialog.Confirm(
                 this,
-                "确定将全部轮廓切割参数与精雕触发键恢复为默认值吗？\n（不影响界面主题、字号与手动指定的精雕库路径）",
                 "恢复全部默认参数",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question);
-            if (res != DialogResult.Yes) return;
+                "确定将全部轮廓切割参数与精雕触发键恢复为默认值吗？\n（不影响界面主题、字号与手动指定的精雕库路径）",
+                "恢复全部默认",
+                "取消",
+                true))
+            {
+                return;
+            }
 
             Dictionary<string, object> defaults = SettingsSchema.DefaultGuiSettings();
             defaults["ui_theme"] = GetStr("ui_theme", ThemePalette.ActiveMode);
