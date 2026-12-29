@@ -565,6 +565,11 @@ namespace PureCS.Ui
             }
         }
 
+        private string GetIdleStatusText()
+        {
+            return (_activePage == PAGE_SAMECOLOR) ? "就绪 · Alt+左键" : "就绪 · 按1~8";
+        }
+
         public void SwitchPage(string pageKey)
         {
             string norm = (pageKey == PAGE_SAMECOLOR) ? PAGE_SAMECOLOR : PAGE_CUT;
@@ -574,6 +579,10 @@ namespace PureCS.Ui
             _jdpaintHostPanel.Visible = (norm == PAGE_SAMECOLOR);
             _settings["last_page"] = norm;
             UpdateTabVisuals();
+            if (!_busy)
+            {
+                SetStatus(GetIdleStatusText(), STATUS_INFO);
+            }
 
             if (norm == PAGE_CUT && _cadThemeDirty)
             {
@@ -625,7 +634,7 @@ namespace PureCS.Ui
             _busy = false;
             _cadHomeGrid.ClearRunning();
             LayoutBottomBar();
-            SetStatus("就绪 · 按1~8", STATUS_INFO);
+            SetStatus(GetIdleStatusText(), STATUS_INFO);
         }
 
         public void SetStatus(string message, string role)
@@ -1029,6 +1038,10 @@ namespace PureCS.Ui
                         LayoutBottomBar();
                     }
 
+                    if (!_busy && _statusRole == STATUS_INFO && (_statusFullText == "就绪 · 按1~8" || _statusFullText == "就绪 · Alt+左键"))
+                    {
+                        SetStatus(GetIdleStatusText(), STATUS_INFO);
+                    }
                     ApplyStatusColors();
 
                     if (_activePage == PAGE_CUT)

@@ -417,6 +417,7 @@ namespace PureCS.Ui
         {
             if (disposing)
             {
+                ClearInlineFontRefs();
                 ThemePalette.ThemeChanged -= OnGlobalThemeChanged;
                 ThemePalette.FontScaleChanged -= OnGlobalFontScaleChanged;
                 _toolTip.Dispose();

@@ -31,8 +31,8 @@ namespace PureCS.Ui.Jdpaint
     /// </summary>
     public sealed partial class JdpaintHomePanel : UserControl
     {
-        private const int OUTER_PAD = 8;
-        private const int SECTION_GAP = 6;
+        private const int OUTER_PAD = 6;
+        private const int SECTION_GAP = 5;
 
         private readonly JdpaintWorkspaceController _controller;
         private readonly float _dpiScale;
@@ -375,25 +375,25 @@ namespace PureCS.Ui.Jdpaint
             int gap = S(SECTION_GAP);
             int innerW = Math.Max(S(180), hostW - pad * 2);
 
-            // Pre-compute total height to reserve vertical scrollbar space cleanly
+            // Pre-compute total height so standard/large/xlarge fit one screen with zero vertical scroll
             int statusH = S(GetTierPx(20, 22, 24));
-            int selH = S(GetTierPx(28, 30, 34));
-            int genH = S(GetTierPx(36, 40, 44));
-            int topCardH = S(8) + statusH + S(5) + selH + S(7) + genH + S(8);
+            int selH = S(GetTierPx(28, 30, 32));
+            int genH = S(GetTierPx(34, 37, 40));
+            int topCardH = S(6) + statusH + S(4) + selH + S(5) + genH + S(6);
 
-            int tileH = S(GetTierPx(50, 56, 64));
-            int tileGap = S(6);
+            int tileH = S(GetTierPx(45, 50, 56));
+            int tileGap = S(5);
             int dashH = tileH * 2 + tileGap;
 
-            int sumRowH = S(GetTierPx(20, 21, 24));
-            int sumCardH = S(6) * 2 + sumRowH * 3;
+            int sumRowH = S(GetTierPx(19, 20, 22));
+            int sumCardH = S(4) * 2 + sumRowH * 3;
 
-            int actH = S(GetTierPx(31, 33, 36));
-            int actGap = S(6);
+            int actH = S(GetTierPx(29, 31, 34));
+            int actGap = S(5);
             int actionsH = actH * 2 + actGap;
 
-            int utilH = S(GetTierPx(29, 31, 34));
-            int totalH = pad * 2 + topCardH + gap + dashH + gap + sumCardH + gap + actionsH + S(5) + utilH;
+            int utilH = S(GetTierPx(27, 29, 32));
+            int totalH = pad * 2 + topCardH + gap + dashH + gap + sumCardH + gap + actionsH + S(4) + utilH;
 
             if (totalH > _scrollHost.ClientSize.Height && !_scrollHost.VerticalScroll.Visible)
             {
@@ -408,25 +408,27 @@ namespace PureCS.Ui.Jdpaint
 
                 // 1. Top card
                 _topCard.SetBounds(pad, y, innerW, topCardH);
-                int cx = S(10);
+                int cx = S(9);
                 int cw = innerW - cx * 2;
-                int cy = S(8);
+                int cy = S(6);
 
                 _statusRow.SetBounds(cx, cy, cw, statusH);
                 int badgeW = S(GetTierPx(74, 82, 92));
                 _connDotBox.SetBounds(0, 0, S(14), statusH);
                 _triggerBadgeBox.SetBounds(cw - badgeW, S(1), badgeW, statusH - S(2));
                 _connTextLabel.SetBounds(_connDotBox.Right + S(2), 0, Math.Max(S(60), cw - badgeW - _connDotBox.Right - S(6)), statusH);
-                cy += statusH + S(5);
+                cy += statusH + S(4);
 
                 _selectorRow.SetBounds(cx, cy, cw, selH);
-                int stepW = S(GetTierPx(26, 28, 32));
+                int stepW = S(GetTierPx(26, 28, 30));
                 _prevTplBtn.SetBounds(0, 0, stepW, selH);
                 _nextTplBtn.SetBounds(cw - stepW, 0, stepW, selH);
                 int comboW = Math.Max(S(80), cw - (stepW + S(4)) * 2);
-                int comboY = Math.Max(0, (selH - _tplCombo.PreferredHeight) / 2);
-                _tplCombo.SetBounds(stepW + S(4), comboY, comboW, selH);
-                cy += selH + S(7);
+                _tplCombo.ItemHeight = Math.Max(S(16), selH - S(6));
+                _tplCombo.SetBounds(stepW + S(4), 0, comboW, selH);
+                int actualCbH = _tplCombo.Height;
+                _tplCombo.Top = Math.Max(0, (selH - actualCbH) / 2);
+                cy += selH + S(5);
 
                 _generateBtn.SetBounds(cx, cy, cw, genH);
                 y += topCardH + gap;
@@ -440,17 +442,17 @@ namespace PureCS.Ui.Jdpaint
                     int r = i / 2;
                     int tw = (c == 1) ? (innerW - halfW - tileGap) : halfW;
                     _dashCards[i].SetBounds(c * (halfW + tileGap), r * (tileH + tileGap), tw, tileH);
-                    int titleH = S(GetTierPx(16, 18, 20));
-                    _dashTitles[i].SetBounds(S(6), S(5), tw - S(12), titleH);
-                    _dashValues[i].SetBounds(S(6), S(5) + titleH, tw - S(12), tileH - titleH - S(8));
+                    int titleH = S(GetTierPx(15, 17, 19));
+                    _dashTitles[i].SetBounds(S(6), S(4), tw - S(12), titleH);
+                    _dashValues[i].SetBounds(S(6), S(4) + titleH, tw - S(12), tileH - titleH - S(6));
                 }
                 y += dashH + gap;
 
                 // 3. 3-row key summary
                 _summaryCard.SetBounds(pad, y, innerW, sumCardH);
-                int sy = S(6);
+                int sy = S(4);
                 int lblW = S(GetTierPx(84, 92, 106));
-                int sx = S(10);
+                int sx = S(9);
                 int sw = innerW - sx * 2;
                 for (int i = 0; i < 3; i++)
                 {
@@ -468,7 +470,7 @@ namespace PureCS.Ui.Jdpaint
                 _calibrateBtn.SetBounds(abw + actGap, 0, abwRight, actH);
                 _schemeEditorBtn.SetBounds(0, actH + actGap, abw, actH);
                 _hotkeyToggleBtn.SetBounds(abw + actGap, actH + actGap, abwRight, actH);
-                y += actionsH + S(5);
+                y += actionsH + S(4);
 
                 // 5. 2 bottom utility buttons
                 _utilHost.SetBounds(pad, y, innerW, utilH);

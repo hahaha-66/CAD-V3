@@ -184,7 +184,11 @@ namespace PureCS.UiPart2Test
             using (SettingsForm form = new SettingsForm(defaults))
             {
                 Assert(form.PageCount == 12, "SettingsForm must have exactly 12 pages");
-                Assert(form.MinimumSize.Width <= 760 && form.MinimumSize.Height <= 540, "SettingsForm min size <= 760x540");
+                float sDpi = Win32WindowHelper.GetDpiScale(form);
+                int maxMinW = Win32WindowHelper.ScalePx(ThemePalette.SETTINGS_WIN_MIN_W, sDpi);
+                int maxMinH = Win32WindowHelper.ScalePx(ThemePalette.SETTINGS_WIN_MIN_H, sDpi);
+                Assert(form.MinimumSize.Width <= maxMinW && form.MinimumSize.Height <= maxMinH,
+                    "SettingsForm min size <= " + maxMinW + "x" + maxMinH + " (got " + form.MinimumSize.Width + "x" + form.MinimumSize.Height + ")");
 
                 // Switch through ALL 12 pages to force lazy build of every page
                 string[] expectedKeys = new string[]

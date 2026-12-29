@@ -47,6 +47,10 @@ namespace PureCS.Ui
         private ModernComboBox _inlineCusCombo;
         private RoundedButton _inlineLayoutSaveBtn;
         private RoundedButton _inlineCollapseBtn;
+        private string _inlineFontScaleCache = null;
+        private Font _inlineBtnFont = null;
+        private Font _inlineLblFont = null;
+        private Font _inlineErrFont = null;
 
         public event EventHandler<InlineParamsSavedEventArgs> InlineParamsSaved;
 
@@ -151,18 +155,40 @@ namespace PureCS.Ui
             Win32WindowHelper.ClearAndDisposeChildren(_inlinePanel);
         }
 
+        private void EnsureInlineFonts()
+        {
+            string scale = ThemePalette.ActiveFontScale;
+            if (_inlineFontScaleCache == scale && _inlineBtnFont != null && _inlineLblFont != null && _inlineErrFont != null)
+            {
+                return;
+            }
+            _inlineFontScaleCache = scale;
+            float bodyPt = (scale == ThemePalette.FONT_SCALE_XLARGE) ? 10.2f
+                : ((scale == ThemePalette.FONT_SCALE_LARGE) ? 9.4f : 8.8f);
+            // Returned Font objects are owned by ThemePalette's process-wide cache; do not Dispose them.
+            _inlineBtnFont = ThemePalette.CreateSizedFont(bodyPt, FontStyle.Bold);
+            _inlineLblFont = ThemePalette.CreateSizedFont(bodyPt, FontStyle.Regular);
+            _inlineErrFont = ThemePalette.CreateSizedFont(Math.Max(8.2f, bodyPt - 0.6f), FontStyle.Regular);
+        }
+
+        private void ClearInlineFontRefs()
+        {
+            _inlineFontScaleCache = null;
+            _inlineBtnFont = null;
+            _inlineLblFont = null;
+            _inlineErrFont = null;
+        }
+
         private void RebuildInlineEditorContent(string taskId)
         {
             _inlinePanel.SuspendLayout();
             try
             {
                 ClearInlinePanelControls();
-                string scale = ThemePalette.ActiveFontScale;
-                float bodyPt = (scale == ThemePalette.FONT_SCALE_XLARGE) ? 10.2f
-                    : ((scale == ThemePalette.FONT_SCALE_LARGE) ? 9.4f : 8.8f);
-                Font btnFont = ThemePalette.CreateSizedFont(bodyPt, FontStyle.Bold);
-                Font lblFont = ThemePalette.CreateSizedFont(bodyPt, FontStyle.Regular);
-                Font errFont = ThemePalette.CreateSizedFont(Math.Max(8.2f, bodyPt - 0.6f), FontStyle.Regular);
+                EnsureInlineFonts();
+                Font btnFont = _inlineBtnFont;
+                Font lblFont = _inlineLblFont;
+                Font errFont = _inlineErrFont;
 
                 if (taskId == "layout")
                 {

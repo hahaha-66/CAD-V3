@@ -10,8 +10,6 @@ namespace PureCS.Ui
     public sealed partial class SettingsForm
     {
         private const int GRID_PAD_X = 16;
-        private const int GRID_LABEL_W = 100;
-        private const int GRID_CTRL_X = 114;
         private const int GRID_NUM_W = 108;
         private const int GRID_STD_W = 220;
         private const int GRID_ROW_H = 29;
@@ -19,6 +17,22 @@ namespace PureCS.Ui
         private const int CARD_DIVIDER_Y = 33;
         private const int CARD_BODY_Y = 42;
         private const int CARD_GAP_Y = 10;
+
+        private static int GetGridLabelW()
+        {
+            string s = ThemePalette.ActiveFontScale;
+            if (s == ThemePalette.FONT_SCALE_XLARGE) return 138;
+            if (s == ThemePalette.FONT_SCALE_STANDARD) return 108;
+            return 120;
+        }
+
+        private static int GetGridCtrlX()
+        {
+            string s = ThemePalette.ActiveFontScale;
+            if (s == ThemePalette.FONT_SCALE_XLARGE) return 158;
+            if (s == ThemePalette.FONT_SCALE_STANDARD) return 128;
+            return 140;
+        }
 
         private float _dpiScale = 1.0f;
 
@@ -28,6 +42,7 @@ namespace PureCS.Ui
         // Page 0: General
         private ModernComboBox _pickHlModeCombo;
         private ModernComboBox _pickHlColorCombo;
+        private Label _pickHlHintLabel;
         private RoundedButton _fontStdBtn;
         private RoundedButton _fontLargeBtn;
         private RoundedButton _fontXLargeBtn;
@@ -60,6 +75,9 @@ namespace PureCS.Ui
         // ==================== Page 0: 1 通用设置 ====================
         private void BuildPageGeneral(Panel host)
         {
+            int lw = GetGridLabelW();
+            int cx = GetGridCtrlX();
+            RecordPageGridMetrics(host, lw, cx);
             int w = GetPageContentWidth(host);
             CreatePageHeader(
                 host,
@@ -68,7 +86,7 @@ namespace PureCS.Ui
                 2);
 
             SurfaceCard g1 = CreateGroupPanel(host, "1.1 选图反馈与临时变色", 4, 58, w, 122);
-            AddLabel(g1, "选图反馈", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
+            AddLabel(g1, "选图反馈", GRID_PAD_X, CARD_BODY_Y, lw, GRID_ROW_H, null);
             List<string> hlModes = new List<string>();
             for (int i = 0; i < SettingsSchema.PICK_HIGHLIGHT_MODES.Length; i++)
             {
@@ -77,20 +95,20 @@ namespace PureCS.Ui
             _pickHlModeCombo = AddCombo(
                 g1, hlModes,
                 SettingsSchema.PickHighlightModeLabel(GetStr("pick_highlight_mode", SettingsSchema.PICK_HIGHLIGHT_DEFAULT_MODE)),
-                GRID_CTRL_X, CARD_BODY_Y, GRID_STD_W, true);
+                cx, CARD_BODY_Y, GRID_STD_W, true);
             _pickHlModeCombo.SelectedIndexChanged += delegate { SyncPickHighlightColorEnabled(); };
-            AddLabel(g1, "默认虚线高亮保留原色，Esc 自动还原", GRID_CTRL_X + GRID_STD_W + 12, CARD_BODY_Y, 260, GRID_ROW_H, "muted");
+            _pickHlHintLabel = AddLabel(g1, "默认虚线高亮保留原色，Esc 自动还原", cx + GRID_STD_W + 12, CARD_BODY_Y, 260, GRID_ROW_H, "muted");
 
-            AddLabel(g1, "临时变色", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP, GRID_LABEL_W, GRID_ROW_H, null);
+            AddLabel(g1, "临时变色", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP, lw, GRID_ROW_H, null);
             _pickHlColorCombo = AddColorComboWithSwatch(
                 g1, SettingsSchema.PICK_HIGHLIGHT_COLORS,
                 SettingsSchema.NormalizePickHighlightColorLabel(GetStr("pick_highlight_color", "")),
-                GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP, GRID_STD_W);
+                cx, CARD_BODY_Y + GRID_ROW_STEP, GRID_STD_W);
             SyncPickHighlightColorEnabled();
 
             SurfaceCard g2 = CreateGroupPanel(host, "1.2 界面字号", 4, 190, w, 86);
-            AddLabel(g2, "字号档位", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
-            _fontStdBtn = AddPresetButton(g2, "标准", GRID_CTRL_X, CARD_BODY_Y, MeasurePresetButtonWidth("标准", 72), GRID_ROW_H, delegate
+            AddLabel(g2, "字号档位", GRID_PAD_X, CARD_BODY_Y, lw, GRID_ROW_H, null);
+            _fontStdBtn = AddPresetButton(g2, "标准", cx, CARD_BODY_Y, MeasurePresetButtonWidth("标准", 72), GRID_ROW_H, delegate
             {
                 SetFontScaleOption(ThemePalette.FONT_SCALE_STANDARD);
             });
@@ -105,8 +123,8 @@ namespace PureCS.Ui
             AddLabel(g2, "轮廓切割与精雕联动 · 即时生效", L(_fontXLargeBtn.Right) + 12, CARD_BODY_Y, 210, GRID_ROW_H, "muted");
 
             SurfaceCard g3 = CreateGroupPanel(host, "1.3 界面主题", 4, 286, w, 86);
-            AddLabel(g3, "外观主题", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
-            _themeLightBtn = AddPresetButton(g3, "浅色工程", GRID_CTRL_X, CARD_BODY_Y, MeasurePresetButtonWidth("浅色工程", 92), GRID_ROW_H, delegate
+            AddLabel(g3, "外观主题", GRID_PAD_X, CARD_BODY_Y, lw, GRID_ROW_H, null);
+            _themeLightBtn = AddPresetButton(g3, "浅色工程", cx, CARD_BODY_Y, MeasurePresetButtonWidth("浅色工程", 92), GRID_ROW_H, delegate
             {
                 SetThemeOption(ThemePalette.MODE_LIGHT);
             });
@@ -120,10 +138,9 @@ namespace PureCS.Ui
             _pageRelayouts[host] = delegate
             {
                 int cw = L(g1.Width);
-                if (g1.Controls.Count > 2)
+                if (_pickHlHintLabel != null)
                 {
-                    Control hint = g1.Controls[5];
-                    hint.Visible = (cw >= GRID_CTRL_X + GRID_STD_W + 170);
+                    _pickHlHintLabel.Visible = (cw >= GetGridCtrlX() + GRID_STD_W + 170);
                 }
             };
         }
@@ -203,6 +220,9 @@ namespace PureCS.Ui
         // ==================== Page 1: 2.1 闭合多段线 ====================
         private void BuildPageBh(Panel host)
         {
+            int lw = GetGridLabelW();
+            int cx = GetGridCtrlX();
+            RecordPageGridMetrics(host, lw, cx);
             int w = GetPageContentWidth(host);
             CreatePageHeaderWithBadge(
                 host,
@@ -212,19 +232,19 @@ namespace PureCS.Ui
                 2);
 
             SurfaceCard g1 = CreateGroupPanel(host, "一、闭合颜色与范围", 4, 62, w, 146);
-            AddLabel(g1, "处理范围", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
+            AddLabel(g1, "处理范围", GRID_PAD_X, CARD_BODY_Y, lw, GRID_ROW_H, null);
             _bhScopeCombo = AddCombo(
                 g1,
                 new string[] { SettingsSchema.BH_SCOPE_COLOR_LABEL },
                 SettingsSchema.BH_SCOPE_COLOR_LABEL,
-                GRID_CTRL_X, CARD_BODY_Y, GRID_STD_W + 40, true);
+                cx, CARD_BODY_Y, GRID_STD_W + 40, true);
             _bhScopeCombo.Enabled = false;
 
-            AddLabel(g1, "闭合后颜色", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP, GRID_LABEL_W, GRID_ROW_H, null);
+            AddLabel(g1, "闭合后颜色", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP, lw, GRID_ROW_H, null);
             _bhColorCombo = AddColorComboWithSwatch(
                 g1, SettingsSchema.BH_COLORS,
                 GetStr("bh_closed_color", SettingsSchema.BH_LABEL_BY_COLOR[SettingsSchema.BH_DEFAULT_COLOR]),
-                GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP, GRID_STD_W);
+                cx, CARD_BODY_Y + GRID_ROW_STEP, GRID_STD_W);
 
             AddLabel(g1, "自动执行 Z 轴归零、样条/椭圆转换与多阶段 PEDIT 合并。", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 2, Math.Max(260, w - 36), 24, "muted");
         }
@@ -249,6 +269,9 @@ namespace PureCS.Ui
         // ==================== Page 2: 2.2 图形内缩 ====================
         private void BuildPageInset(Panel host)
         {
+            int lw = GetGridLabelW();
+            int cx = GetGridCtrlX();
+            RecordPageGridMetrics(host, lw, cx);
             int w = GetPageContentWidth(host);
             CreatePageHeaderWithBadge(
                 host,
@@ -258,13 +281,13 @@ namespace PureCS.Ui
                 2);
 
             SurfaceCard g1 = CreateGroupPanel(host, "一、内缩尺寸与输出样式", 4, 62, w, 212);
-            AddLabel(g1, "内缩量", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
-            _insetDistBox = AddNumericBox(g1, GetStr("inset_dist", SettingsSchema.INSET_DEFAULT_MM), GRID_CTRL_X, CARD_BODY_Y, GRID_NUM_W, "mm");
-            AddLabel(g1, "须大于 0", GRID_CTRL_X + GRID_NUM_W + 10, CARD_BODY_Y, 80, GRID_ROW_H, "muted");
+            AddLabel(g1, "内缩量", GRID_PAD_X, CARD_BODY_Y, lw, GRID_ROW_H, null);
+            _insetDistBox = AddNumericBox(g1, GetStr("inset_dist", SettingsSchema.INSET_DEFAULT_MM), cx, CARD_BODY_Y, GRID_NUM_W, "mm");
+            AddLabel(g1, "须大于 0", cx + GRID_NUM_W + 10, CARD_BODY_Y, 80, GRID_ROW_H, "muted");
 
-            AddLabel(g1, "常用值", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP, GRID_LABEL_W, GRID_ROW_H, "muted");
+            AddLabel(g1, "常用值", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP, lw, GRID_ROW_H, "muted");
             string[] presets = new string[] { "2.0", "2.5", "3.0", "3.5", "4.0" };
-            int px = GRID_CTRL_X;
+            int px = cx;
             for (int i = 0; i < presets.Length; i++)
             {
                 string v = presets[i];
@@ -276,19 +299,19 @@ namespace PureCS.Ui
                 px += bw + 6;
             }
 
-            AddLabel(g1, "内缩后颜色", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 2, GRID_LABEL_W, GRID_ROW_H, null);
+            AddLabel(g1, "内缩后颜色", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 2, lw, GRID_ROW_H, null);
             _insetColorCombo = AddColorComboWithSwatch(
                 g1, SettingsSchema.DIMENSION_COLORS,
                 GetStr("inset_color", SettingsSchema.DIMENSION_LABEL_BY_COLOR[SettingsSchema.INSET_DEFAULT_COLOR]),
-                GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP * 2, GRID_STD_W);
+                cx, CARD_BODY_Y + GRID_ROW_STEP * 2, GRID_STD_W);
 
-            AddLabel(g1, "输出图层名", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 3, GRID_LABEL_W, GRID_ROW_H, null);
-            _insetLayerBox = AddTextBox(g1, GetStr("inset_layer", SettingsSchema.INSET_DEFAULT_LAYER), GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP * 3, GRID_STD_W);
+            AddLabel(g1, "输出图层名", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 3, lw, GRID_ROW_H, null);
+            _insetLayerBox = AddTextBox(g1, GetStr("inset_layer", SettingsSchema.INSET_DEFAULT_LAYER), cx, CARD_BODY_Y + GRID_ROW_STEP * 3, GRID_STD_W);
 
-            AddLabel(g1, "处理范围", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 4, GRID_LABEL_W, 24, "muted");
+            AddLabel(g1, "处理范围", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 4, lw, 24, "muted");
             _insetScopeRadio = AddRadio(
                 g1, SettingsSchema.INSET_SCOPES[0].Label, SettingsSchema.INSET_SCOPE_SELECTED,
-                true, GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP * 4, Math.Max(220, w - GRID_CTRL_X - 20), 24);
+                true, cx, CARD_BODY_Y + GRID_ROW_STEP * 4, Math.Max(220, w - cx - 20), 24);
             _insetScopeRadio.Enabled = false;
         }
 
@@ -316,6 +339,9 @@ namespace PureCS.Ui
         // ==================== Page 3: 2.3 手动切割 ====================
         private void BuildPageCut(Panel host)
         {
+            int lw = GetGridLabelW();
+            int ctrlX = GetGridCtrlX();
+            RecordPageGridMetrics(host, lw, ctrlX);
             int w = GetPageContentWidth(host);
             CreatePageHeader(
                 host,
@@ -324,13 +350,13 @@ namespace PureCS.Ui
                 2);
 
             SurfaceCard g1 = CreateGroupPanel(host, "一、切割留量与输出图层", 4, 58, w, 184);
-            AddLabel(g1, "切割留量", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
-            _cutOverBox = AddNumericBox(g1, GetStr("cut_over_mm", SettingsSchema.CUT_DEFAULT_OVER_MM), GRID_CTRL_X, CARD_BODY_Y, GRID_NUM_W, "mm");
-            AddLabel(g1, "支持正数 / 负数 / 小数 / 0", GRID_CTRL_X + GRID_NUM_W + 10, CARD_BODY_Y, 200, GRID_ROW_H, "muted");
+            AddLabel(g1, "切割留量", GRID_PAD_X, CARD_BODY_Y, lw, GRID_ROW_H, null);
+            _cutOverBox = AddNumericBox(g1, GetStr("cut_over_mm", SettingsSchema.CUT_DEFAULT_OVER_MM), ctrlX, CARD_BODY_Y, GRID_NUM_W, "mm");
+            AddLabel(g1, "支持正数 / 负数 / 小数 / 0", ctrlX + GRID_NUM_W + 10, CARD_BODY_Y, 200, GRID_ROW_H, "muted");
 
-            AddLabel(g1, "常用留量", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP, GRID_LABEL_W, GRID_ROW_H, "muted");
+            AddLabel(g1, "常用留量", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP, lw, GRID_ROW_H, "muted");
             string[] presets = new string[] { "0", "1.5", "3", "5" };
-            int cx = GRID_CTRL_X;
+            int cx = ctrlX;
             for (int i = 0; i < presets.Length; i++)
             {
                 string v = presets[i];
@@ -343,8 +369,8 @@ namespace PureCS.Ui
                 cx += bw + 6;
             }
 
-            AddLabel(g1, "输出图层名", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 2, GRID_LABEL_W, GRID_ROW_H, null);
-            _cutLayerBox = AddTextBox(g1, GetStr("cut_layer", SettingsSchema.CUT_DEFAULT_LAYER), GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP * 2, GRID_STD_W);
+            AddLabel(g1, "输出图层名", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 2, lw, GRID_ROW_H, null);
+            _cutLayerBox = AddTextBox(g1, GetStr("cut_layer", SettingsSchema.CUT_DEFAULT_LAYER), ctrlX, CARD_BODY_Y + GRID_ROW_STEP * 2, GRID_STD_W);
 
             AddLabel(g1, "支持弧线 ARC 切割与多连通重构；包在单个 Undo 组内支持 Ctrl+Z 撤销，不自动保存图纸。", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 3, Math.Max(280, w - 36), 24, "muted");
         }
@@ -364,6 +390,9 @@ namespace PureCS.Ui
         // ==================== Page 4: 2.4 水平对齐 ====================
         private void BuildPageAlign(Panel host)
         {
+            int lw = GetGridLabelW();
+            int ctrlX = GetGridCtrlX();
+            RecordPageGridMetrics(host, lw, ctrlX);
             int w = GetPageContentWidth(host);
             CreatePageHeader(
                 host,
@@ -385,59 +414,61 @@ namespace PureCS.Ui
                 alignHosts[i] = FindTextHost(tb);
                 _alignParamBoxes[sp.Key] = tb;
             }
-            Label layerLbl = AddLabel(g1, "输出图层名", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 2, GRID_LABEL_W, GRID_ROW_H, null);
-            _alignLayerBox = AddTextBox(g1, GetStr("align_layer", SettingsSchema.ALIGN_DEFAULT_LAYER), GRID_CTRL_X, CARD_BODY_Y + GRID_ROW_STEP * 2, GRID_STD_W);
+            Label layerLbl = AddLabel(g1, "输出图层名", GRID_PAD_X, CARD_BODY_Y + GRID_ROW_STEP * 2, lw, GRID_ROW_H, null);
+            _alignLayerBox = AddTextBox(g1, GetStr("align_layer", SettingsSchema.ALIGN_DEFAULT_LAYER), ctrlX, CARD_BODY_Y + GRID_ROW_STEP * 2, GRID_STD_W);
             ModernTextBoxHost alignLayerHost = FindTextHost(_alignLayerBox);
 
             SurfaceCard g2 = CreateGroupPanel(host, "二、无编号自动补号", 4, 220, w, 156);
-            AddLabel(g2, "无编号模式", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, 24, null);
+            AddLabel(g2, "无编号模式", GRID_PAD_X, CARD_BODY_Y, lw, 24, null);
             string curUnlabeled = SettingsSchema.NormalizeAlignUnlabeledMode(
                 GetStr("align_unlabeled_mode", SettingsSchema.ALIGN_UNLABELED_MODE_AUTO));
             _alignUnlabeledRadios.Clear();
             for (int i = 0; i < SettingsSchema.ALIGN_UNLABELED_MODES.Length; i++)
             {
                 StringPair sp = SettingsSchema.ALIGN_UNLABELED_MODES[i];
-                ModernRadioButton rb = AddRadio(g2, sp.Label, sp.Key, sp.Key == curUnlabeled, GRID_CTRL_X + i * 196, CARD_BODY_Y, 190, 24);
+                ModernRadioButton rb = AddRadio(g2, sp.Label, sp.Key, sp.Key == curUnlabeled, ctrlX + i * 196, CARD_BODY_Y, 190, 24);
                 _alignUnlabeledRadios.Add(rb);
             }
 
-            AddLabel(g2, "自动编号颜色", GRID_PAD_X, CARD_BODY_Y + 34, GRID_LABEL_W, GRID_ROW_H, null);
+            AddLabel(g2, "自动编号颜色", GRID_PAD_X, CARD_BODY_Y + 34, lw, GRID_ROW_H, null);
             _alignAutoColorCombo = AddColorComboWithSwatch(
                 g2, SettingsSchema.ALIGN_AUTO_LABEL_COLORS,
                 SettingsSchema.NormalizeAlignAutoLabelColorLabel(GetStr("align_auto_label_color", "")),
-                GRID_CTRL_X, CARD_BODY_Y + 34, GRID_STD_W);
+                ctrlX, CARD_BODY_Y + 34, GRID_STD_W);
 
-            AddLabel(g2, "编号规则前缀", GRID_PAD_X, CARD_BODY_Y + 34 + GRID_ROW_STEP, GRID_LABEL_W, GRID_ROW_H, null);
+            AddLabel(g2, "编号规则前缀", GRID_PAD_X, CARD_BODY_Y + 34 + GRID_ROW_STEP, lw, GRID_ROW_H, null);
             _alignAutoPrefixBox = AddTextBox(
                 g2, GetStr("align_auto_label_prefix", SettingsSchema.ALIGN_AUTO_LABEL_DEFAULT_PREFIX),
-                GRID_CTRL_X, CARD_BODY_Y + 34 + GRID_ROW_STEP, GRID_NUM_W);
-            AddLabel(g2, "如 BH -> BH1、BH2（仅写入对齐图层）", GRID_CTRL_X + GRID_NUM_W + 10, CARD_BODY_Y + 34 + GRID_ROW_STEP, 240, GRID_ROW_H, "muted");
+                ctrlX, CARD_BODY_Y + 34 + GRID_ROW_STEP, GRID_NUM_W);
+            AddLabel(g2, "如 BH -> BH1、BH2（仅写入对齐图层）", ctrlX + GRID_NUM_W + 10, CARD_BODY_Y + 34 + GRID_ROW_STEP, 240, GRID_ROW_H, "muted");
 
             SurfaceCard g3 = CreateGroupPanel(host, "三、数量后缀自动复制", 4, 386, w, 114);
             _alignExpandQtyCheck = AddCheckBox(
                 g3, "按编号末尾自动复制（如 4-4GE、A1-3个，默认关闭）",
                 GetBool("align_expand_quantity", false),
                 GRID_PAD_X, CARD_BODY_Y, Math.Max(300, w - 36), 24);
-            AddLabel(g3, "数量后缀单位", GRID_PAD_X, CARD_BODY_Y + 32, GRID_LABEL_W, GRID_ROW_H, null);
+            AddLabel(g3, "数量后缀单位", GRID_PAD_X, CARD_BODY_Y + 32, lw, GRID_ROW_H, null);
             _alignQtyUnitsBox = AddTextBox(
                 g3, GetStr("align_quantity_units", SettingsSchema.ALIGN_QUANTITY_DEFAULT_UNITS),
-                GRID_CTRL_X, CARD_BODY_Y + 32, GRID_STD_W);
-            AddLabel(g3, "如 GE,个,件,套", GRID_CTRL_X + GRID_STD_W + 10, CARD_BODY_Y + 32, 140, GRID_ROW_H, "muted");
+                ctrlX, CARD_BODY_Y + 32, GRID_STD_W);
+            AddLabel(g3, "如 GE,个,件,套", ctrlX + GRID_STD_W + 10, CARD_BODY_Y + 32, 140, GRID_ROW_H, "muted");
 
             _pageRelayouts[host] = delegate
             {
+                int glw = GetGridLabelW();
+                int gcx = GetGridCtrlX();
                 int cw = Math.Max(420, L(g1.Width));
                 int innerW = cw - GRID_PAD_X * 2;
                 int layerY;
                 if (innerW >= 620)
                 {
                     int colW = (innerW - 12 * 3) / 4;
-                    int lw = 52;
+                    int slw = (ThemePalette.ActiveFontScale == ThemePalette.FONT_SCALE_XLARGE) ? 62 : 54;
                     for (int i = 0; i < alignLabels.Length; i++)
                     {
                         int x = GRID_PAD_X + i * (colW + 12);
-                        alignLabels[i].SetBounds(S(x), S(CARD_BODY_Y), S(lw), S(GRID_ROW_H));
-                        alignHosts[i].SetBounds(S(x + lw + 4), S(CARD_BODY_Y), S(Math.Max(78, colW - lw - 4)), S(GRID_ROW_H));
+                        alignLabels[i].SetBounds(S(x), S(CARD_BODY_Y), S(slw), S(GRID_ROW_H));
+                        alignHosts[i].SetBounds(S(x + slw + 4), S(CARD_BODY_Y), S(Math.Max(78, colW - slw - 4)), S(GRID_ROW_H));
                     }
                     layerY = CARD_BODY_Y + GRID_ROW_STEP + 2;
                 }
@@ -450,13 +481,13 @@ namespace PureCS.Ui
                         int row = i / 2;
                         int x = GRID_PAD_X + col * (colW + 20);
                         int y = CARD_BODY_Y + row * GRID_ROW_STEP;
-                        alignLabels[i].SetBounds(S(x), S(y), S(GRID_LABEL_W), S(GRID_ROW_H));
-                        alignHosts[i].SetBounds(S(x + GRID_LABEL_W + 4), S(y), S(Math.Max(88, Math.Min(132, colW - GRID_LABEL_W - 4))), S(GRID_ROW_H));
+                        alignLabels[i].SetBounds(S(x), S(y), S(glw), S(GRID_ROW_H));
+                        alignHosts[i].SetBounds(S(x + glw + 4), S(y), S(Math.Max(88, Math.Min(132, colW - glw - 4))), S(GRID_ROW_H));
                     }
                     layerY = CARD_BODY_Y + GRID_ROW_STEP * 2 + 2;
                 }
-                layerLbl.SetBounds(S(GRID_PAD_X), S(layerY), S(GRID_LABEL_W), S(GRID_ROW_H));
-                if (alignLayerHost != null) alignLayerHost.SetBounds(S(GRID_CTRL_X), S(layerY), S(GRID_STD_W), S(GRID_ROW_H));
+                layerLbl.SetBounds(S(GRID_PAD_X), S(layerY), S(glw), S(GRID_ROW_H));
+                if (alignLayerHost != null) alignLayerHost.SetBounds(S(gcx), S(layerY), S(GRID_STD_W), S(GRID_ROW_H));
                 g1.Height = S(layerY + GRID_ROW_H + 14);
                 g2.Top = g1.Bottom + S(CARD_GAP_Y);
                 g3.Top = g2.Bottom + S(CARD_GAP_Y);
@@ -556,10 +587,62 @@ namespace PureCS.Ui
             return tb != null ? (tb.Parent as ModernTextBoxHost) : null;
         }
 
+        private void RecordPageGridMetrics(Panel host, int labelW, int ctrlX)
+        {
+            if (host == null) return;
+            _pageBuiltLabelW[host] = labelW;
+            _pageBuiltCtrlX[host] = ctrlX;
+        }
+
+        private void ShiftPageGridMetrics(Panel host)
+        {
+            if (host == null) return;
+            int oldCtrlX;
+            if (!_pageBuiltCtrlX.TryGetValue(host, out oldCtrlX)) return;
+            int oldLabelW;
+            if (!_pageBuiltLabelW.TryGetValue(host, out oldLabelW)) oldLabelW = GetGridLabelW();
+            int newCtrlX = GetGridCtrlX();
+            int newLabelW = GetGridLabelW();
+            if (oldCtrlX == newCtrlX && oldLabelW == newLabelW) return;
+
+            int delta = S(newCtrlX - oldCtrlX);
+            int padX = S(GRID_PAD_X);
+            int oldLblPx = S(oldLabelW);
+            int newLblPx = S(newLabelW);
+            int oldCtrlPx = S(oldCtrlX);
+            for (int i = 0; i < host.Controls.Count; i++)
+            {
+                SurfaceCard card = host.Controls[i] as SurfaceCard;
+                if (card == null || (card.Tag as string) != "group_box") continue;
+                for (int j = 0; j < card.Controls.Count; j++)
+                {
+                    Control c = card.Controls[j];
+                    string tag = c.Tag as string;
+                    if (tag == "title" || tag == "divider" || tag == "card_header_right" ||
+                        tag == "rounded_list_host" || tag == "note_info" || tag == "note_warn") continue;
+                    if (c is Label && c.Left == padX && Math.Abs(c.Width - oldLblPx) <= 2)
+                    {
+                        c.Width = newLblPx;
+                    }
+                    else if (c.Left >= oldCtrlPx - 2 && (c.Anchor & AnchorStyles.Right) == 0)
+                    {
+                        c.Left += delta;
+                        if (c.Left + c.Width > card.Width - padX && (c is Label || c is ModernRadioButton))
+                        {
+                            c.Width = Math.Max(S(60), card.Width - padX - c.Left);
+                        }
+                    }
+                }
+            }
+            _pageBuiltCtrlX[host] = newCtrlX;
+            _pageBuiltLabelW[host] = newLabelW;
+        }
+
         private void LayoutPageControls(Panel host)
         {
             if (host == null || host.IsDisposed || host.Controls.Count == 0) return;
             if (host.ClientSize.Width < S(200)) return;
+            ShiftPageGridMetrics(host);
             int availW = Math.Max(S(420), host.ClientSize.Width - S(14));
 
             int headerDelta = 0;

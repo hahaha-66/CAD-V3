@@ -116,7 +116,6 @@ namespace PureCS.Ui.Jdpaint
 
         private Panel _bodyPanel;
         private Panel _selectorRow;
-        private Panel _comboFrame;
         private RoundedButton _prevBtn;
         private ModernComboBox _templateCombo;
         private RoundedButton _nextBtn;
@@ -282,19 +281,14 @@ namespace PureCS.Ui.Jdpaint
             _nextBtn.SetBounds(contentW - stepW, 0, stepW, S(28));
             _nextBtn.Click += delegate { StepChoice(1); };
 
-            _comboFrame = new Panel();
-            _comboFrame.Paint += OnComboFramePaint;
-            Win32WindowHelper.EnableDoubleBuffer(_comboFrame);
-
             _templateCombo = new ModernComboBox();
             _templateCombo.IntegralHeight = false;
             _templateCombo.MaxDropDownItems = 10;
             _templateCombo.ItemHeight = S(22);
             _templateCombo.SelectedIndexChanged += OnComboSelectedChanged;
-            _comboFrame.Controls.Add(_templateCombo);
 
             _selectorRow.Controls.Add(_prevBtn);
-            _selectorRow.Controls.Add(_comboFrame);
+            _selectorRow.Controls.Add(_templateCombo);
             _selectorRow.Controls.Add(_nextBtn);
 
             _applyBtn = new RoundedButton();
@@ -351,16 +345,6 @@ namespace PureCS.Ui.Jdpaint
             _statusLabel.MouseWheel += OnBarMouseWheel;
             _triggerLabel.MouseWheel += OnBarMouseWheel;
             _selectorRow.MouseWheel += OnBarMouseWheel;
-        }
-
-        private void OnComboFramePaint(object sender, PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            g.Clear(_pal.CardBg);
-            UiDrawHelper.ConfigureHighQuality(g);
-            Rectangle r = new Rectangle(0, 0, Math.Max(1, _comboFrame.Width - 1), Math.Max(1, _comboFrame.Height - 1));
-            UiDrawHelper.FillRoundedRect(g, _pal.InputBg, r, S(6));
-            UiDrawHelper.DrawRoundedRect(g, _pal.CardBorder, r, S(6), 1.0f);
         }
 
         private void OnStatusBarPaint(object sender, PaintEventArgs e)
@@ -762,10 +746,8 @@ namespace PureCS.Ui.Jdpaint
 
             _bodyPanel.BackColor = _pal.CardBg;
             _selectorRow.BackColor = _pal.CardBg;
-            _comboFrame.BackColor = _pal.CardBg;
-            _comboFrame.Invalidate();
             _templateCombo.Font = ThemePalette.CreateSizedFont(basePt, FontStyle.Regular);
-            _templateCombo.ItemHeight = S((sMode == ThemePalette.FONT_SCALE_XLARGE) ? 24 : 22);
+            _templateCombo.ItemHeight = S((sMode == ThemePalette.FONT_SCALE_XLARGE) ? 26 : 22);
             _templateCombo.ApplyTheme(_pal);
             LayoutBodyRows();
 
@@ -795,14 +777,11 @@ namespace PureCS.Ui.Jdpaint
             _selectorRow.SetBounds(padX, rowTop, contentW, rowH);
             _prevBtn.SetBounds(0, 0, stepW, rowH);
             _nextBtn.SetBounds(contentW - stepW, 0, stepW, rowH);
-            int frameW = Math.Max(S(60), contentW - (stepW + S(4)) * 2);
-            _comboFrame.SetBounds(stepW + S(4), 0, frameW, rowH);
-            int cbH = _templateCombo.PreferredHeight;
-            int cbW = Math.Max(S(40), frameW - S(4));
-            _templateCombo.SetBounds(S(2), Math.Max(0, (rowH - cbH) / 2), cbW, cbH);
-            Region prevClip = _templateCombo.Region;
-            _templateCombo.Region = new Region(new Rectangle(1, 1, Math.Max(1, cbW - 2), Math.Max(1, cbH - 2)));
-            if (prevClip != null) prevClip.Dispose();
+            int comboW = Math.Max(S(60), contentW - (stepW + S(4)) * 2);
+            _templateCombo.ItemHeight = Math.Max(S(16), rowH - S(6));
+            _templateCombo.SetBounds(stepW + S(4), 0, comboW, rowH);
+            int cbH = _templateCombo.Height;
+            _templateCombo.Top = Math.Max(0, (rowH - cbH) / 2);
 
             int applyTop = rowTop + rowH + gap;
             int applyH = S((sMode == ThemePalette.FONT_SCALE_XLARGE) ? 34 : ((sMode == ThemePalette.FONT_SCALE_STANDARD) ? 28 : 31));

@@ -89,6 +89,9 @@ namespace PureCS.Ui
         // ==================== Page 9: 3.1 设起点并生成刀路 ====================
         private void BuildPageJdpaintHotkey(Panel host)
         {
+            int lw = GetGridLabelW();
+            int cx = GetGridCtrlX();
+            RecordPageGridMetrics(host, lw, cx);
             int w = GetPageContentWidth(host);
             CreatePageHeader(
                 host,
@@ -102,13 +105,13 @@ namespace PureCS.Ui
                 GetBool("jdpaint_click_enabled", true),
                 GRID_PAD_X, CARD_BODY_Y, Math.Max(300, w - 36), 24);
 
-            AddLabel(g1, "触发键", GRID_PAD_X, CARD_BODY_Y + 32, GRID_LABEL_W, GRID_ROW_H, null);
+            AddLabel(g1, "触发键", GRID_PAD_X, CARD_BODY_Y + 32, lw, GRID_ROW_H, null);
             _jdTriggerKeyCombo = AddCombo(
                 g1, JDPAINT_TRIGGER_KEYS,
                 GetStr("jdpaint_trigger_key", "Alt"),
-                GRID_CTRL_X, CARD_BODY_Y + 32, GRID_NUM_W + 12, true);
+                cx, CARD_BODY_Y + 32, GRID_NUM_W + 12, true);
             int jdCapW = MeasurePresetButtonWidth("按任意键录入", 112);
-            _jdCaptureKeyBtn = AddPresetButton(g1, "按任意键录入", GRID_CTRL_X + GRID_NUM_W + 20, CARD_BODY_Y + 33, jdCapW, 27, delegate
+            _jdCaptureKeyBtn = AddPresetButton(g1, "按任意键录入", cx + GRID_NUM_W + 20, CARD_BODY_Y + 33, jdCapW, 27, delegate
             {
                 _capturingJdKey = !_capturingJdKey;
                 _jdCaptureKeyBtn.Text = _capturingJdKey ? "请按下键..." : "按任意键录入";
@@ -126,8 +129,8 @@ namespace PureCS.Ui
             };
 
             SurfaceCard g2 = CreateGroupPanel(host, "二、精雕程序路径（可选）", 4, 210, w, 92);
-            AddLabel(g2, "程序路径", GRID_PAD_X, CARD_BODY_Y, GRID_LABEL_W, GRID_ROW_H, null);
-            _jdExePathBox = AddTextBox(g2, GetStr("jdpaint_exe_path", ""), GRID_CTRL_X, CARD_BODY_Y, Math.Max(180, w - GRID_CTRL_X - 110));
+            AddLabel(g2, "程序路径", GRID_PAD_X, CARD_BODY_Y, lw, GRID_ROW_H, null);
+            _jdExePathBox = AddTextBox(g2, GetStr("jdpaint_exe_path", ""), cx, CARD_BODY_Y, Math.Max(180, w - cx - 110));
             ModernTextBoxHost exeHost = FindTextHost(_jdExePathBox);
             int browseW = MeasurePresetButtonWidth("浏览…", 78);
             RoundedButton exeBrowseBtn = AddSecondaryButton(g2, "浏览…", Math.Max(300, w - browseW - GRID_PAD_X), CARD_BODY_Y + 1, browseW, 27, delegate
@@ -152,13 +155,14 @@ namespace PureCS.Ui
             _pageRelayouts[host] = delegate
             {
                 int cw = Math.Max(420, L(g1.Width));
+                int gcx = GetGridCtrlX();
                 hkHint.Visible = (cw >= L(_jdCaptureKeyBtn.Right) + 148);
                 _jdHotkeyStatusLabel.Width = S(Math.Max(220, cw - GRID_PAD_X * 2));
                 int bx = cw - GRID_PAD_X - browseW;
                 exeBrowseBtn.SetBounds(S(bx), S(CARD_BODY_Y + 1), S(browseW), S(27));
                 if (exeHost != null)
                 {
-                    exeHost.SetBounds(S(GRID_CTRL_X), S(CARD_BODY_Y), S(Math.Max(140, bx - 8 - GRID_CTRL_X)), S(GRID_ROW_H));
+                    exeHost.SetBounds(S(gcx), S(CARD_BODY_Y), S(Math.Max(140, bx - 8 - gcx)), S(GRID_ROW_H));
                 }
                 g2.Top = g1.Bottom + S(CARD_GAP_Y);
                 warn.Top = g2.Bottom + S(CARD_GAP_Y);
@@ -232,6 +236,9 @@ namespace PureCS.Ui
             out TextBox pathBox,
             out ListBox listBox)
         {
+            int lw = GetGridLabelW();
+            int cx = GetGridCtrlX();
+            RecordPageGridMetrics(host, lw, cx);
             int w = GetPageContentWidth(host);
             CreatePageHeader(host, title, headerDesc, 2);
 
@@ -244,8 +251,8 @@ namespace PureCS.Ui
             helpBtn.Tag = "card_header_right";
 
             summaryLabel = AddLabel(g1, defaultSummary, GRID_PAD_X, 40, Math.Max(280, w - 36), 22, "muted");
-            AddLabel(g1, "文件路径", GRID_PAD_X, 68, GRID_LABEL_W, GRID_ROW_H, null);
-            pathBox = AddTextBox(g1, GetStr(pathSettingKey, ""), GRID_CTRL_X, 68, Math.Max(160, w - 310));
+            AddLabel(g1, "文件路径", GRID_PAD_X, 68, lw, GRID_ROW_H, null);
+            pathBox = AddTextBox(g1, GetStr(pathSettingKey, ""), cx, 68, Math.Max(160, w - 310));
             ModernTextBoxHost pathHost = FindTextHost(pathBox);
 
             int browseW = MeasurePresetButtonWidth("浏览…", 72);
@@ -288,7 +295,8 @@ namespace PureCS.Ui
                 browseBtn.SetBounds(S(bx), S(69), S(browseW), S(27));
                 if (pathHost != null)
                 {
-                    pathHost.SetBounds(S(GRID_CTRL_X), S(68), S(Math.Max(140, bx - 8 - GRID_CTRL_X)), S(GRID_ROW_H));
+                    int gcx = GetGridCtrlX();
+                    pathHost.SetBounds(S(gcx), S(68), S(Math.Max(140, bx - 8 - gcx)), S(GRID_ROW_H));
                 }
                 g2.Top = g1.Bottom + S(CARD_GAP_Y);
                 int availPageH = host.ClientSize.Height > S(200) ? L(host.ClientSize.Height) : 480;

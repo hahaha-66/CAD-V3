@@ -29,7 +29,10 @@ namespace PureCS.Ui.Jdpaint
         private volatile bool _syncInProgress = false;
 
         private Panel _topBar;
+        private Label _pickLbl;
+        private Label _nameLbl;
         private ModernComboBox _schemeCombo;
+        private ModernTextBoxHost _schemeNameHost;
         private TextBox _schemeNameBox;
         private RoundedButton _newBtn;
         private RoundedButton _saveBtn;
@@ -105,7 +108,7 @@ namespace PureCS.Ui.Jdpaint
             Text = "精雕方案管理与 4 页参数核对";
             AutoScaleMode = AutoScaleMode.None;
             ShowInTaskbar = false;
-            Win32WindowHelper.FitToWorkArea(this, null, 760, 560, 620, 460);
+            Win32WindowHelper.FitToWorkArea(this, null, 780, 560, 740, 500);
             Win32WindowHelper.EnableDoubleBuffer(this);
 
             BuildLayout();
@@ -151,40 +154,34 @@ namespace PureCS.Ui.Jdpaint
             _topBar.Dock = DockStyle.Top;
             _topBar.Height = S(80);
             _topBar.Padding = new Padding(S(12), S(8), S(12), S(6));
+            _topBar.Resize += delegate { LayoutTopBar(); };
 
-            Label pickLbl = MakeLabel("已存方案", 12, 10, 66, 26);
+            _pickLbl = MakeLabel("已存方案", 12, 10, 64, 26);
             _schemeCombo = new ModernComboBox();
             _schemeCombo.ItemHeight = S(20);
             _schemeCombo.SetBounds(S(82), S(10), S(170), S(26));
             _schemeCombo.DropDownStyle = ComboBoxStyle.DropDownList;
             _schemeCombo.SelectedIndexChanged += OnSchemeComboChanged;
 
-            Label nameLbl = MakeLabel("方案名称", 264, 10, 66, 26);
+            _nameLbl = MakeLabel("方案名称", 264, 10, 64, 26);
             _schemeNameBox = AddText(_topBar, "", 334, 10, 180);
+            _schemeNameHost = _schemeNameBox.Parent as ModernTextBoxHost;
 
             _newBtn = MakeButton("新建", 524, 10, 54, 26, UiButtonVariant.Secondary, OnNewSchemeClicked);
             _saveBtn = MakeButton("保存", 584, 10, 54, 26, UiButtonVariant.Primary, OnSaveSchemeClicked);
             _deleteBtn = MakeButton("删除", 644, 10, 54, 26, UiButtonVariant.Danger, OnDeleteSchemeClicked);
 
             _defaultBtn = MakeButton("载入默认", 12, 44, 82, 26, UiButtonVariant.Secondary, OnLoadDefaultClicked);
-            _syncBtn = MakeButton("同步到精雕模板", 102, 44, 130, 26, UiButtonVariant.Soft, OnSyncToJdpaintClicked);
+            _syncBtn = MakeButton("同步到精雕模板", 102, 44, 132, 26, UiButtonVariant.Soft, OnSyncToJdpaintClicked);
 
             _statusBanner = new Label();
-            _statusBanner.SetBounds(S(244), S(44), S(490), S(26));
-            _statusBanner.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            _statusBanner.SetBounds(S(244), S(44), S(470), S(26));
             _statusBanner.TextAlign = ContentAlignment.MiddleLeft;
             _statusBanner.AutoEllipsis = true;
             _statusBanner.Text = _controller.SchemeStatusText;
 
-            _topBar.Controls.Add(pickLbl);
-            _topBar.Controls.Add(_schemeCombo);
-            _topBar.Controls.Add(nameLbl);
-            _topBar.Controls.Add(_newBtn);
-            _topBar.Controls.Add(_saveBtn);
-            _topBar.Controls.Add(_deleteBtn);
-            _topBar.Controls.Add(_defaultBtn);
-            _topBar.Controls.Add(_syncBtn);
-            _topBar.Controls.Add(_statusBanner);
+            _topBar.Controls.AddRange(new Control[] { _pickLbl, _schemeCombo, _nameLbl, _newBtn, _saveBtn, _deleteBtn, _defaultBtn, _syncBtn, _statusBanner });
+            LayoutTopBar();
 
             _tabs = new ModernTabControl();
             _tabs.Dock = DockStyle.Fill;
@@ -425,6 +422,29 @@ namespace PureCS.Ui.Jdpaint
             page.Controls.Add(_verifyTitleLabel);
             page.Controls.Add(_verifyNoteLabel);
             page.Controls.Add(_verifyCard);
+        }
+
+        private void LayoutTopBar()
+        {
+            if (_topBar == null || _topBar.IsDisposed || _deleteBtn == null) return;
+            int w = _topBar.ClientSize.Width;
+            if (w < S(320)) return;
+            bool xl = (ThemePalette.ActiveFontScale == ThemePalette.FONT_SCALE_XLARGE);
+            int pad = S(12), gap = S(6), rowH = S(26), y1 = S(10), y2 = S(44);
+            int btnW = S(xl ? 62 : 54), lblW = S(xl ? 74 : 64);
+            _deleteBtn.SetBounds(w - pad - btnW, y1, btnW, rowH);
+            _saveBtn.SetBounds(_deleteBtn.Left - gap - btnW, y1, btnW, rowH);
+            _newBtn.SetBounds(_saveBtn.Left - gap - btnW, y1, btnW, rowH);
+            int rem = Math.Max(S(160), _newBtn.Left - gap - pad - (lblW * 2 + gap * 3));
+            int comboW = Math.Max(S(96), Math.Min(S(210), rem * 48 / 100));
+            _pickLbl.SetBounds(pad, y1, lblW, rowH);
+            _schemeCombo.SetBounds(_pickLbl.Right + gap, y1, comboW, rowH);
+            _nameLbl.SetBounds(_schemeCombo.Right + gap, y1, lblW, rowH);
+            if (_schemeNameHost != null) _schemeNameHost.SetBounds(_nameLbl.Right + gap, y1, Math.Max(S(80), rem - comboW), rowH);
+            int defW = S(xl ? 92 : 82), syncW = S(xl ? 148 : 132);
+            _defaultBtn.SetBounds(pad, y2, defW, rowH);
+            _syncBtn.SetBounds(_defaultBtn.Right + gap, y2, syncW, rowH);
+            _statusBanner.SetBounds(_syncBtn.Right + S(10), y2, Math.Max(S(100), w - pad - (_syncBtn.Right + S(10))), rowH);
         }
 
         private Label MakeLabel(string text, int x, int y, int w, int h)
@@ -1071,6 +1091,7 @@ namespace PureCS.Ui.Jdpaint
                         _statusBanner.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Regular, null);
                         _tabs.Font = ThemePalette.CreateFont("body", 9.0f, FontStyle.Bold, null);
                         _verifyBox.Font = ThemePalette.CreateFont("body", 9.0f, FontStyle.Regular, null);
+                        LayoutTopBar();
                     }
                     Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
                 }

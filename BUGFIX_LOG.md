@@ -18,6 +18,20 @@
 
 ## 修复记录（按时间倒序）
 
+### [2026-12-29] V3.0.0（开发联调中 / 未封版） — 修复 `SettingsForm` 大字号标签与输入框重叠及 `CadHomeGrid.InlineEditor` 字体引用缓存规范
+- **所属任务/模块**：UI 设置窗与主窗快改面板（`src/Ui/SettingsForm.cs`、`src/Ui/SettingsForm.GeneralAndCad1.cs`、`src/Ui/SettingsForm.Cad2.cs`、`src/Ui/SettingsForm.Jdpaint.cs`、`src/Ui/CadHomeGrid.InlineEditor.cs`、`src/Ui/CadHomeGrid.cs`）。
+- **问题现象**：参数设置窗写死 `GRID_LABEL_W = 100` 与 `GRID_CTRL_X = 114`（`16 + 100 = 116 > 114`），在 `xlarge` 大字号下 6 字标签与输入框重叠；`BuildPageGeneral` 以 `g1.Controls[5]` 硬编码索引控制提示显隐；设置窗初始/最小尺寸未复用 `ThemePalette.SETTINGS_WIN_*` 常量；`CadHomeGrid.InlineEditor` 每次重建快改面板均直接调用 `CreateSizedFont` 获取字体引用且未做实例字段缓存。
+- **根本原因**：早期布局常量未随字号档位动态计算且切字号时未重排既有卡片标签与控件 X 偏移；`BuildPageGeneral` 未保存提示 `Label` 显式字段；快改面板未按字号档位缓存字体字段（注：`ThemePalette.CreateSizedFont` 已使用进程级 `_fontCache` 统一持有句柄，故缓存引用并在 `Dispose` 中置空引用，避免误释放全局共享 `Font` 导致 GDI 异常）。
+- **修改文件**：`src/Ui/SettingsForm.cs`、`src/Ui/SettingsForm.GeneralAndCad1.cs`、`src/Ui/SettingsForm.Cad2.cs`、`src/Ui/SettingsForm.Jdpaint.cs`、`src/Ui/CadHomeGrid.InlineEditor.cs`、`src/Ui/CadHomeGrid.cs`。
+- **验证方式**：见下方 `build.ps1` 与 `tools\gate.ps1 verify` 回归结果。
+
+### [2026-12-29] V3.0.0（开发联调中 / 未封版） — 修复 `JdpaintSchemeEditorForm` 最小宽度下顶栏右侧按钮被裁切及精雕下拉框双框缺边
+- **所属任务/模块**：精雕方案编辑器、精雕窄条页与悬浮条（`src/Ui/Jdpaint/JdpaintSchemeEditorForm.cs`、`src/Ui/Jdpaint/JdpaintHomePanel.cs`、`src/Ui/Jdpaint/JdpaintFloatingBarForm.cs`、`src/Ui/MainForm.cs`）。
+- **问题现象**：`JdpaintSchemeEditorForm` 最小宽度为 `620px`，而顶栏固定坐标 `deleteBtn` 右缘达 `698px`，导致最小宽度下按钮被裁切出窗外；精雕窄条页默认字号下底部辅助按钮需垂直滚动才能看到；悬浮条 `_comboFrame` 外框与 `ModernComboBox` 叠加双层边框且原生 `ComboBox` `PreferredHeight` 与容器不匹配导致底部缺边；精雕页空闲时底栏仍显示 CAD 文案 `就绪 · 按1~8`。
+- **根本原因**：方案编辑器顶栏采用固定绝对坐标且最小宽小于内容总宽；精雕窄条页垂直留白偏松；悬浮条外层额外绘制圆角框并对 `ModernComboBox` 做 `Region` 裁切；`MainForm` 切页未按当前页刷新底栏空闲提示。
+- **修改文件**：`src/Ui/Jdpaint/JdpaintSchemeEditorForm.cs`、`src/Ui/Jdpaint/JdpaintHomePanel.cs`、`src/Ui/Jdpaint/JdpaintFloatingBarForm.cs`、`src/Ui/MainForm.cs`。
+- **验证方式**：见下方 `build.ps1` 与 `tools\gate.ps1 verify` 回归结果。
+
 ### [2026-12-29] V3.0.0（开发联调中 / 未封版） — 修复浅色/深色主题切换延迟高、逐控件慢慢刷新及运行态边框撞色
 - **所属任务/模块**：UI 主题切换链路与绘制调度（`src/Ui/Win32WindowHelper.cs`、`src/Ui/ThemePalette.cs`、`src/Ui/MainForm.cs`、`src/Ui/SettingsForm.cs`、`src/Ui/SettingsForm.GeneralAndCad1.cs`、`src/Ui/CadHomeGrid.cs`、`src/Ui/SideRail.cs`、`src/Ui/Jdpaint/JdpaintHomePanel.cs`、`src/Ui/LogViewerForm.cs`、`src/Ui/FaultAdvisorForm.cs`、`src/Ui/QuickParamDialog.cs`）。
 - **问题现象**：在参数设置 1.3 切换“浅色工程 / 深色护眼”时响应延迟明显，界面呈现逐控件分批慢刷闪烁；同时运行态边框色 `running_border` 误与主强调蓝同色。

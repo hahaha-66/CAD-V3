@@ -32,7 +32,7 @@ namespace PureCS.Ui
     /// - Group 1: 通用设置 (1.1 选图反馈与临时变色, 1.2 界面字号, 1.3 界面主题)
     /// - Group 2: 轮廓切割 (2.1 闭合多段线 .. 2.8 净图隔离)
     /// - Group 3: 精雕 (3.1 设起点并生成刀路, 3.2 真实刀具库, 3.3 精雕模板库)
-    /// Fits 800x600 work area (min 760x540), scrollable nav & pages, zero hover bounce.
+    /// Default 1020x640 (min 900x540, FitToWorkArea safe for small screens), scrollable nav & pages, zero hover bounce.
     /// Zero AutoCAD / Infra.Cad dependencies. Compatible with C# 2.0 / .NET 2.0.
     /// </summary>
     public sealed partial class SettingsForm : Form
@@ -104,6 +104,8 @@ namespace PureCS.Ui
         private readonly List<string> _pageKeys = new List<string>();
         private readonly List<Panel> _pageHosts = new List<Panel>();
         private readonly Dictionary<Panel, MethodInvoker> _pageRelayouts = new Dictionary<Panel, MethodInvoker>();
+        private readonly Dictionary<Panel, int> _pageBuiltCtrlX = new Dictionary<Panel, int>();
+        private readonly Dictionary<Panel, int> _pageBuiltLabelW = new Dictionary<Panel, int>();
         private readonly bool[] _pageBuilt = new bool[PAGE_COUNT];
         private readonly bool[] _pageThemeDirty = new bool[PAGE_COUNT];
         private readonly bool[] _pageFontDirty = new bool[PAGE_COUNT];
@@ -156,7 +158,7 @@ namespace PureCS.Ui
             AutoScaleMode = AutoScaleMode.None;
             KeyPreview = true;
             ShowInTaskbar = false;
-            Win32WindowHelper.FitToWorkArea(this, null, 980, 620, 760, 540);
+            Win32WindowHelper.FitToWorkArea(this, null, ThemePalette.SETTINGS_WIN_DEFAULT_W, ThemePalette.SETTINGS_WIN_DEFAULT_H, ThemePalette.SETTINGS_WIN_MIN_W, ThemePalette.SETTINGS_WIN_MIN_H);
             Win32WindowHelper.EnableDoubleBuffer(this);
 
             InitAutoSaveTimer();
