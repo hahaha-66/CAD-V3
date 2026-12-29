@@ -323,43 +323,57 @@ namespace PureCS.Tests
                         AssertEqual(180, ctrl.Config.FloatingBarY.Value, "Saved floating bar Y");
                     }
 
-                    // 5b. Verify narrow-bar action & utility buttons fit cleanly at 300px width with zero clipping or overlap
-                    using (JdpaintHomePanel narrowHome = new JdpaintHomePanel(ctrl))
+                    // 5b. Verify T3 grouped 2-task-card + inline template dropdown fits cleanly at 300px and 284px widths
+                    int[] testWidths = new int[] { 300, 284 };
+                    int[] testHeights = new int[] { 560, 490 };
+                    for (int wi = 0; wi < testWidths.Length; wi++)
                     {
-                        narrowHome.CreateControl();
-                        narrowHome.Size = new Size(300, 560);
-                        narrowHome.PerformLayout();
-                        string[] expectedBtnTexts = new string[]
+                        using (JdpaintHomePanel narrowHome = new JdpaintHomePanel(ctrl))
                         {
-                            "模板悬浮窗", "暂停触发", "刷新模板", "精雕设置"
-                        };
-                        List<Button> panelButtons = new List<Button>();
-                        CollectStripButtons(narrowHome, expectedBtnTexts, panelButtons);
-                        AssertEqual(expectedBtnTexts.Length, panelButtons.Count, "Found all 4 narrow action/utility buttons");
-                        string[] removedTexts = new string[]
-                        {
-                            "核对精雕", "方案编辑", "加工深度", "半径补偿"
-                        };
-                        List<Control> removedHits = new List<Control>();
-                        CollectControlsByText(narrowHome, removedTexts, removedHits);
-                        AssertEqual(0, removedHits.Count, "Removed home panel controls must not exist");
-                        for (int i = 0; i < panelButtons.Count; i++)
-                        {
-                            Button b = panelButtons[i];
-                            Control p = b.Parent;
-                            AssertTrue(p != null, "Button parent exists: " + b.Text);
-                            AssertTrue(b.Left >= 0, "Button Left >= 0: " + b.Text);
-                            AssertTrue(b.Top >= 0, "Button Top >= 0: " + b.Text);
-                            AssertTrue(b.Right <= p.ClientSize.Width, "Button Right <= parent ClientWidth: " + b.Text + " (" + b.Right + ">" + p.ClientSize.Width + ")");
-                            AssertTrue(b.Bottom <= p.ClientSize.Height, "Button Bottom <= parent ClientHeight: " + b.Text + " (" + b.Bottom + ">" + p.ClientSize.Height + ")");
-                            for (int j = i + 1; j < panelButtons.Count; j++)
+                            narrowHome.CreateControl();
+                            narrowHome.Size = new Size(testWidths[wi], testHeights[wi]);
+                            narrowHome.PerformLayout();
+                            string widthTag = testWidths[wi] + "x" + testHeights[wi];
+
+                            string[] expectedCardTexts = new string[]
                             {
-                                if (panelButtons[j].Parent == p)
-                                {
-                                    AssertTrue(!b.Bounds.IntersectsWith(panelButtons[j].Bounds),
-                                        "Buttons do not overlap: " + b.Text + " vs " + panelButtons[j].Text);
-                                }
+                                "设起点并生成刀路", "模板悬浮窗", "模板"
+                            };
+                            List<Control> cardHits = new List<Control>();
+                            CollectControlsByText(narrowHome, expectedCardTexts, cardHits);
+                            AssertEqual(expectedCardTexts.Length, cardHits.Count, "Found 2 task cards + template label at " + widthTag);
+                            for (int ci = 0; ci < cardHits.Count; ci++)
+                            {
+                                Control c = cardHits[ci];
+                                AssertTrue(c.Visible, "Control visible at " + widthTag + ": " + c.Text);
+                                AssertTrue(c.Parent != null, "Control parent exists at " + widthTag + ": " + c.Text);
+                                AssertTrue(c.Left >= 0 && c.Top >= 0, "Control Left/Top >= 0 at " + widthTag + ": " + c.Text);
+                                AssertTrue(c.Right <= c.Parent.ClientSize.Width, "Control Right <= parent width at " + widthTag + ": " + c.Text + " (" + c.Right + ">" + c.Parent.ClientSize.Width + ")");
+                                AssertTrue(c.Bottom <= c.Parent.ClientSize.Height, "Control Bottom <= parent height at " + widthTag + ": " + c.Text + " (" + c.Bottom + ">" + c.Parent.ClientSize.Height + ")");
                             }
+
+                            List<ModernComboBox> combos = new List<ModernComboBox>();
+                            CollectComboBoxes(narrowHome, combos);
+                            AssertEqual(1, combos.Count, "Found inline template ModernComboBox at " + widthTag);
+                            ModernComboBox tplCb = combos[0];
+                            AssertTrue(tplCb.Visible, "Template combo visible at " + widthTag);
+                            AssertTrue(tplCb.Left >= 0 && tplCb.Top >= 0, "Template combo Left/Top >= 0 at " + widthTag);
+                            AssertTrue(tplCb.Right <= tplCb.Parent.ClientSize.Width, "Template combo Right <= parent width at " + widthTag);
+                            AssertTrue(tplCb.Bottom <= tplCb.Parent.ClientSize.Height, "Template combo Bottom <= parent height at " + widthTag);
+
+                            // Verify zero sibling overlap inside task card and template row
+                            AssertNoSiblingOverlap(tplCb.Parent, "TemplateRow@" + widthTag);
+                            AssertNoSiblingOverlap(tplCb.Parent.Parent, "TaskCard@" + widthTag);
+
+                            // Verify removed home buttons and legacy controls do not exist
+                            string[] removedTexts = new string[]
+                            {
+                                "暂停触发", "恢复触发", "刷新模板", "精雕设置",
+                                "核对精雕", "方案编辑", "加工深度", "半径补偿"
+                            };
+                            List<Control> removedHits = new List<Control>();
+                            CollectControlsByText(narrowHome, removedTexts, removedHits);
+                            AssertEqual(0, removedHits.Count, "Removed home panel controls must not exist at " + widthTag);
                         }
                     }
                     // 6. Verify GenerateToolpaths never auto-pops FaultAdvisor dialog
@@ -484,6 +498,41 @@ namespace PureCS.Tests
                 if (child.Controls.Count > 0)
                 {
                     CollectControlsByText(child, targetTexts, results);
+                }
+            }
+        }
+
+        private static void CollectComboBoxes(Control root, List<ModernComboBox> results)
+        {
+            if (root == null) return;
+            for (int i = 0; i < root.Controls.Count; i++)
+            {
+                Control child = root.Controls[i];
+                ModernComboBox cb = child as ModernComboBox;
+                if (cb != null && !results.Contains(cb))
+                {
+                    results.Add(cb);
+                }
+                if (child.Controls.Count > 0)
+                {
+                    CollectComboBoxes(child, results);
+                }
+            }
+        }
+
+        private static void AssertNoSiblingOverlap(Control parent, string scopeTag)
+        {
+            if (parent == null) return;
+            for (int i = 0; i < parent.Controls.Count; i++)
+            {
+                Control a = parent.Controls[i];
+                if (!a.Visible) continue;
+                for (int j = i + 1; j < parent.Controls.Count; j++)
+                {
+                    Control b = parent.Controls[j];
+                    if (!b.Visible) continue;
+                    AssertTrue(!a.Bounds.IntersectsWith(b.Bounds),
+                        scopeTag + " siblings overlap: " + a.GetType().Name + "(" + a.Text + ") vs " + b.GetType().Name + "(" + b.Text + ")");
                 }
             }
         }
