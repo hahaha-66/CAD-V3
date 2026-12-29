@@ -1,6 +1,6 @@
-# DESIGN.md — CAD插件 PureCS（V3.0.0）UI 设计系统规范
+# DESIGN.md — CAD插件 PureCS（V3.0.1，开发联调中 / 未封版）UI 设计系统规范
 
-> 本文件继承 V2.0 双主题工业设计系统（浅色 **IBM Carbon / SAP** 工程风、暗色 **Linear** 深炭黑风），并针对 **Windows XP SP3 + `.NET Framework 2.0` + WinForms** 补充具体渲染与防走样硬约束。
+> 本文件定义 V3.0.1 **T3 Code 纯中性 Zinc 双主题设计系统**（浅色 **Light Studio Zinc**、暗色 **Dark Obsidian Zinc**），并针对 **Windows XP SP3 + `.NET Framework 2.0` + WinForms** 约束渲染、字体与交互边界。
 
 ---
 
@@ -8,67 +8,90 @@
 
 1. **快捷、稳定、零卡顿优先**：界面服从高频一键直达，严禁为视觉装饰阻塞 UI 主线程。
 2. **高分屏与 XP 零发虚（强制）**：
-   - 全部核心窗体与自绘网格控件必须设置 **`AutoScaleMode = AutoScaleMode.None`**：`MainForm.cs`、`SettingsForm.cs`、`QuickParamDialog.cs`、`LogViewerForm.cs`、`FaultAdvisorForm.cs`、`CadHomeGrid.cs`、`JdpaintFloatingBarForm.cs`、`JdpaintSchemeEditorForm.cs`、`JdpaintHomePanel.cs`；
+   - 全部核心窗体与自绘列表控件必须设置 **`AutoScaleMode = AutoScaleMode.None`**：`MainForm.cs`、`SettingsForm.cs`、`QuickParamDialog.cs`、`LogViewerForm.cs`、`FaultAdvisorForm.cs`、`CadHomeGrid.cs`、`JdpaintFloatingBarForm.cs`、`JdpaintSchemeEditorForm.cs`、`JdpaintHomePanel.cs`；
    - `CadHomeGrid.cs` 与 `SideRail.cs` 自绘文字强制使用 **`TextRenderingHint.ClearTypeGridFit`**，杜绝半像素发虚与锯齿。
 3. **三档字号统一管理（`src\Ui\ThemePalette.cs`）**：
-   - 支持 **`standard`（标准）**、**`large`（大字）**、**`xlarge`（超大护眼，常量 `FONT_SCALE_XLARGE = "xlarge"`）** 三档；
-   - 所有控件字号统一通过 `ThemePalette` 获取，CAD 与精雕联动，禁止孤立硬编码字号。
+   - 支持 **`standard`（标准）**、**`large`（大字，默认）**、**`xlarge`（超大护眼，常量 `FONT_SCALE_XLARGE = "xlarge"`）** 三档；
+   - 所有控件字号统一通过 `ThemePalette` 获取并缓存复用，CAD 与精雕联动，禁止孤立硬编码字号。
 4. **交互零跳动、零闪烁、零遮挡**：
-   - 悬停态与完成态切换严禁改变控件几何尺寸；
-   - 启用双缓冲绘制，严禁高频全量重建子控件树；
+   - 悬停态、展开/折叠态与完成态切换严禁改变相邻控件或外框的意外几何跳动；
+   - 启用双缓冲绘制（`Win32WindowHelper.EnableDoubleBuffer`），换肤走 `IThemeAwareControl.ApplyTheme` 强类型路径，严禁高频反射遍历或全量重建子控件树；
    - 兼容 Windows XP `800×600` / `1024×768` 工作区，所有文案零截断零遮挡。
 5. **WCAG AA 对比度要求**：所有正文、提示字、齿轮图标与饱和色徽标文字对比度均须 **≥ 4.5:1**（浅色与暗色双主题均须达标）。
-6. **纯中文视觉提示与图标规范**：所有错误/状态文案经 `ChineseErrorFormatter` 转为纯中文，日志窗禁止暴露 `+ "pt"` 等英文单位；所有图标采用纯 GDI+ 矢量绘制（`src\Ui\VectorIcons.cs`），**严禁在生产 UI 文本中出现 XP 宋体易缺字/变方框的 Unicode 图标符号（如 `⚙`、`▾`、`▸`、`↻`、`⌖`、`✓`、`⚠` 等）**。
+6. **纯中文视觉提示与图标规范**：所有错误/状态文案经 `ChineseErrorFormatter` 转为纯中文，日志窗禁止暴露 `+ "pt"` 等英文单位与技术黑话；所有图标采用纯 GDI+ 矢量绘制（`src\Ui\VectorIcons.cs`），**严禁在生产 UI 文本中出现 XP 宋体易缺字/变方框的 Unicode 图标符号（如 `⚙`、`▾`、`▸`、`↻`、`⌖`、`✓`、`⚠` 等）**。
 
 ---
 
 ## 2. 双主题语义色板（单源定义：`src\Ui\ThemePalette.cs`）
 
-### 2.1 浅色模式（IBM Carbon + SAP 工程风）
+保留全部 84 个语义键，升级为 T3 Code 纯中性 Zinc 阶梯（冷灰克制，仅在交互强调与语义状态处引入饱和色）。
 
-| 语义角色 | Hex | 用途 |
-| :--- | :--- | :--- |
-| 窗口画布底 | `#f4f5f7` | 主窗口与设置页底色 |
-| 顶栏 / 底栏 / 卡片底 | `#ffffff` | 顶栏、底栏、8 张任务卡与设置分组卡 |
-| 卡片悬停底 | `#f7faff` | 极淡工程蓝悬停反馈 |
-| 卡片常态 / 悬停边框 | `#d5d9e0` / `#78a9ff` | 1px 清晰轮廓线 |
-| 主强调色（加工主链 1–5） | `#0f62fe` | 工程蓝主按钮、主链左侧 3px 强调条 |
-| 辅助强调色（清理标注 6–8） | `#0f766e` | 工程青辅助卡左侧 3px 强调条 |
-| 运行中 / 完成语义色 | `#d97706` / `#18794e` | 琥珀橙运行中、森绿完成态 |
-| 主正文 / 次级字 / 提示字 | `#16181d` / `#3e4451` / `#5c6370` | 清晰阅读层级（WCAG AA ≥ 4.5:1） |
+### 2.1 浅色模式（Light Studio Zinc）
 
-### 2.2 暗色模式（Linear 深炭黑风）
+| 语义角色 | 键名 | Hex | 用途 |
+| :--- | :--- | :--- | :--- |
+| 窗口画布底 | `bg` | `#FAFAFA` | 主窗口、设置页与日志终端底色 |
+| 卡片底 / 顶栏底 | `card_bg` / `head_bg` | `#FFFFFF` | 顶栏、分组细线列表容器、设置行式卡片 |
+| 侧栏 / 凹槽底 | `rail_bg` | `#F4F4F6` | 设置页左导航、分段停靠槽、状态底栏 |
+| 卡片 / 细线边框 | `card_border` | `#E4E4E9` | 1px 清晰轮廓与内部分割基准 |
+| 主强调色 | `accent` | `#18181B` | 主按钮、选中徽标与高对比品牌标识 |
+| 品牌蓝 | `brand_blue` | `#2563EB` | 加工主链强调、可编辑芯片与焦点框 |
+| 辅助强调色 | `aux_accent` | `#0F766E` | 标注与清理（6–8）辅助强调 |
+| 主正文 | `text` | `#111114` | 一级标题与正文 |
+| 提示字 | `hint` | `#5F5F6B` | 次级说明、快捷键与辅助提示 |
+| 强调底反白字 | `badge_on_accent_fg` | `#FAFAFA` | `accent` 实色底上的高对比前景色 |
 
-| 语义角色 | Hex | 用途 |
-| :--- | :--- | :--- |
-| 窗口画布底 / 顶底栏 | `#0f1012` / `#15171c` | 深炭黑低眩光表面阶梯 |
-| 卡片底 / 悬停底 | `#181a1f` / `#1f2229` | 清晰层次 |
-| 卡片常态 / 悬停边框 | `#272a32` / `#6e8efb` | 细锐边框 |
-| 主强调色 / 辅助强调色 | `#6e8efb` / `#2dd4bf` | 蓝紫高亮与高对比工程青 |
-| 主正文 / 提示字 | `#f5f6f8` / `#9199a8` | 锐利对比度 |
+### 2.2 暗色模式（Dark Obsidian Zinc）
+
+| 语义角色 | 键名 | Hex | 用途 |
+| :--- | :--- | :--- | :--- |
+| 窗口画布底 | `bg` | `#09090B` | 深曜黑主画布与日志终端底色 |
+| 卡片底 | `card_bg` | `#141418` | 列表容器与设置行式卡片 |
+| 侧栏 / 顶底栏 | `rail_bg` / `head_bg` | `#0F0F12` | 设置左导航、顶栏与状态底栏 |
+| 卡片 / 细线边框 | `card_border` | `#24242D` | 锐利低噪 1px 轮廓线 |
+| 主强调色 | `accent` | `#FAFAFA` | 主按钮与高对比反色标识 |
+| 品牌蓝 | `brand_blue` | `#60A5FA` | 加工主链高亮、交互焦点与可编辑芯片 |
+| 辅助强调色 | `aux_accent` | `#2DD4BF` | 标注与清理（6–8）高对比青色强调 |
+| 主正文 | `text` | `#FAFAFA` | 一级标题与正文 |
+| 提示字 | `hint` | `#94949F` | 次级说明与辅助提示 |
+| 强调底反黑字 | `badge_on_accent_fg` | `#09090B` | `accent` 实色底上的高对比深字 |
 
 ---
 
 ## 3. 核心组件交互与布局规范
 
-### 3.1 首页 4×2 八张任务卡（`src\Ui\CadHomeGrid.cs` & `src\Ui\MainForm.cs`）
-- 左侧 3px 强调条：常态任务 1–5 为主强调色、6–8 为辅助工程青；运行中切琥珀橙；刚完成切森绿。
-- **底部芯片动态刷新（强制）**：`MainForm.RefreshQuickParamChips` 必须实时刷新全部 8 个任务卡 ID：
-  - `"bh"`（含 `"同色匹配"`）、`"inset"`、`"cut"`、`"align"`、`"layout"`（含 `layout_material` / `layout_quantity` / `layout_customer`）、`"dimension"`（含 `"整数"`）、`"overlap"`、`"clean_impurity"`。
-- 可点击快捷改参芯片与只读展示芯片在配色与边框上清晰区分。
+### 3.1 窄条 3 段式主工作台（`src\Ui\MainForm.cs` & `MainForm.DockAndFocus.cs`）
+- **顶栏**：连接状态圆点 + 加粗标题 | 右侧分段停靠切换 **`[左][中][右]`** + 浅/深主题切换按钮。
+- **胶囊主 Tab 栏**：`轮廓切割` | `精雕刀路` 双工作区一键切换。
+- **极简底栏**：单行运行状态与提示（点击直达运行日志窗），去除多余按钮噪声。
 
-### 3.2 快捷参数弹窗（`src\Ui\QuickParamDialog.cs`）
-- 重写 `OnDeactivate` 实现失焦自动收回，且必须检查 `IsAnyComboDroppedDown`——下拉列表展开期间不得误关弹窗。
-- 任务 5（`layout`）快捷编辑精简为 `layout_material`、`layout_quantity`、`layout_customer` 三项，禁止塞入策略/板宽等低频项。
+### 3.2 CAD 分组细线列表与原地手风琴快改（`src\Ui\CadHomeGrid.cs` & `CadHomeGrid.InlineEditor.cs`）
+- 取代旧版 4×2 网格，改为窄条分组细线列表：
+  - **分组 1（`核心加工`）**：任务 1–5（`bh`、`inset`、`cut`、`align`、`layout`）；
+  - **分组 2（`标注与清理`）**：任务 6–8（`dimension`、`overlap`、`clean_impurity`）。
+- **原地手风琴快改**：点击任务 2（内缩）、任务 3（切割）、任务 5（排版）的可编辑芯片在对应行下方原地展开编辑区，无需弹出独立模态框（`QuickParamDialog.cs` 仅作为兼容保留，失焦关闭时保护展开下拉框）：
+  - **任务 2 / 3（`inset` / `cut`）**：**不设常用值预设按钮**，直接输入数值并支持回车保存/校验；
+  - **任务 5（`layout`）**：精简聚焦 `layout_material`、`layout_quantity`、`layout_customer` 三项。
+- **底部芯片动态刷新（强制）**：`MainForm.RefreshQuickParamChips` 必须实时刷新全部 8 个任务卡 ID：`"bh"`（含 `"同色匹配"`）、`"inset"`、`"cut"`、`"align"`、`"layout"`、`"dimension"`（含 `"整数"`）、`"overlap"`、`"clean_impurity"`。
 
-### 3.3 统一 11 页参数设置窗（`src\Ui\SettingsForm*.cs`）
-- 左侧纵向分组导航（`1 通用设置`、`2 轮廓切割`、`3 精雕`），内容超出高度时自动滚动。
-- **实时自动保存（强制）**：参数修改后在 `SettingsForm.AutoSave.cs` 实时落盘并显示 `"已自动保存"` 反馈，无需反复点确定；禁止回流冗余导航项。
+### 3.3 精雕首页与迷你模板悬浮窗（`src\Ui\Jdpaint\`）
+- **精雕首页（`JdpaintHomePanel.cs`）**：3 行紧凑布局——状态与模板选择行、主操作行（`[模板悬浮窗]` | `[暂停触发]`）、工具行（`[刷新模板]` | `[精雕设置]`）；精简移除冗余参数展示与独立核对/方案编辑入口。
+- **迷你模板悬浮窗（`JdpaintFloatingBarForm.cs`）**：无边框顶置窄条，**移除易产生锯齿的 `Region` 硬裁切**，改用清晰 1px `BorderStrong` 矩形外框 + 顶部 2px 强调线；支持折叠/展开双态且切换零跳动、零轮询重建闪烁。
 
-### 3.4 字体与间距栅格
+### 3.4 统一 11 页参数设置窗（`src\Ui\SettingsForm*.cs`）
+- **页面清单（11 页，已移除旧 `3.2 真实刀具库`）**：
+  - `1 通用设置`；
+  - `2.1–2.8 轮廓切割`（闭合多段线、图形内缩、手动切割、水平对齐、排版对齐、标注尺寸、删除重叠、净图隔离）；
+  - `3.1 设起点并生成刀路`、`3.2 精雕模板库`。
+- **左导航交互**：无边框平铺列表，顶部搜索框带自绘清空按钮 `SearchClearButton`，输入关键词后**自动隐藏空分组**；`Esc` 优先收起展开的下拉框再关闭窗口；`Ctrl+0` 一键回到 `1 通用设置`。
+- **右侧内容区（T3 布局）**：外置分组小标题 + 1px 细线行式卡片（`SurfaceCard`）；`2.5 排版对齐` 按 **3 分组**呈现（`1. 板材规格与四边留白`、`2. 排件间距、策略、复制特征与输出图层`、`3. 板下显示参数词库`）；`3.2 精雕模板库` 使用无边框自绘 `OwnerDrawFixed` 清单（`DrawMode.OwnerDrawFixed`），自适应深浅主题。
+- **实时自动保存与校验**：修改参数后经 `SettingsForm.AutoSave.cs` 实时落盘并提示 `"已自动保存"`；校验失败时**顶部提示条动态测高**（防长文案裁切）并调用 `HighlightErrorInput` **红框高亮、自动滚位并聚焦出错控件**；点击 `"恢复本页默认"` 弹出二次确认对话框。
+
+### 3.5 独立运行日志窗与异常排查窗（`LogViewerForm.cs` & `FaultAdvisorForm.cs`）
+- **运行日志窗（`LogViewerForm.cs`）**：T3 无接缝终端视图，画布底色与主窗体 `bg` 一致，顶部紧凑单行工具栏 + 细分割线，去除多余边框嵌套。
+- **异常排查窗（`FaultAdvisorForm.cs`）**：统一使用 **「异常排查」** 称谓（默认标题 `"任务异常排查"`），窗口顶部绘制 **2px 严重度细线色条**（危险/警告/信息），原因卡片左侧配 `AccentStripeColor` 强调条，技术细节默认折叠且不直接暴露英文黑话。
+
+### 3.6 字体、间距栅格与矢量图标
 - 字体回退链：`Microsoft YaHei UI` → `Microsoft YaHei` → `SimHei` → `SimSun`（WinXP 安全回退）。
 - 间距统一采用 4px 倍数（`4 / 8 / 12 / 16`），保证小屏与 `xlarge` 字号下均无拥挤与裁切。
-
-### 3.5 纯 GDI+ 矢量图标（`src\Ui\VectorIcons.cs`）
-- 所有图标由 24×24 虚拟栅格横平竖直 + 45° 工业矢量路径绘制，换肤与状态切换原地改色，零图片资源依赖、零缺字方框。
-- **禁止缺字 Unicode 符号**：严禁在可见生产 UI 控件文本中引入 XP 宋体缺字/变方框的 Unicode 图标符号（`⚙`、`▾`、`▸`、`↻`、`⌖`、`✓`、`⚠` 等）。
+- 图标统一使用 `src\Ui\VectorIcons.cs` 的 24×24 虚拟栅格 GDI+ 矢量路径，换肤原地改色，零图片依赖、零缺字方框。
