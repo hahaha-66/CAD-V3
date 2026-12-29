@@ -1,6 +1,6 @@
 # AI_HANDOFF — PureCS V3.0.2 当前交接状态
 
-> **当前版本**：`V3.0.2`（**开发联调中 / 未封版**）
+> **当前版本**：`V3.0.2`（**已封版正式版**）
 > **更新日期**：2026-12-29
 > **独立项目路径**：`C:\Users\HaHa\Desktop\AI\CAD插件`（已与 V2.0 历史仓切割，不再要求同级摆放；旧 V2.0 参考仓永久只读）
 
@@ -21,7 +21,7 @@
 ## 2. 已完成并验证的能力与门禁
 
 - **Phase 0（门禁与离线测试脱钩）**：新增 `tools\capability_baseline.json` 棘轮基线与文档同步单源化（`tools\_common.ps1` 联动 `build.ps1` / `bump_version.ps1` / `release.ps1` / `static_check.ps1`）；补齐 14 组离线单元测试脱钩，离线测试达 **24/24（0 SKIP）**。
-- **Phase 1（四大统一底座与首批痛点迁移）**：新增 9 个源码文件（`Core\Common\{GeometryMath,MTextNormalizer}.cs`、`JdpaintWaitOps.cs`、`Tasks\Common\{CadTaskRunner,CadLayerOps,CadPickOps}.cs`、`Ui\Controls\{ThemedMessageDialog,InlineBanner}.cs`、`JdpaintSchemeEditorForm.Layout.cs`）；`capability_baseline.json` 从 **154** 压低至 **103**，全库 `message_box` 与 `dup_ensure_layer` 归零；`JdpaintSchemeEditorForm.cs` 从 **1,200** 降至 **828** 行（移出 ≥1,100 行高危区）。
+- **Phase 1（四大统一底座与首批痛点迁移）**：新增 9 个源码文件（`Core\Common\{GeometryMath,MTextNormalizer}.cs`、`JdpaintWaitOps.cs`、`Tasks\Common\{CadTaskRunner,CadLayerOps,CadPickOps}.cs`、`Ui\Controls\{ThemedMessageDialog,InlineBanner}.cs`、`JdpaintSchemeEditorForm.Layout.cs`）；`capability_baseline.json` 从 **154** 压低至 **103**，全库 `message_box` 与 `dup_ensure_layer` 归零；`JdpaintSchemeEditorForm.cs` 从 **1,200** 降至 **828** 行（移出 ≥1,100 行高危区）。随后提交 `24d5dbb` 将 `capability_baseline.json` 进一步压低至 **80**（`154 → 103 → 80`）：全库 `regex_compiled` `21 → 0` 清零、`dll_import` `4 → 2`（仅剩 `SettingsSchema.cs` 原子落盘，4/7 类归零）；`Win32WindowHelper.cs` 收口 UI 剩余 2 处 `DllImport`（`SetCueBanner` / `MoveTopMostNoActivate`）；`tools\jdpaint_regression_live.ps1` 移除旧 V2 Python 路径，切至离线 `jd_data_unit`。
 - **基础架构与历史基线**：纯 C# 2.0 两段式单文件架构、`PureCS.Engine.dll` SHA256 释放、14/14 V2 黄金对拍 0 差异、11 项 1:1 找茬清零与 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md) 12 条防走样契约均保持生效。
 - **工程护栏与文档底座**：[`AGENTS.md`](AGENTS.md)（13 条硬性规则 + 四大统一底座/能力基线/一 Bug 一守门用例）、[`PARITY_CONTRACT.md`](PARITY_CONTRACT.md)、[`docs\CODE_INDEX.md`](docs/CODE_INDEX.md)、[`CHANGELOG.md`](CHANGELOG.md)、[`VERSION_SUMMARY.md`](VERSION_SUMMARY.md)、`release_history.json`（已封版 `V3.0.0`、`V3.0.1`），统一门禁走 `tools\gate.ps1 fast|verify|release`。
 

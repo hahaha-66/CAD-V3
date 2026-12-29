@@ -28,14 +28,14 @@
                          },
     "executable_version":  "3.0.2.0",
     "formal_release_reference":  {
-                                     "directory":  "dist/CAD插件_V3.0.1_正式版_20261229",
-                                     "exe":  "dist/CAD插件_V3.0.1_正式版_20261229/CAD插件_V3.0.1_正式版_20261229.exe",
-                                     "exe_md5":  "ae008d75b5a5de00769a2d3b3fba9597",
-                                     "exe_sha256":  "FC7387B08D66ED6A482A852E0E048AA34C94232D1AF7499CBE8988AD561C21A5",
-                                     "exe_size":  1777664,
-                                     "program_zip":  "CAD插件_V3.0.1_正式版_20261229.zip",
-                                     "program_zip_sha256":  "BB38BFD27911DCEF76D621355533446A78590B0152C9C304B2EED44B6D429F2D",
-                                     "program_zip_bytes":  745477
+                                     "directory":  "dist/CAD插件_V3.0.2_正式版_20261230",
+                                     "exe":  "dist/CAD插件_V3.0.2_正式版_20261230/CAD插件_V3.0.2_正式版_20261230.exe",
+                                     "exe_md5":  "7c57dd53e5eb2ce431868b8b6dd6995c",
+                                     "exe_sha256":  "DEFBB4CAAE7EBCA34EA100EAF51BD9EEEF0A6DE5D54B3071433AD2049F17583D",
+                                     "exe_size":  1798144,
+                                     "program_zip":  "CAD插件_V3.0.2_正式版_20261230.zip",
+                                     "program_zip_sha256":  "12C1A2EA12C7BD1DCA6FEBF9A4C22C14E3E4CEA38C1A45961F16EEFFD7951E1F",
+                                     "program_zip_bytes":  754963
                                  },
     "latest_build_reference":  {
                                    "directory":  "dist",
@@ -45,14 +45,14 @@
                                    "exe_size":  1777664,
                                    "built_at_utc":  "2026-12-29T13:13:29Z"
                                },
-    "generated_date":  "2026-12-29",
+    "generated_date":  "2026-12-30",
     "jdpaint_module_version":  "3.0.2",
     "package_kind":  "purecs_single_exe_portable",
     "product":  "CAD插件",
     "product_version":  "3.0.2",
     "product_version_label":  "V3.0.2",
-    "release_status":  "unreleased_dev",
-    "release_status_label":  "开发联调中 / 未封版",
+    "release_status":  "released",
+    "release_status_label":  "已封版正式版",
     "runtime":  {
                     "architecture":  "x86",
                     "framework":  ".NET Framework 2.0",
@@ -65,11 +65,11 @@
                                "dotnet":  ".NET Framework 2.0",
                                "os":  "Windows XP SP3"
                            },
-    "ai_archive_name":  "CAD插件_V3.0.1_AI交接与程序存档_20261229.zip",
-    "ai_archive_bytes":  1492832,
-    "ai_archive_sha256":  "E09B46B3C171EF1AF984C428262A890D32C9E879BFC583B76ECB8BFA69FEEDC3",
-    "ai_archive_date":  "20261229",
-    "program_zip_name":  "CAD插件_V3.0.1_正式版_20261229.zip",
-    "program_zip_bytes":  745477,
-    "program_zip_sha256":  "BB38BFD27911DCEF76D621355533446A78590B0152C9C304B2EED44B6D429F2D"
+    "ai_archive_name":  "CAD插件_V3.0.2_AI交接与程序存档_20261230.zip",
+    "ai_archive_bytes":  1622854,
+    "ai_archive_sha256":  "9852C575C93373EC65DD6CA9D3637973819DAF6FB3750FDA16FF7529BF41BA8A",
+    "ai_archive_date":  "20261230",
+    "program_zip_name":  "CAD插件_V3.0.2_正式版_20261230.zip",
+    "program_zip_bytes":  754963,
+    "program_zip_sha256":  "12C1A2EA12C7BD1DCA6FEBF9A4C22C14E3E4CEA38C1A45961F16EEFFD7951E1F"
 }
