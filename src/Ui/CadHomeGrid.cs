@@ -22,21 +22,27 @@ namespace PureCS.Ui
     }
 
     /// <summary>
-    /// Single-column near-sighted-friendly CAD action strip list (tasks 1-8).
-    /// Replaces the old 4x2 grid and drag-sort mode with high-contrast full-width strips,
-    /// always-visible gear buttons, and inline accordion editors for tasks 2/3/5.
+    /// Grouped T3-style flat fine-line CAD action list (tasks 1-8).
+    /// Group 1 (核心加工): tasks 1-5 plus inline accordion for tasks 2/3/5.
+    /// Group 2 (标注与清理): tasks 6-8.
     /// Zero AutoCAD / Infra.Cad dependencies. Compatible with C# 2.0 / .NET 2.0.
     /// </summary>
     public sealed partial class CadHomeGrid : UserControl
     {
         private const int OUTER_PAD_X = 8;
         private const int OUTER_PAD_Y = 8;
-        private const int ROW_GAP = 6;
+        private const int GROUP_GAP = 10;
+        private const int GROUP_PAD_V = 3;
 
         private readonly Dictionary<string, TaskRowControl> _rowsById;
         private readonly List<string> _order;
         private readonly Panel _scrollHost;
         private readonly ToolTip _toolTip;
+
+        private Label _coreGroupLabel;
+        private SurfaceCard _coreGroupCard;
+        private Label _auxGroupLabel;
+        private SurfaceCard _auxGroupCard;
 
         private ThemePalette _pal;
         private readonly float _dpiScale;
@@ -196,6 +202,9 @@ namespace PureCS.Ui
         public void RefreshFonts()
         {
             if (IsDisposed) return;
+            Font grpFont = ThemePalette.CreateFont("small", FontStyle.Bold);
+            if (_coreGroupLabel != null) _coreGroupLabel.Font = grpFont;
+            if (_auxGroupLabel != null) _auxGroupLabel.Font = grpFont;
             foreach (KeyValuePair<string, TaskRowControl> kv in _rowsById)
             {
                 kv.Value.RefreshFonts();
@@ -218,6 +227,18 @@ namespace PureCS.Ui
                 {
                     BackColor = _pal.Bg;
                     _scrollHost.BackColor = _pal.Bg;
+                    if (_coreGroupLabel != null)
+                    {
+                        _coreGroupLabel.BackColor = _pal.Bg;
+                        _coreGroupLabel.ForeColor = _pal.Hint;
+                    }
+                    if (_auxGroupLabel != null)
+                    {
+                        _auxGroupLabel.BackColor = _pal.Bg;
+                        _auxGroupLabel.ForeColor = _pal.Hint;
+                    }
+                    if (_coreGroupCard != null) _coreGroupCard.ApplyTheme(_pal);
+                    if (_auxGroupCard != null) _auxGroupCard.ApplyTheme(_pal);
                     foreach (KeyValuePair<string, TaskRowControl> kv in _rowsById)
                     {
                         kv.Value.ApplyTheme(_pal);
@@ -250,6 +271,33 @@ namespace PureCS.Ui
             Win32WindowHelper.PostUiSafe(this, delegate { RefreshFonts(); });
         }
 
+        private static bool IsAuxTask(string taskId)
+        {
+            return taskId == "dimension" || taskId == "overlap" || taskId == "clean_impurity";
+        }
+
+        private Label CreateGroupLabel(string text)
+        {
+            Label lbl = new Label();
+            lbl.Text = text;
+            lbl.Font = ThemePalette.CreateFont("small", FontStyle.Bold);
+            lbl.ForeColor = _pal.Hint;
+            lbl.BackColor = _pal.Bg;
+            lbl.AutoEllipsis = true;
+            lbl.TextAlign = ContentAlignment.BottomLeft;
+            lbl.Padding = new Padding(S(4), 0, S(4), S(2));
+            return lbl;
+        }
+
+        private SurfaceCard CreateGroupCard()
+        {
+            SurfaceCard card = new SurfaceCard();
+            card.CornerRadius = S(8);
+            card.ShowShadow = false;
+            card.ApplyTheme(_pal);
+            return card;
+        }
+
         private void BuildRowsFromRegistry()
         {
             List<TaskSpec> specs = TaskRegistry.ListCadTaskSpecs(SettingsSchema.DEFAULT_TASK_CARD_ORDER);
@@ -258,10 +306,20 @@ namespace PureCS.Ui
             Win32WindowHelper.ClearAndDisposeChildren(_scrollHost);
             _inlinePanel = null;
 
+            _coreGroupLabel = CreateGroupLabel("核心加工");
+            _coreGroupCard = CreateGroupCard();
+            _auxGroupLabel = CreateGroupLabel("标注与清理");
+            _auxGroupCard = CreateGroupCard();
+
+            _scrollHost.Controls.Add(_coreGroupLabel);
+            _scrollHost.Controls.Add(_coreGroupCard);
+            _scrollHost.Controls.Add(_auxGroupLabel);
+            _scrollHost.Controls.Add(_auxGroupCard);
+
             for (int i = 0; i < specs.Count; i++)
             {
                 TaskSpec spec = specs[i];
-                bool isAux = (spec.TaskId == "dimension" || spec.TaskId == "overlap" || spec.TaskId == "clean_impurity");
+                bool isAux = IsAuxTask(spec.TaskId);
                 bool isQuickEdit = IsInlineEditableTask(spec.TaskId);
                 string defChip = DefaultChipText(spec.TaskId);
 
@@ -274,7 +332,14 @@ namespace PureCS.Ui
                 _toolTip.SetToolTip(row, BuildRowTooltip(spec.TaskId, spec.Title, defChip, isQuickEdit));
                 _rowsById[spec.TaskId] = row;
                 _order.Add(spec.TaskId);
-                _scrollHost.Controls.Add(row);
+                if (isAux)
+                {
+                    _auxGroupCard.Controls.Add(row);
+                }
+                else
+                {
+                    _coreGroupCard.Controls.Add(row);
+                }
             }
 
             RelayoutRows();
@@ -313,20 +378,36 @@ namespace PureCS.Ui
 
         private void RelayoutRows()
         {
-            if (_scrollHost == null || _scrollHost.IsDisposed) return;
+            if (_scrollHost == null || _scrollHost.IsDisposed || _coreGroupCard == null || _auxGroupCard == null) return;
             int hostW = _scrollHost.ClientSize.Width;
             if (hostW < S(80)) return;
 
             int padX = S(OUTER_PAD_X);
             int padY = S(OUTER_PAD_Y);
-            int gap = S(ROW_GAP);
-            int rowH = S(GetTierPx(44, 48, 54));
+            int grpGap = S(GROUP_GAP);
+            int grpPadV = S(GROUP_PAD_V);
+            int lblH = S(GetTierPx(20, 22, 24));
+            int rowH = S(GetTierPx(39, 43, 47));
             int inlineH = MeasureInlineEditorHeight();
             int innerW = Math.Max(S(160), hostW - padX * 2);
 
-            // Account for vertical scrollbar width when content exceeds viewport height
-            int totalContentH = padY * 2 + _order.Count * rowH + Math.Max(0, _order.Count - 1) * gap;
-            if (inlineH > 0) totalContentH += gap + inlineH;
+            List<TaskRowControl> coreRows = new List<TaskRowControl>();
+            List<TaskRowControl> auxRows = new List<TaskRowControl>();
+            for (int i = 0; i < _order.Count; i++)
+            {
+                TaskRowControl row;
+                if (!_rowsById.TryGetValue(_order[i], out row)) continue;
+                row.DisplayNumber = i + 1;
+                if (row.IsAux) auxRows.Add(row);
+                else coreRows.Add(row);
+            }
+
+            bool inlineActive = (!string.IsNullOrEmpty(_expandedTaskId) && _inlinePanel != null && !_inlinePanel.IsDisposed && _inlinePanel.Visible);
+            bool inlineInAux = inlineActive && IsAuxTask(_expandedTaskId);
+            int coreCardH = grpPadV * 2 + coreRows.Count * rowH + (inlineActive && !inlineInAux ? inlineH : 0);
+            int auxCardH = grpPadV * 2 + auxRows.Count * rowH + (inlineActive && inlineInAux ? inlineH : 0);
+            int totalContentH = padY * 2 + lblH + coreCardH + grpGap + lblH + auxCardH;
+
             if (totalContentH > _scrollHost.ClientSize.Height && !_scrollHost.VerticalScroll.Visible)
             {
                 innerW = Math.Max(S(160), hostW - padX * 2 - SystemInformation.VerticalScrollBarWidth);
@@ -336,27 +417,57 @@ namespace PureCS.Ui
             int y = padY + scrollPos.Y;
 
             _scrollHost.SuspendLayout();
+            _coreGroupCard.SuspendLayout();
+            _auxGroupCard.SuspendLayout();
             try
             {
-                for (int i = 0; i < _order.Count; i++)
-                {
-                    TaskRowControl row;
-                    if (!_rowsById.TryGetValue(_order[i], out row)) continue;
-                    row.DisplayNumber = i + 1;
-                    row.SetBounds(padX, y, innerW, rowH);
-                    y += rowH + gap;
+                _coreGroupLabel.SetBounds(padX, y, innerW, lblH);
+                y += lblH;
 
-                    if (_expandedTaskId != null && _order[i] == _expandedTaskId && _inlinePanel != null && !_inlinePanel.IsDisposed)
-                    {
-                        _inlinePanel.SetBounds(padX, y - S(2), innerW, inlineH);
-                        LayoutInlineEditorControls();
-                        y += inlineH + gap - S(2);
-                    }
-                }
+                _coreGroupCard.SetBounds(padX, y, innerW, coreCardH);
+                LayoutGroupRows(_coreGroupCard, coreRows, innerW, grpPadV, rowH, inlineActive && !inlineInAux ? inlineH : 0);
+                y += coreCardH + grpGap;
+
+                _auxGroupLabel.SetBounds(padX, y, innerW, lblH);
+                y += lblH;
+
+                _auxGroupCard.SetBounds(padX, y, innerW, auxCardH);
+                LayoutGroupRows(_auxGroupCard, auxRows, innerW, grpPadV, rowH, inlineActive && inlineInAux ? inlineH : 0);
             }
             finally
             {
+                _auxGroupCard.ResumeLayout(false);
+                _coreGroupCard.ResumeLayout(false);
                 _scrollHost.ResumeLayout(false);
+            }
+        }
+
+        private void LayoutGroupRows(SurfaceCard groupCard, List<TaskRowControl> rows, int cardW, int padV, int rowH, int inlineH)
+        {
+            int rowLeft = 2;
+            int rowW = Math.Max(S(140), cardW - 4);
+            int cy = padV;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                TaskRowControl row = rows[i];
+                bool isExpandedHere = (inlineH > 0 && _expandedTaskId != null && row.TaskId == _expandedTaskId && _inlinePanel != null && !_inlinePanel.IsDisposed);
+                bool isLast = (i == rows.Count - 1);
+                row.ShowBottomDivider = !isLast && !isExpandedHere;
+                row.SetBounds(rowLeft, cy, rowW, rowH);
+                cy += rowH;
+
+                if (isExpandedHere)
+                {
+                    if (_inlinePanel.Parent != groupCard)
+                    {
+                        groupCard.Controls.Add(_inlinePanel);
+                    }
+                    _inlineHasBottomDivider = !isLast;
+                    _inlinePanel.SetBounds(1, cy, Math.Max(S(140), cardW - 2), inlineH);
+                    LayoutInlineEditorControls();
+                    _inlinePanel.Invalidate();
+                    cy += inlineH;
+                }
             }
         }
 
@@ -426,12 +537,10 @@ namespace PureCS.Ui
         }
 
         /// <summary>
-        /// High-contrast single-row action strip (double-buffered, ClearTypeGridFit, zero hover bounce).
+        /// T3 flat borderless row inside a grouped SurfaceCard (double-buffered, ClearTypeGridFit, zero hover bounce).
         /// </summary>
         private sealed class TaskRowControl : Control
         {
-            private const int ROW_RADIUS = 8;
-
             public readonly string TaskId;
             public readonly string Title;
             public readonly bool IsAux;
@@ -450,6 +559,7 @@ namespace PureCS.Ui
             private bool _running = false;
             private int _progress = -1;
             private bool _done = false;
+            private bool _showBottomDivider = true;
             private Rectangle _gearRect = Rectangle.Empty;
             private Rectangle _chipRect = Rectangle.Empty;
 
@@ -482,11 +592,24 @@ namespace PureCS.Ui
                     true);
                 DoubleBuffered = true;
                 Cursor = Cursors.Hand;
-                BackColor = _pal.Bg;
+                BackColor = _pal.CardBg;
                 RebuildFonts();
             }
 
             public string ChipText { get { return _chipText ?? ""; } }
+
+            public bool ShowBottomDivider
+            {
+                get { return _showBottomDivider; }
+                set
+                {
+                    if (_showBottomDivider != value)
+                    {
+                        _showBottomDivider = value;
+                        Invalidate();
+                    }
+                }
+            }
 
             public int DisplayNumber
             {
@@ -535,7 +658,7 @@ namespace PureCS.Ui
             {
                 _pal = pal != null ? pal : ThemePalette.Current;
                 _dpiScale = Win32WindowHelper.GetSystemDpiScale();
-                BackColor = _pal.Bg;
+                BackColor = _pal.CardBg;
                 Invalidate();
             }
 
@@ -547,20 +670,9 @@ namespace PureCS.Ui
 
             private void RebuildFonts()
             {
-                float titlePt = GetTierPt(10.5f, 11.5f, 13.0f);
-                float badgePt = GetTierPt(9.5f, 10.2f, 11.2f);
-                float chipPt = GetTierPt(8.0f, 8.6f, 9.2f);
-                _badgeFont = ThemePalette.CreateSizedFont(badgePt, FontStyle.Bold);
-                _titleFont = ThemePalette.CreateSizedFont(titlePt, FontStyle.Bold);
-                _chipFont = ThemePalette.CreateSizedFont(chipPt, FontStyle.Bold);
-            }
-
-            private static float GetTierPt(float stdVal, float largeVal, float xlargeVal)
-            {
-                string s = ThemePalette.ActiveFontScale;
-                if (s == ThemePalette.FONT_SCALE_XLARGE) return xlargeVal;
-                if (s == ThemePalette.FONT_SCALE_STANDARD) return stdVal;
-                return largeVal;
+                _badgeFont = ThemePalette.CreateFont("small", FontStyle.Regular);
+                _titleFont = ThemePalette.CreateFont("card_title", FontStyle.Bold);
+                _chipFont = ThemePalette.CreateFont("small", FontStyle.Regular);
             }
 
             private bool HitGear(Point p)
@@ -698,20 +810,17 @@ namespace PureCS.Ui
             {
                 Graphics g = e.Graphics;
                 ThemePalette pal = _pal;
-                using (SolidBrush bgBr = new SolidBrush(pal.Bg))
+                using (SolidBrush bgBr = new SolidBrush(pal.CardBg))
                 {
                     g.FillRectangle(bgBr, ClientRectangle);
                 }
 
-                Color accent = IsAux ? pal.AuxAccent : pal.Accent;
                 Color fillBg = _running ? pal.RunningSoft
                     : (_pressed ? pal.CardPress
                     : (_hovered ? pal.CardHover : pal.CardBg));
-                Color border = _running ? pal.RunningBorder
-                    : (_expanded ? pal.Accent
-                    : (_pressed ? pal.CardPressBorder
-                    : (_hovered ? pal.CardHoverBorder : pal.CardBorder)));
-                Color stripeColor = _running ? pal.RunningBorder : (_done ? pal.Success : accent);
+                Color dotColor = _running ? pal.RunningBorder
+                    : (_done ? pal.Success
+                    : (IsAux ? pal.AuxAccent : pal.BrandBlue));
 
                 SmoothingMode oldS = g.SmoothingMode;
                 PixelOffsetMode oldP = g.PixelOffsetMode;
@@ -720,37 +829,40 @@ namespace PureCS.Ui
                 g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
                 try
                 {
-                    int rad = S(ROW_RADIUS);
-                    Rectangle rect = new Rectangle(0, 0, Math.Max(1, Width - 1), Math.Max(1, Height - 1));
-                    UiDrawHelper.FillRoundedRect(g, fillBg, rect, rad);
-                    UiDrawHelper.DrawRoundedRect(g, border, rect, rad, _expanded ? 1.5f : 1.0f);
-
-                    // Left 4px bold accent stripe
-                    int stripeH = Math.Max(S(18), rect.Height - S(14));
-                    Rectangle stripeRect = new Rectangle(rect.X + 2, rect.Y + (rect.Height - stripeH) / 2, Math.Max(4, S(4)), stripeH);
-                    UiDrawHelper.FillRoundedRect(g, stripeColor, stripeRect, S(2));
+                    Rectangle rect = new Rectangle(0, 0, Math.Max(1, Width), Math.Max(1, Height));
+                    int fillH = _showBottomDivider ? Math.Max(1, rect.Height - 1) : rect.Height;
+                    if (_running || _pressed || _hovered)
+                    {
+                        Rectangle fillRect = new Rectangle(S(2), 0, Math.Max(1, rect.Width - S(4)), fillH);
+                        UiDrawHelper.FillRoundedRect(g, fillBg, fillRect, S(4));
+                    }
 
                     TextFormatFlags centerFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
                     TextFormatFlags leftFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
 
-                    // Large bold numeric badge 1-8
-                    int badgeSz = S(GetTierPx(24, 26, 28));
-                    Rectangle badgeRect = new Rectangle(stripeRect.Right + S(6), (rect.Height - badgeSz) / 2, badgeSz, badgeSz);
-                    Color bBg = _running ? pal.RunningSoft : (IsAux ? pal.AuxSoft : pal.NumBg);
-                    Color bBd = _running ? pal.RunningBorder : (IsAux ? UiDrawHelper.MixColor(pal.AuxSoft, pal.AuxAccent, 0.35f) : pal.NumBorder);
-                    Color bFg = _running ? pal.RunningFg : (IsAux ? pal.AuxAccent : pal.NumFg);
-                    UiDrawHelper.FillRoundedRect(g, bBg, badgeRect, S(6));
-                    UiDrawHelper.DrawRoundedRect(g, bBd, badgeRect, S(6), 1.0f);
-                    TextRenderer.DrawText(g, _displayNumber.ToString(), _badgeFont, badgeRect, bFg, centerFlags);
+                    // Left 6px anti-aliased signal dot
+                    int dotSz = S(6);
+                    int dotX = S(10);
+                    int dotY = (fillH - dotSz) / 2;
+                    using (SolidBrush dotBr = new SolidBrush(dotColor))
+                    {
+                        g.FillEllipse(dotBr, dotX, dotY, dotSz, dotSz);
+                    }
 
-                    // Always-visible right gear button (28x28 or 30x30)
-                    int gearSz = S(GetTierPx(28, 28, 30));
-                    _gearRect = new Rectangle(rect.Right - S(4) - gearSz, (rect.Height - gearSz) / 2, gearSz, gearSz);
+                    // Lightweight borderless index number 1-8
+                    int numW = S(GetTierPx(14, 15, 17));
+                    Rectangle numRect = new Rectangle(dotX + dotSz + S(5), 0, numW, fillH);
+                    Color numFg = _running ? pal.RunningFg : pal.Muted;
+                    TextRenderer.DrawText(g, _displayNumber.ToString(), _badgeFont, numRect, numFg, centerFlags);
+
+                    // Always-visible right gear button
+                    int gearSz = S(GetTierPx(26, 28, 30));
+                    _gearRect = new Rectangle(rect.Right - S(6) - gearSz, (fillH - gearSz) / 2, gearSz, gearSz);
                     if (_running)
                     {
                         _gearRect = Rectangle.Empty;
-                        Rectangle runBadge = new Rectangle(rect.Right - S(58), (rect.Height - S(22)) / 2, S(52), S(22));
-                        UiDrawHelper.FillRoundedRect(g, pal.RunningSoft, runBadge, S(6));
+                        Rectangle runBadge = new Rectangle(rect.Right - S(58), (fillH - S(22)) / 2, S(50), S(22));
+                        UiDrawHelper.FillRoundedRect(g, pal.RunningSoft, runBadge, S(5));
                         TextRenderer.DrawText(g, _progress >= 0 ? (_progress + "%") : "运行中", _chipFont, runBadge, pal.RunningFg, centerFlags);
                     }
                     else
@@ -759,23 +871,22 @@ namespace PureCS.Ui
                         Color gFg = _gearHot ? pal.GearHoverFg : pal.GearFg;
                         if (_gearHot)
                         {
-                            UiDrawHelper.FillRoundedRect(g, gBg, _gearRect, S(6));
-                            UiDrawHelper.DrawRoundedRect(g, pal.BrandBlueBorder, _gearRect, S(6), 1.0f);
+                            UiDrawHelper.FillRoundedRect(g, gBg, _gearRect, S(5));
                         }
                         VectorIcons.DrawGearIcon(g, _gearRect.X + gearSz * 0.5f, _gearRect.Y + gearSz * 0.5f,
-                            Sf(6.4f), Sf(4.4f), Sf(2.0f), gFg, _gearHot ? gBg : fillBg);
+                            Sf(6.0f), Sf(4.1f), Sf(1.9f), gFg, _gearHot ? gBg : fillBg);
                     }
 
                     int rightEdge = _running ? (rect.Right - S(62)) : (_gearRect.Left - S(4));
-                    int titleX = badgeRect.Right + S(7);
-                    int availW = Math.Max(S(60), rightEdge - titleX);
+                    int titleX = numRect.Right + S(4);
+                    int availW = Math.Max(S(50), rightEdge - titleX);
 
-                    // Give full priority to bold task title; use compact chip label when row is narrow
                     Size titleMeasure = TextRenderer.MeasureText(g, Title, _titleFont, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-                    int arrowSpace = IsQuickEdit ? S(15) : 0;
+                    int arrowSpace = IsQuickEdit ? S(13) : 0;
+                    int chipPadX = IsQuickEdit ? S(6) : S(2);
                     string fullChip = _chipText ?? "";
                     Size fullChipMeasure = TextRenderer.MeasureText(g, fullChip, _chipFont, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-                    int fullChipW = fullChipMeasure.Width + S(12) + arrowSpace;
+                    int fullChipW = fullChipMeasure.Width + chipPadX * 2 + arrowSpace;
 
                     string drawnChip = fullChip;
                     int desiredChipW = fullChipW;
@@ -783,41 +894,39 @@ namespace PureCS.Ui
                     {
                         drawnChip = BuildCompactChipText();
                         Size compactMeasure = TextRenderer.MeasureText(g, drawnChip, _chipFont, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
-                        desiredChipW = compactMeasure.Width + S(12) + arrowSpace;
+                        desiredChipW = compactMeasure.Width + chipPadX * 2 + arrowSpace;
                     }
 
-                    int maxChipW = Math.Max(S(46), availW - titleMeasure.Width - S(6));
+                    int maxChipW = Math.Max(S(40), availW - titleMeasure.Width - S(6));
                     int chipW = Math.Min(desiredChipW, maxChipW);
-                    if (chipW < S(40)) chipW = 0;
+                    if (chipW < S(36)) chipW = 0;
 
                     if (chipW > 0)
                     {
-                        int chipH = S(GetTierPx(24, 26, 28));
-                        _chipRect = new Rectangle(rightEdge - chipW, (rect.Height - chipH) / 2, chipW, chipH);
-                        Color cBg = IsQuickEdit
-                            ? ((_expanded || _chipHot) ? pal.QChipHoverBg : pal.QChipBg)
-                            : pal.SurfaceAlt;
-                        Color cBd = IsQuickEdit
-                            ? ((_expanded || _chipHot) ? pal.Accent : pal.QChipBorder)
-                            : Color.Empty;
-                        Color cFg = IsQuickEdit ? pal.QChipFg : pal.TextSecondary;
-                        UiDrawHelper.FillRoundedRect(g, cBg, _chipRect, S(6));
-                        if (!cBd.IsEmpty)
-                        {
-                            UiDrawHelper.DrawRoundedRect(g, cBd, _chipRect, S(6), 1.0f);
-                        }
-                        Rectangle txtRect = new Rectangle(
-                            _chipRect.X + S(6),
-                            _chipRect.Y,
-                            Math.Max(S(10), _chipRect.Width - S(10) - arrowSpace),
-                            _chipRect.Height);
-                        TextRenderer.DrawText(g, drawnChip, _chipFont, txtRect, cFg, leftFlags);
-
+                        int chipH = S(GetTierPx(22, 24, 26));
+                        _chipRect = new Rectangle(rightEdge - chipW, (fillH - chipH) / 2, chipW, chipH);
                         if (IsQuickEdit)
                         {
-                            Rectangle arrRect = new Rectangle(_chipRect.Right - S(15), _chipRect.Y, S(12), _chipRect.Height);
+                            Color cBg = (_expanded || _chipHot) ? pal.QChipHoverBg : pal.QChipBg;
+                            Color cBd = (_expanded || _chipHot) ? pal.Accent : pal.QChipBorder;
+                            Color cFg = pal.QChipFg;
+                            UiDrawHelper.FillRoundedRect(g, cBg, _chipRect, S(5));
+                            UiDrawHelper.DrawRoundedRect(g, cBd, _chipRect, S(5), 1.0f);
+                            Rectangle txtRect = new Rectangle(
+                                _chipRect.X + chipPadX,
+                                _chipRect.Y,
+                                Math.Max(S(10), _chipRect.Width - chipPadX - arrowSpace - S(2)),
+                                _chipRect.Height);
+                            TextRenderer.DrawText(g, drawnChip, _chipFont, txtRect, cFg, leftFlags);
+
+                            Rectangle arrRect = new Rectangle(_chipRect.Right - S(14), _chipRect.Y, S(11), _chipRect.Height);
                             if (_expanded) DrawChevronUp(g, arrRect, pal.Accent);
                             else UiDrawHelper.DrawChevronDown(g, arrRect, cFg);
+                        }
+                        else
+                        {
+                            Rectangle txtRect = new Rectangle(_chipRect.X + chipPadX, _chipRect.Y, Math.Max(S(10), _chipRect.Width - chipPadX * 2), _chipRect.Height);
+                            TextRenderer.DrawText(g, drawnChip, _chipFont, txtRect, pal.Hint, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
                         }
                     }
                     else
@@ -826,8 +935,19 @@ namespace PureCS.Ui
                     }
 
                     int titleW = Math.Max(S(40), (chipW > 0 ? (_chipRect.Left - S(5)) : rightEdge) - titleX);
-                    Rectangle titleRect = new Rectangle(titleX, 0, titleW, rect.Height);
+                    Rectangle titleRect = new Rectangle(titleX, 0, titleW, fillH);
                     TextRenderer.DrawText(g, Title, _titleFont, titleRect, pal.Text, leftFlags);
+
+                    // 1px inset horizontal fine divider
+                    if (_showBottomDivider && Width > S(24))
+                    {
+                        g.SmoothingMode = SmoothingMode.Default;
+                        int divPad = S(10);
+                        using (Pen divPen = new Pen(pal.Divider, 1.0f))
+                        {
+                            g.DrawLine(divPen, divPad, Height - 1, Width - divPad - 1, Height - 1);
+                        }
+                    }
                 }
                 finally
                 {

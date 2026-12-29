@@ -13,7 +13,7 @@ namespace PureCS.Ui
     public class SurfaceCard : Panel
     {
         private ThemePalette _pal;
-        private int _cornerRadius = 9;
+        private int _cornerRadius = 8;
         private bool _showShadow = true;
         private bool _useMutedSurface;
         private Color _accentStripeColor = Color.Empty;

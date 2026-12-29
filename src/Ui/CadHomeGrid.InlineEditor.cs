@@ -23,16 +23,13 @@ namespace PureCS.Ui
 
     public sealed partial class CadHomeGrid
     {
-        private static readonly string[] INSET_PRESETS = new string[] { "0.5", "0.8", "1.0", "1.2", "1.5", "2.0" };
-        private static readonly string[] CUT_PRESETS = new string[] { "0", "0.3", "0.5", "0.8", "1.0", "1.5" };
-
         private Dictionary<string, object> _inlineSettings = SettingsSchema.DefaultGuiSettings();
         private string _expandedTaskId = null;
-        private SurfaceCard _inlinePanel;
+        private Panel _inlinePanel;
+        private bool _inlineHasBottomDivider = true;
         private Label _inlineErrorLabel;
 
-        // Inset / Cut controls
-        private readonly List<RoundedButton> _inlinePresetBtns = new List<RoundedButton>();
+        // Inset / Cut controls (no preset buttons)
         private Label _inlineCustomLabel;
         private ModernTextBoxHost _inlineCustomHost;
         private TextBox _inlineCustomBox;
@@ -71,7 +68,6 @@ namespace PureCS.Ui
             if (!string.IsNullOrEmpty(_expandedTaskId) && _inlinePanel != null && !_inlinePanel.IsDisposed)
             {
                 PopulateInlineEditorValues(_expandedTaskId);
-                UpdatePresetHighlights(_expandedTaskId);
             }
         }
 
@@ -127,18 +123,42 @@ namespace PureCS.Ui
         private void EnsureInlinePanelBuilt()
         {
             if (_inlinePanel != null && !_inlinePanel.IsDisposed) return;
-            _inlinePanel = new SurfaceCard();
-            _inlinePanel.CornerRadius = S(8);
-            _inlinePanel.ShowShadow = false;
+            _inlinePanel = new Panel();
+            _inlinePanel.BackColor = _pal.RailBg;
             _inlinePanel.Visible = false;
+            _inlinePanel.Paint += OnInlinePanelPaint;
             _inlinePanel.Resize += delegate { LayoutInlineEditorControls(); };
-            _inlinePanel.ApplyTheme(_pal);
-            _scrollHost.Controls.Add(_inlinePanel);
+            Win32WindowHelper.EnableDoubleBuffer(_inlinePanel);
+            if (_coreGroupCard != null && !_coreGroupCard.IsDisposed)
+            {
+                _coreGroupCard.Controls.Add(_inlinePanel);
+            }
+            else
+            {
+                _scrollHost.Controls.Add(_inlinePanel);
+            }
+        }
+
+        private void OnInlinePanelPaint(object sender, PaintEventArgs e)
+        {
+            if (_inlinePanel == null || _inlinePanel.IsDisposed) return;
+            Graphics g = e.Graphics;
+            using (SolidBrush br = new SolidBrush(_pal.RailBg))
+            {
+                g.FillRectangle(br, _inlinePanel.ClientRectangle);
+            }
+            using (Pen pen = new Pen(_pal.Divider, 1.0f))
+            {
+                g.DrawLine(pen, 0, 0, _inlinePanel.Width - 1, 0);
+                if (_inlineHasBottomDivider && _inlinePanel.Height > 1)
+                {
+                    g.DrawLine(pen, 0, _inlinePanel.Height - 1, _inlinePanel.Width - 1, _inlinePanel.Height - 1);
+                }
+            }
         }
 
         private void ClearInlinePanelControls()
         {
-            _inlinePresetBtns.Clear();
             _inlineCustomLabel = null;
             _inlineCustomHost = null;
             _inlineCustomBox = null;
@@ -163,12 +183,10 @@ namespace PureCS.Ui
                 return;
             }
             _inlineFontScaleCache = scale;
-            float bodyPt = (scale == ThemePalette.FONT_SCALE_XLARGE) ? 10.2f
-                : ((scale == ThemePalette.FONT_SCALE_LARGE) ? 9.4f : 8.8f);
             // Returned Font objects are owned by ThemePalette's process-wide cache; do not Dispose them.
-            _inlineBtnFont = ThemePalette.CreateSizedFont(bodyPt, FontStyle.Bold);
-            _inlineLblFont = ThemePalette.CreateSizedFont(bodyPt, FontStyle.Regular);
-            _inlineErrFont = ThemePalette.CreateSizedFont(Math.Max(8.2f, bodyPt - 0.6f), FontStyle.Regular);
+            _inlineBtnFont = ThemePalette.CreateFont("small", FontStyle.Bold);
+            _inlineLblFont = ThemePalette.CreateFont("small", FontStyle.Regular);
+            _inlineErrFont = ThemePalette.CreateFont("small", FontStyle.Regular);
         }
 
         private void ClearInlineFontRefs()
@@ -222,23 +240,9 @@ namespace PureCS.Ui
                 }
                 else
                 {
-                    string[] presets = (taskId == "inset") ? INSET_PRESETS : CUT_PRESETS;
                     string capturedTask = taskId;
-                    for (int i = 0; i < presets.Length; i++)
-                    {
-                        string val = presets[i];
-                        RoundedButton btn = new RoundedButton();
-                        btn.Text = val;
-                        btn.Tag = val;
-                        btn.Variant = UiButtonVariant.Secondary;
-                        btn.CornerRadius = S(6);
-                        btn.Font = btnFont;
-                        btn.Click += delegate { OnInlinePresetClick(capturedTask, val); };
-                        _inlinePresetBtns.Add(btn);
-                        _inlinePanel.Controls.Add(btn);
-                    }
-
-                    _inlineCustomLabel = MakeInlineLabel("自定义", lblFont);
+                    string fieldText = (taskId == "inset") ? "内缩距离" : "切割留量";
+                    _inlineCustomLabel = MakeInlineLabel(fieldText, lblFont);
                     _inlineCustomHost = new ModernTextBoxHost();
                     _inlineCustomHost.CornerRadius = S(6);
                     _inlineCustomHost.UnitText = "mm";
@@ -274,6 +278,7 @@ namespace PureCS.Ui
                 _inlineErrorLabel = new Label();
                 _inlineErrorLabel.Font = errFont;
                 _inlineErrorLabel.ForeColor = _pal.Danger;
+                _inlineErrorLabel.BackColor = _pal.RailBg;
                 _inlineErrorLabel.TextAlign = ContentAlignment.MiddleLeft;
                 _inlineErrorLabel.AutoEllipsis = true;
                 _inlineErrorLabel.Visible = false;
@@ -281,7 +286,6 @@ namespace PureCS.Ui
 
                 ApplyInlinePanelTheme();
                 PopulateInlineEditorValues(taskId);
-                UpdatePresetHighlights(taskId);
                 LayoutInlineEditorControls();
             }
             finally
@@ -295,9 +299,10 @@ namespace PureCS.Ui
             Label lbl = new Label();
             lbl.Text = text;
             lbl.Font = font;
-            lbl.ForeColor = _pal.Text;
-            lbl.BackColor = _pal.CardBg;
+            lbl.ForeColor = _pal.TextSecondary;
+            lbl.BackColor = _pal.RailBg;
             lbl.TextAlign = ContentAlignment.MiddleLeft;
+            lbl.AutoEllipsis = true;
             return lbl;
         }
 
@@ -366,40 +371,6 @@ namespace PureCS.Ui
             cb.Text = cur.Length > 0 ? cur : SettingsSchema.LAYOUT_META_NONE_LABEL;
         }
 
-        private void UpdatePresetHighlights(string taskId)
-        {
-            if (_inlinePresetBtns.Count == 0) return;
-            string currentRaw = (taskId == "inset")
-                ? GetInlineStr("inset_dist", SettingsSchema.INSET_DEFAULT_MM)
-                : GetInlineStr("cut_over_mm", SettingsSchema.CUT_DEFAULT_OVER_MM);
-            double currentVal;
-            bool hasNum = double.TryParse(currentRaw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out currentVal);
-
-            for (int i = 0; i < _inlinePresetBtns.Count; i++)
-            {
-                RoundedButton btn = _inlinePresetBtns[i];
-                string tagStr = btn.Tag as string;
-                double presetVal;
-                bool match = false;
-                if (hasNum && tagStr != null && double.TryParse(tagStr, NumberStyles.Float, CultureInfo.InvariantCulture, out presetVal))
-                {
-                    match = Math.Abs(currentVal - presetVal) < 0.0001;
-                }
-                else
-                {
-                    match = string.Equals(currentRaw.Trim(), (tagStr ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
-                }
-                btn.Variant = match ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
-                btn.ApplyTheme(_pal);
-            }
-        }
-
-        private void OnInlinePresetClick(string taskId, string valueStr)
-        {
-            if (_inlineCustomBox != null) _inlineCustomBox.Text = valueStr;
-            HandleInlineCommit(taskId);
-        }
-
         private void HandleInlineCommit(string taskId)
         {
             string err;
@@ -461,7 +432,6 @@ namespace PureCS.Ui
                 _inlineSettings[kv.Key] = kv.Value;
             }
             ShowInlineError("");
-            UpdatePresetHighlights(taskId);
             EventHandler<InlineParamsSavedEventArgs> h = InlineParamsSaved;
             if (h != null) h(this, new InlineParamsSavedEventArgs(taskId, updated));
             return true;
@@ -480,18 +450,17 @@ namespace PureCS.Ui
         private int MeasureInlineEditorHeight()
         {
             if (string.IsNullOrEmpty(_expandedTaskId)) return 0;
-            int padY = S(10);
+            int padY = S(8);
             int gap = S(6);
             int errH = (_inlineErrorLabel != null && _inlineErrorLabel.Visible) ? S(22) : 0;
             if (_expandedTaskId == "layout")
             {
                 int rowH = S(GetTierPx(28, 30, 34));
-                int btnH = S(GetTierPx(30, 32, 36));
+                int btnH = S(GetTierPx(28, 30, 34));
                 return padY * 2 + rowH * 3 + gap * 3 + btnH + (errH > 0 ? errH + S(4) : 0);
             }
-            int presetH = S(GetTierPx(30, 32, 36));
-            int customH = S(GetTierPx(30, 32, 36));
-            return padY * 2 + presetH * 2 + gap * 2 + customH + (errH > 0 ? errH + S(4) : 0);
+            int customH = S(GetTierPx(28, 30, 34));
+            return padY * 2 + customH + (errH > 0 ? errH + S(4) : 0);
         }
 
         private void LayoutInlineEditorControls()
@@ -500,7 +469,7 @@ namespace PureCS.Ui
             int w = _inlinePanel.ClientSize.Width;
             if (w < S(120)) return;
             int padX = S(10);
-            int padY = S(10);
+            int padY = S(8);
             int gap = S(6);
             int innerW = w - padX * 2;
             int y = padY;
@@ -523,30 +492,18 @@ namespace PureCS.Ui
                 _inlineCusCombo.SetBounds(padX + lblW + S(4), y, cbW, rowH);
                 y += rowH + gap;
 
-                int btnH = S(GetTierPx(30, 32, 36));
+                int btnH = S(GetTierPx(28, 30, 34));
                 int saveW = Math.Max(S(84), (innerW - gap) * 6 / 10);
                 int closeW = innerW - gap - saveW;
                 _inlineLayoutSaveBtn.SetBounds(padX, y, saveW, btnH);
                 _inlineCollapseBtn.SetBounds(padX + saveW + gap, y, closeW, btnH);
                 y += btnH;
             }
-            else if (_inlinePresetBtns.Count == 6 && _inlineCustomHost != null)
+            else if (_inlineCustomHost != null)
             {
-                int cols = 3;
-                int btnW = (innerW - gap * (cols - 1)) / cols;
-                int btnH = S(GetTierPx(30, 32, 36));
-                for (int i = 0; i < _inlinePresetBtns.Count; i++)
-                {
-                    int r = i / cols;
-                    int c = i % cols;
-                    int bw = (c == cols - 1) ? (innerW - (btnW + gap) * (cols - 1)) : btnW;
-                    _inlinePresetBtns[i].SetBounds(padX + c * (btnW + gap), y + r * (btnH + gap), bw, btnH);
-                }
-                y += btnH * 2 + gap * 2;
-
-                int customH = S(GetTierPx(30, 32, 36));
-                int lblW = S(GetTierPx(46, 50, 56));
-                int okW = S(GetTierPx(54, 58, 66));
+                int customH = S(GetTierPx(28, 30, 34));
+                int lblW = S(GetTierPx(56, 60, 68));
+                int okW = S(GetTierPx(50, 54, 60));
                 int boxW = Math.Max(S(64), innerW - lblW - okW - gap * 2);
                 _inlineCustomLabel.SetBounds(padX, y, lblW, customH);
                 _inlineCustomHost.SetBounds(padX + lblW + gap, y, boxW, customH);
@@ -563,21 +520,18 @@ namespace PureCS.Ui
         private void ApplyInlinePanelTheme()
         {
             if (_inlinePanel == null || _inlinePanel.IsDisposed) return;
-            _inlinePanel.ApplyTheme(_pal);
-            for (int i = 0; i < _inlinePresetBtns.Count; i++)
-            {
-                _inlinePresetBtns[i].ApplyTheme(_pal);
-            }
+            _inlinePanel.BackColor = _pal.RailBg;
+            _inlinePanel.Invalidate();
             if (_inlineCustomLabel != null)
             {
-                _inlineCustomLabel.BackColor = _pal.CardBg;
-                _inlineCustomLabel.ForeColor = _pal.Text;
+                _inlineCustomLabel.BackColor = _pal.RailBg;
+                _inlineCustomLabel.ForeColor = _pal.TextSecondary;
             }
             if (_inlineCustomHost != null) _inlineCustomHost.ApplyTheme(_pal);
             if (_inlineConfirmBtn != null) _inlineConfirmBtn.ApplyTheme(_pal);
-            if (_inlineMatLabel != null) { _inlineMatLabel.BackColor = _pal.CardBg; _inlineMatLabel.ForeColor = _pal.Text; }
-            if (_inlineQtyLabel != null) { _inlineQtyLabel.BackColor = _pal.CardBg; _inlineQtyLabel.ForeColor = _pal.Text; }
-            if (_inlineCusLabel != null) { _inlineCusLabel.BackColor = _pal.CardBg; _inlineCusLabel.ForeColor = _pal.Text; }
+            if (_inlineMatLabel != null) { _inlineMatLabel.BackColor = _pal.RailBg; _inlineMatLabel.ForeColor = _pal.TextSecondary; }
+            if (_inlineQtyLabel != null) { _inlineQtyLabel.BackColor = _pal.RailBg; _inlineQtyLabel.ForeColor = _pal.TextSecondary; }
+            if (_inlineCusLabel != null) { _inlineCusLabel.BackColor = _pal.RailBg; _inlineCusLabel.ForeColor = _pal.TextSecondary; }
             if (_inlineMatCombo != null) _inlineMatCombo.ApplyTheme(_pal);
             if (_inlineQtyCombo != null) _inlineQtyCombo.ApplyTheme(_pal);
             if (_inlineCusCombo != null) _inlineCusCombo.ApplyTheme(_pal);
@@ -585,12 +539,8 @@ namespace PureCS.Ui
             if (_inlineCollapseBtn != null) _inlineCollapseBtn.ApplyTheme(_pal);
             if (_inlineErrorLabel != null)
             {
-                _inlineErrorLabel.BackColor = _pal.CardBg;
+                _inlineErrorLabel.BackColor = _pal.RailBg;
                 _inlineErrorLabel.ForeColor = _pal.Danger;
-            }
-            if (!string.IsNullOrEmpty(_expandedTaskId))
-            {
-                UpdatePresetHighlights(_expandedTaskId);
             }
         }
 

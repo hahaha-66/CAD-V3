@@ -70,7 +70,6 @@ namespace PureCS.Ui.Jdpaint
             return 40;
         }
 
-        private const int CORNER_RADIUS = 9;
         private const int WS_EX_TOPMOST = 0x00000008;
         private const int WS_EX_TOOLWINDOW = 0x00000080;
         private const int WS_EX_NOACTIVATE = 0x08000000;
@@ -108,9 +107,6 @@ namespace PureCS.Ui.Jdpaint
         private int? _savedY = null;
         private Color _statusDotColor = Color.Green;
         private Color _statusBarBg = Color.Empty;
-        private int _lastRegionWidth = -1;
-        private int _lastRegionHeight = -1;
-        private int _lastRegionRadius = -1;
 
         private Panel _headerPanel;
         private Panel _gripIcon;
@@ -169,7 +165,6 @@ namespace PureCS.Ui.Jdpaint
             BuildLayout();
             ApplyTheme(_pal);
             UpdateTriggerVisuals();
-            UpdateRoundedRegion();
 
             ThemePalette.ThemeChanged += OnGlobalThemeChanged;
             ThemePalette.FontScaleChanged += OnGlobalFontScaleChanged;
@@ -382,54 +377,42 @@ namespace PureCS.Ui.Jdpaint
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.Clear(_pal.CardBg);
-            UiDrawHelper.ConfigureHighQuality(g);
-            int r = S(CORNER_RADIUS);
-            Rectangle outer = new Rectangle(0, 0, Math.Max(1, Width - 1), Math.Max(1, Height - 1));
-
-            // Clip top 3px accent strip neatly inside the rounded form silhouette
-            Region oldClip = g.Clip;
-            using (GraphicsPath cardPath = UiDrawHelper.CreateRoundedRectPath(outer, r))
+            using (SolidBrush bgBr = new SolidBrush(_pal.CardBg))
             {
-                g.SetClip(cardPath);
-                using (SolidBrush accBr = new SolidBrush(_pal.Accent))
+                g.FillRectangle(bgBr, ClientRectangle);
+            }
+            if (Width <= 1 || Height <= 1) return;
+
+            SmoothingMode oldS = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.Default;
+            try
+            {
+                Color accentBar = Color.Empty;
+                if (IsVisualDirectActive())
                 {
-                    g.FillRectangle(accBr, 0, 0, Width, S(3));
+                    accentBar = _pal.BrandBlue;
                 }
-                g.Clip = oldClip;
+                else if (_triggerEnabled && _triggerPaused)
+                {
+                    accentBar = _pal.Warning;
+                }
+
+                if (!accentBar.IsEmpty)
+                {
+                    using (SolidBrush accBr = new SolidBrush(accentBar))
+                    {
+                        g.FillRectangle(accBr, 1, 1, Math.Max(0, Width - 2), S(2));
+                    }
+                }
+
                 using (Pen borderPen = new Pen(_pal.BorderStrong, 1.0f))
                 {
-                    g.DrawPath(borderPen, cardPath);
+                    g.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
                 }
             }
-        }
-
-        protected override void OnSizeChanged(EventArgs e)
-        {
-            base.OnSizeChanged(e);
-            UpdateRoundedRegion();
-        }
-
-        private void UpdateRoundedRegion()
-        {
-            if (Width <= 2 || Height <= 2) return;
-            int radius = S(CORNER_RADIUS);
-            if (Region != null &&
-                Width == _lastRegionWidth &&
-                Height == _lastRegionHeight &&
-                radius == _lastRegionRadius)
+            finally
             {
-                return;
-            }
-            using (GraphicsPath path = UiDrawHelper.CreateRoundedRectPath(new Rectangle(0, 0, Width, Height), radius))
-            {
-                Region next = new Region(path);
-                Region prev = Region;
-                Region = next;
-                _lastRegionWidth = Width;
-                _lastRegionHeight = Height;
-                _lastRegionRadius = radius;
-                if (prev != null) prev.Dispose();
+                g.SmoothingMode = oldS;
             }
         }
 
@@ -538,8 +521,8 @@ namespace PureCS.Ui.Jdpaint
             _collapsedBadgeLabel.Text = ShortenBadge(_selectedTemplate);
             _collapseBtn.IconName = collapsed ? "chevron_right" : "chevron_down";
             Height = collapsed ? S(GetTierCollapsedHeight()) : S(GetTierExpandedHeight());
-            UpdateRoundedRegion();
             Location = ClampToWorkArea(Location.X, Location.Y, GetWorkArea());
+            Invalidate();
             EventHandler h = CollapsedChanged;
             if (h != null) h(this, EventArgs.Empty);
         }
@@ -784,6 +767,7 @@ namespace PureCS.Ui.Jdpaint
             _triggerLabel.Text = triggerText;
             _triggerLabel.ForeColor = triggerFg;
             _statusBar.Invalidate();
+            Invalidate();
         }
 
         private void OnComboSelectedChanged(object sender, EventArgs e)
@@ -871,7 +855,6 @@ namespace PureCS.Ui.Jdpaint
             _statusLabel.Font = ThemePalette.CreateSizedFont(basePt - 0.4f, FontStyle.Regular);
             _triggerLabel.Font = ThemePalette.CreateSizedFont(basePt - 0.4f, FontStyle.Bold);
             UpdateTriggerVisuals();
-            UpdateRoundedRegion();
             Invalidate();
         }
 
@@ -932,15 +915,6 @@ namespace PureCS.Ui.Jdpaint
                 {
                     _toolTip.Dispose();
                     _toolTip = null;
-                }
-                if (Region != null)
-                {
-                    Region r = Region;
-                    Region = null;
-                    _lastRegionWidth = -1;
-                    _lastRegionHeight = -1;
-                    _lastRegionRadius = -1;
-                    r.Dispose();
                 }
             }
             base.Dispose(disposing);

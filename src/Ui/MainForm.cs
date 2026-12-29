@@ -49,6 +49,7 @@ namespace PureCS.Ui
         private Panel _headerBar;
         private Panel _connDotPanel;
         private Label _titleLabel;
+        private Panel _dockSlot;
         private RoundedButton _dockLeftBtn;
         private RoundedButton _dockCenterBtn;
         private RoundedButton _dockRightBtn;
@@ -57,6 +58,7 @@ namespace PureCS.Ui
 
         // Primary dual tab bar
         private Panel _tabBar;
+        private Panel _tabSlot;
         private RoundedButton _tabCutBtn;
         private RoundedButton _tabJdpaintBtn;
         private Panel _tabDivider;
@@ -177,14 +179,6 @@ namespace PureCS.Ui
             return largePx;
         }
 
-        private static float GetTierPt(float stdPt, float largePt, float xlargePt)
-        {
-            string s = ThemePalette.ActiveFontScale;
-            if (s == ThemePalette.FONT_SCALE_XLARGE) return xlargePt;
-            if (s == ThemePalette.FONT_SCALE_STANDARD) return stdPt;
-            return largePt;
-        }
-
         private string GetSettingStr(string key, string fallback)
         {
             object raw;
@@ -266,9 +260,20 @@ namespace PureCS.Ui
             _titleLabel.TextAlign = ContentAlignment.MiddleLeft;
             _titleLabel.AutoEllipsis = true;
 
+            _dockSlot = new Panel();
+            _dockSlot.Paint += OnSegSlotPaint;
+            Win32WindowHelper.EnableDoubleBuffer(_dockSlot);
+
             _dockLeftBtn = MakeCompactBtn("左", delegate { ApplyWindowDock("left", true); });
             _dockCenterBtn = MakeCompactBtn("中", delegate { ApplyWindowDock("center", true); });
             _dockRightBtn = MakeCompactBtn("右", delegate { ApplyWindowDock("right", true); });
+            _dockLeftBtn.CornerRadius = S(5);
+            _dockCenterBtn.CornerRadius = S(5);
+            _dockRightBtn.CornerRadius = S(5);
+            _dockSlot.Controls.AddRange(new Control[] {
+                _dockLeftBtn, _dockCenterBtn, _dockRightBtn
+            });
+
             _themeToggleBtn = MakeCompactBtn(_pal.IsDark ? "浅" : "深", delegate { ToggleThemeAndSave(); });
 
             _toolTip.SetToolTip(_dockLeftBtn, "贴靠屏幕/CAD 左侧");
@@ -279,36 +284,43 @@ namespace PureCS.Ui
             _toolTip.SetToolTip(_titleLabel, _displayTitle + " · " + _cadStatusText);
 
             _headerBar.Controls.AddRange(new Control[] {
-                _connDotPanel, _titleLabel, _dockLeftBtn, _dockCenterBtn, _dockRightBtn, _themeToggleBtn
+                _connDotPanel, _titleLabel, _dockSlot, _themeToggleBtn
             });
 
             _headerDivider = new Panel();
             _headerDivider.Dock = DockStyle.Top;
             _headerDivider.Height = 1;
+            _headerDivider.Visible = false;
 
             // 2. Primary dual tab bar: [轮廓切割] | [精雕刀路]
             _tabBar = new Panel();
             _tabBar.Dock = DockStyle.Top;
-            _tabBar.Height = S(GetTierPx(38, 42, 46));
+            _tabBar.Height = S(GetTierPx(40, 44, 48));
             _tabBar.Resize += delegate { LayoutTabBar(); };
             Win32WindowHelper.EnableDoubleBuffer(_tabBar);
 
+            _tabSlot = new Panel();
+            _tabSlot.Paint += OnSegSlotPaint;
+            Win32WindowHelper.EnableDoubleBuffer(_tabSlot);
+
             _tabCutBtn = new RoundedButton();
             _tabCutBtn.Text = "轮廓切割";
-            _tabCutBtn.CornerRadius = S(7);
+            _tabCutBtn.CornerRadius = S(6);
             _tabCutBtn.Click += delegate { SwitchPage(PAGE_CUT); };
 
             _tabJdpaintBtn = new RoundedButton();
             _tabJdpaintBtn.Text = "精雕刀路";
-            _tabJdpaintBtn.CornerRadius = S(7);
+            _tabJdpaintBtn.CornerRadius = S(6);
             _tabJdpaintBtn.Click += delegate { SwitchPage(PAGE_SAMECOLOR); };
 
-            _tabBar.Controls.Add(_tabCutBtn);
-            _tabBar.Controls.Add(_tabJdpaintBtn);
+            _tabSlot.Controls.Add(_tabCutBtn);
+            _tabSlot.Controls.Add(_tabJdpaintBtn);
+            _tabBar.Controls.Add(_tabSlot);
 
             _tabDivider = new Panel();
             _tabDivider.Dock = DockStyle.Top;
             _tabDivider.Height = 1;
+            _tabDivider.Visible = false;
 
             // 3. Single unified bottom bar
             _bottomBar = new Panel();
@@ -318,8 +330,11 @@ namespace PureCS.Ui
             Win32WindowHelper.EnableDoubleBuffer(_bottomBar);
 
             _settingsBtn = MakeCompactBtn("设置", delegate { OpenSettingsByKey("general"); });
+            _settingsBtn.Variant = UiButtonVariant.Ghost;
             _logBtn = MakeCompactBtn("日志", delegate { OpenLogViewer(false); });
+            _logBtn.Variant = UiButtonVariant.Ghost;
             _advisorBtn = MakeCompactBtn("排错", delegate { OpenFaultAdvisor(); });
+            _advisorBtn.Variant = UiButtonVariant.Ghost;
 
             _cancelBtn = new RoundedButton();
             _cancelBtn.Text = "取消 (Esc)";
@@ -393,101 +408,6 @@ namespace PureCS.Ui
             return btn;
         }
 
-        private void LayoutHeaderBar()
-        {
-            if (_headerBar == null || _headerBar.IsDisposed) return;
-            int h = S(GetTierPx(40, 44, 48));
-            if (_headerBar.Height != h) _headerBar.Height = h;
-            int w = _headerBar.ClientSize.Width;
-            int padX = S(8);
-            int btnH = S(GetTierPx(26, 28, 30));
-            int btnY = (h - btnH) / 2;
-            int segW = S(GetTierPx(26, 28, 31));
-            int themeW = S(GetTierPx(28, 30, 34));
-            int gap = S(3);
-
-            int x = w - padX - themeW;
-            _themeToggleBtn.SetBounds(x, btnY, themeW, btnH);
-            x -= S(5) + segW;
-            _dockRightBtn.SetBounds(x, btnY, segW, btnH);
-            x -= gap + segW;
-            _dockCenterBtn.SetBounds(x, btnY, segW, btnH);
-            x -= gap + segW;
-            _dockLeftBtn.SetBounds(x, btnY, segW, btnH);
-
-            int dotSz = S(14);
-            _connDotPanel.SetBounds(padX, (h - dotSz) / 2, dotSz, dotSz);
-            int titleX = _connDotPanel.Right + S(4);
-            _titleLabel.SetBounds(titleX, 0, Math.Max(S(56), x - S(6) - titleX), h);
-        }
-
-        private void LayoutTabBar()
-        {
-            if (_tabBar == null || _tabBar.IsDisposed) return;
-            int h = S(GetTierPx(38, 42, 46));
-            if (_tabBar.Height != h) _tabBar.Height = h;
-            int padX = S(8);
-            int padY = S(5);
-            int gap = S(6);
-            int btnH = h - padY * 2;
-            int halfW = Math.Max(S(60), (_tabBar.ClientSize.Width - padX * 2 - gap) / 2);
-            _tabCutBtn.SetBounds(padX, padY, halfW, btnH);
-            _tabJdpaintBtn.SetBounds(padX + halfW + gap, padY, _tabBar.ClientSize.Width - padX * 2 - gap - halfW, btnH);
-        }
-
-        private void LayoutBottomBar()
-        {
-            if (_bottomBar == null || _bottomBar.IsDisposed) return;
-            int h = S(GetTierPx(40, 44, 48));
-            if (_bottomBar.Height != h) _bottomBar.Height = h;
-            int w = _bottomBar.ClientSize.Width;
-            int padX = S(8);
-            int btnH = S(GetTierPx(28, 30, 32));
-            int btnY = (h - btnH) / 2;
-            int gap = S(4);
-
-            if (_busy)
-            {
-                _settingsBtn.Visible = false;
-                _logBtn.Visible = false;
-                _advisorBtn.Visible = false;
-                _cancelBtn.Visible = true;
-                int cancelW = S(GetTierPx(86, 94, 102));
-                _cancelBtn.SetBounds(w - padX - cancelW, btnY, cancelW, btnH);
-                _bottomStatusLabel.TextAlign = ContentAlignment.MiddleLeft;
-                _bottomStatusLabel.SetBounds(padX, 0, Math.Max(S(60), w - padX * 2 - cancelW - gap), h);
-            }
-            else
-            {
-                _settingsBtn.Visible = true;
-                _logBtn.Visible = true;
-                _advisorBtn.Visible = true;
-                _cancelBtn.Visible = false;
-                int bw = S(GetTierPx(44, 48, 52));
-                _settingsBtn.SetBounds(padX, btnY, bw, btnH);
-                _logBtn.SetBounds(_settingsBtn.Right + gap, btnY, bw, btnH);
-                _advisorBtn.SetBounds(_logBtn.Right + gap, btnY, bw, btnH);
-                int leftEdge = _advisorBtn.Right + S(6);
-                _bottomStatusLabel.TextAlign = ContentAlignment.MiddleRight;
-                _bottomStatusLabel.SetBounds(leftEdge, 0, Math.Max(S(40), w - padX - leftEdge), h);
-            }
-        }
-
-        private void OnConnDotPaint(object sender, PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            g.Clear(_pal.HeadBg);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            int d = S(10);
-            int x = (_connDotPanel.Width - d) / 2;
-            int y = (_connDotPanel.Height - d) / 2;
-            Color c = _cadConnected ? _pal.Success : _pal.Hint;
-            using (SolidBrush br = new SolidBrush(c))
-            {
-                g.FillEllipse(br, x, y, d, d);
-            }
-        }
-
         private void ToggleThemeAndSave()
         {
             ThemePalette next = ThemePalette.ToggleMode();
@@ -498,26 +418,6 @@ namespace PureCS.Ui
             }
             EventHandler<SettingsSavedEventArgs> sh = SettingsSaved;
             if (sh != null) sh(this, new SettingsSavedEventArgs(_settings, false));
-        }
-
-        private void UpdateDockButtonVisuals()
-        {
-            if (_dockLeftBtn == null) return;
-            _dockLeftBtn.Variant = (_windowDockMode == "left") ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
-            _dockCenterBtn.Variant = (_windowDockMode == "center") ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
-            _dockRightBtn.Variant = (_windowDockMode == "right") ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
-            _dockLeftBtn.ApplyTheme(_pal);
-            _dockCenterBtn.ApplyTheme(_pal);
-            _dockRightBtn.ApplyTheme(_pal);
-        }
-
-        private void UpdateTabVisuals()
-        {
-            bool isCut = (_activePage == PAGE_CUT);
-            _tabCutBtn.Variant = isCut ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
-            _tabJdpaintBtn.Variant = isCut ? UiButtonVariant.Secondary : UiButtonVariant.Primary;
-            _tabCutBtn.ApplyTheme(_pal);
-            _tabJdpaintBtn.ApplyTheme(_pal);
         }
 
         public void SetJdpaintHomeControl(Control control)
@@ -661,7 +561,7 @@ namespace PureCS.Ui
                 return;
             }
             _lastFaultAdvice = advice;
-            _advisorBtn.Variant = (advice != null) ? UiButtonVariant.Soft : UiButtonVariant.Secondary;
+            _advisorBtn.Variant = (advice != null) ? UiButtonVariant.Soft : UiButtonVariant.Ghost;
             _advisorBtn.ApplyTheme(_pal);
             if (showImmediately && advice != null)
             {
@@ -971,40 +871,44 @@ namespace PureCS.Ui
                 {
                     BackColor = _pal.Bg;
 
-                    _headerBar.BackColor = _pal.HeadBg;
-                    _connDotPanel.BackColor = _pal.HeadBg;
+                    _headerBar.BackColor = _pal.Bg;
+                    _connDotPanel.BackColor = _pal.Bg;
                     _connDotPanel.Invalidate();
-                    _titleLabel.BackColor = _pal.HeadBg;
+                    _titleLabel.BackColor = _pal.Bg;
                     _titleLabel.ForeColor = _pal.HeadFg;
-                    _headerDivider.BackColor = _pal.Divider;
+                    _headerDivider.Visible = false;
 
+                    _dockSlot.BackColor = _pal.SegBg;
+                    _dockSlot.Invalidate();
                     _themeToggleBtn.Text = _pal.IsDark ? "浅" : "深";
                     _themeToggleBtn.ApplyTheme(_pal);
                     UpdateDockButtonVisuals();
 
-                    _tabBar.BackColor = _pal.HeadBg;
-                    _tabDivider.BackColor = _pal.Divider;
+                    _tabBar.BackColor = _pal.Bg;
+                    _tabSlot.BackColor = _pal.SegBg;
+                    _tabSlot.Invalidate();
+                    _tabDivider.Visible = false;
                     UpdateTabVisuals();
 
                     _pageStackHost.BackColor = _pal.Bg;
                     _jdpaintHostPanel.BackColor = _pal.Bg;
                     _jdpaintPlaceholderLabel.ForeColor = _pal.Muted;
 
-                    _bottomDivider.BackColor = _pal.StatusBorder;
-                    _bottomBar.BackColor = _pal.StatusBg;
-                    _bottomStatusLabel.BackColor = _pal.StatusBg;
+                    _bottomDivider.BackColor = _pal.Divider;
+                    _bottomBar.BackColor = _pal.RailBg;
+                    _bottomStatusLabel.BackColor = _pal.RailBg;
                     _settingsBtn.ApplyTheme(_pal);
                     _logBtn.ApplyTheme(_pal);
-                    _advisorBtn.Variant = (_lastFaultAdvice != null) ? UiButtonVariant.Soft : UiButtonVariant.Secondary;
+                    _advisorBtn.Variant = (_lastFaultAdvice != null) ? UiButtonVariant.Soft : UiButtonVariant.Ghost;
                     _advisorBtn.ApplyTheme(_pal);
                     _cancelBtn.ApplyTheme(_pal);
 
                     if (fontChanged)
                     {
-                        Font titleFont = ThemePalette.CreateSizedFont(GetTierPt(11.0f, 12.0f, 13.0f), FontStyle.Bold);
-                        Font smallBold = ThemePalette.CreateSizedFont(GetTierPt(8.4f, 9.0f, 9.8f), FontStyle.Bold);
-                        Font tabFont = ThemePalette.CreateSizedFont(GetTierPt(10.0f, 10.8f, 11.8f), FontStyle.Bold);
-                        Font statusFont = ThemePalette.CreateSizedFont(GetTierPt(8.2f, 8.8f, 9.5f), FontStyle.Regular);
+                        Font titleFont = ThemePalette.CreateFont("header_title", FontStyle.Bold);
+                        Font smallBold = ThemePalette.CreateFont("small", FontStyle.Bold);
+                        Font tabFont = ThemePalette.CreateFont("header_seg", FontStyle.Bold);
+                        Font statusFont = ThemePalette.CreateFont("small", FontStyle.Regular);
 
                         _titleLabel.Font = titleFont;
                         _dockLeftBtn.Font = smallBold;
@@ -1018,7 +922,7 @@ namespace PureCS.Ui
                         _advisorBtn.Font = smallBold;
                         _cancelBtn.Font = smallBold;
                         _bottomStatusLabel.Font = statusFont;
-                        _jdpaintPlaceholderLabel.Font = ThemePalette.CreateFont("body", 10.0f, FontStyle.Regular, null);
+                        _jdpaintPlaceholderLabel.Font = ThemePalette.CreateFont("body", FontStyle.Regular);
 
                         LayoutHeaderBar();
                         LayoutTabBar();

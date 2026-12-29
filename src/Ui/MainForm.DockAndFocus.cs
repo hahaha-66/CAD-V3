@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using PureCS.Contracts;
 
@@ -158,6 +159,156 @@ namespace PureCS.Ui
             {
                 _minimizedByJdpaint = false;
             }
+        }
+
+        private void LayoutHeaderBar()
+        {
+            if (_headerBar == null || _headerBar.IsDisposed) return;
+            int h = S(GetTierPx(40, 44, 48));
+            if (_headerBar.Height != h) _headerBar.Height = h;
+            int w = _headerBar.ClientSize.Width;
+            int padX = S(8);
+            int btnH = S(GetTierPx(26, 28, 30));
+            int btnY = (h - btnH) / 2;
+            int themeW = S(GetTierPx(28, 30, 34));
+
+            int slotPad = S(2);
+            int segGap = S(2);
+            int segW = S(GetTierPx(24, 26, 29));
+            int segH = Math.Max(S(18), btnH - slotPad * 2);
+            int slotW = segW * 3 + segGap * 2 + slotPad * 2;
+
+            int themeX = w - padX - themeW;
+            _themeToggleBtn.SetBounds(themeX, btnY, themeW, btnH);
+
+            int slotX = themeX - S(6) - slotW;
+            _dockSlot.SetBounds(slotX, btnY, slotW, btnH);
+            _dockLeftBtn.SetBounds(slotPad, slotPad, segW, segH);
+            _dockCenterBtn.SetBounds(slotPad + segW + segGap, slotPad, segW, segH);
+            _dockRightBtn.SetBounds(slotPad + (segW + segGap) * 2, slotPad, segW, segH);
+
+            int dotSz = S(14);
+            _connDotPanel.SetBounds(padX, (h - dotSz) / 2, dotSz, dotSz);
+            int titleX = _connDotPanel.Right + S(4);
+            _titleLabel.SetBounds(titleX, 0, Math.Max(S(56), slotX - S(6) - titleX), h);
+        }
+
+        private void LayoutTabBar()
+        {
+            if (_tabBar == null || _tabBar.IsDisposed) return;
+            int h = S(GetTierPx(40, 44, 48));
+            if (_tabBar.Height != h) _tabBar.Height = h;
+            int padX = S(8);
+            int padY = S(4);
+            int slotW = Math.Max(S(120), _tabBar.ClientSize.Width - padX * 2);
+            int slotH = Math.Max(S(26), h - padY * 2);
+            _tabSlot.SetBounds(padX, padY, slotW, slotH);
+
+            int innerPad = S(3);
+            int gap = S(3);
+            int btnH = Math.Max(S(20), slotH - innerPad * 2);
+            int halfW = Math.Max(S(56), (slotW - innerPad * 2 - gap) / 2);
+            _tabCutBtn.SetBounds(innerPad, innerPad, halfW, btnH);
+            _tabJdpaintBtn.SetBounds(innerPad + halfW + gap, innerPad, slotW - innerPad * 2 - gap - halfW, btnH);
+        }
+
+        private void LayoutBottomBar()
+        {
+            if (_bottomBar == null || _bottomBar.IsDisposed) return;
+            int h = S(GetTierPx(40, 44, 48));
+            if (_bottomBar.Height != h) _bottomBar.Height = h;
+            int w = _bottomBar.ClientSize.Width;
+            int padX = S(8);
+            int btnH = S(GetTierPx(28, 30, 32));
+            int btnY = (h - btnH) / 2;
+            int gap = S(4);
+
+            if (_busy)
+            {
+                _settingsBtn.Visible = false;
+                _logBtn.Visible = false;
+                _advisorBtn.Visible = false;
+                _cancelBtn.Visible = true;
+                int cancelW = S(GetTierPx(86, 94, 102));
+                _cancelBtn.SetBounds(w - padX - cancelW, btnY, cancelW, btnH);
+                _bottomStatusLabel.TextAlign = ContentAlignment.MiddleLeft;
+                _bottomStatusLabel.SetBounds(padX, 0, Math.Max(S(60), w - padX * 2 - cancelW - gap), h);
+            }
+            else
+            {
+                _settingsBtn.Visible = true;
+                _logBtn.Visible = true;
+                _advisorBtn.Visible = true;
+                _cancelBtn.Visible = false;
+                int bw = S(GetTierPx(44, 48, 52));
+                _settingsBtn.SetBounds(padX, btnY, bw, btnH);
+                _logBtn.SetBounds(_settingsBtn.Right + gap, btnY, bw, btnH);
+                _advisorBtn.SetBounds(_logBtn.Right + gap, btnY, bw, btnH);
+                int leftEdge = _advisorBtn.Right + S(6);
+                _bottomStatusLabel.TextAlign = ContentAlignment.MiddleRight;
+                _bottomStatusLabel.SetBounds(leftEdge, 0, Math.Max(S(40), w - padX - leftEdge), h);
+            }
+        }
+
+        private void OnSegSlotPaint(object sender, PaintEventArgs e)
+        {
+            Panel slot = sender as Panel;
+            if (slot == null || slot.Width <= 2 || slot.Height <= 2) return;
+            Graphics g = e.Graphics;
+            using (SolidBrush outerBr = new SolidBrush(_pal.Bg))
+            {
+                g.FillRectangle(outerBr, slot.ClientRectangle);
+            }
+            SmoothingMode oldS = g.SmoothingMode;
+            PixelOffsetMode oldP = g.PixelOffsetMode;
+            UiDrawHelper.ConfigureHighQuality(g);
+            try
+            {
+                int rad = (sender == _tabSlot) ? S(8) : S(6);
+                Rectangle rect = new Rectangle(0, 0, slot.Width - 1, slot.Height - 1);
+                UiDrawHelper.FillRoundedRect(g, _pal.SegBg, rect, rad);
+                UiDrawHelper.DrawRoundedRect(g, _pal.SegBorder, rect, rad, 1.0f);
+            }
+            finally
+            {
+                g.PixelOffsetMode = oldP;
+                g.SmoothingMode = oldS;
+            }
+        }
+
+        private void OnConnDotPaint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(_pal.Bg);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            int d = S(9);
+            int x = (_connDotPanel.Width - d) / 2;
+            int y = (_connDotPanel.Height - d) / 2;
+            Color c = _cadConnected ? _pal.Success : _pal.Hint;
+            using (SolidBrush br = new SolidBrush(c))
+            {
+                g.FillEllipse(br, x, y, d, d);
+            }
+        }
+
+        private void UpdateDockButtonVisuals()
+        {
+            if (_dockLeftBtn == null) return;
+            _dockLeftBtn.Variant = (_windowDockMode == "left") ? UiButtonVariant.SegActive : UiButtonVariant.SegInactive;
+            _dockCenterBtn.Variant = (_windowDockMode == "center") ? UiButtonVariant.SegActive : UiButtonVariant.SegInactive;
+            _dockRightBtn.Variant = (_windowDockMode == "right") ? UiButtonVariant.SegActive : UiButtonVariant.SegInactive;
+            _dockLeftBtn.ApplyTheme(_pal);
+            _dockCenterBtn.ApplyTheme(_pal);
+            _dockRightBtn.ApplyTheme(_pal);
+        }
+
+        private void UpdateTabVisuals()
+        {
+            bool isCut = (_activePage == PAGE_CUT);
+            _tabCutBtn.Variant = isCut ? UiButtonVariant.SegActive : UiButtonVariant.SegInactive;
+            _tabJdpaintBtn.Variant = isCut ? UiButtonVariant.SegInactive : UiButtonVariant.SegActive;
+            _tabCutBtn.ApplyTheme(_pal);
+            _tabJdpaintBtn.ApplyTheme(_pal);
         }
     }
 }

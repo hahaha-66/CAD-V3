@@ -11,7 +11,9 @@ namespace PureCS.Ui
         Primary,
         Soft,
         Ghost,
-        Danger
+        Danger,
+        SegActive,
+        SegInactive
     }
 
     /// <summary>
@@ -24,7 +26,7 @@ namespace PureCS.Ui
     {
         private ThemePalette _pal;
         private UiButtonVariant _variant = UiButtonVariant.Secondary;
-        private int _cornerRadius = 7;
+        private int _cornerRadius = 6;
         private string _iconName = "";
         private int _iconSize = 14;
         private bool _hovered;
@@ -125,8 +127,7 @@ namespace PureCS.Ui
 
             if (_variant == UiButtonVariant.Primary)
             {
-                Color baseFill = pal.Accent;
-                bg = _pressed ? pal.AccentDark : (_hovered ? UiDrawHelper.MixColor(baseFill, pal.AccentDark, 0.45f) : baseFill);
+                bg = (_hovered || _pressed) ? pal.AccentDark : pal.Accent;
                 border = bg;
                 fg = pal.BadgeOnAccentFg;
                 return;
@@ -147,8 +148,24 @@ namespace PureCS.Ui
             if (_variant == UiButtonVariant.Ghost)
             {
                 bg = _pressed ? pal.CardPress : (_hovered ? pal.SurfaceHover : ResolveOuterBackColor(pal));
-                border = _hovered || _pressed ? pal.Divider : Color.Empty;
-                fg = _hovered || _pressed ? pal.Text : pal.BtnFg;
+                border = Color.Empty;
+                fg = _hovered || _pressed ? pal.Text : pal.TextSecondary;
+                return;
+            }
+
+            if (_variant == UiButtonVariant.SegActive)
+            {
+                bg = _pressed ? pal.CardPress : pal.SegActiveBg;
+                border = pal.CardBorder;
+                fg = pal.SegActiveFg;
+                return;
+            }
+
+            if (_variant == UiButtonVariant.SegInactive)
+            {
+                bg = _pressed ? pal.CardPress : (_hovered ? pal.SurfaceHover : ResolveOuterBackColor(pal));
+                border = Color.Empty;
+                fg = _hovered || _pressed ? pal.Text : pal.Muted;
                 return;
             }
 
@@ -163,7 +180,7 @@ namespace PureCS.Ui
             }
 
             // Secondary (default)
-            bg = _pressed ? pal.CardPress : (_hovered ? pal.SurfaceHover : pal.CardBg);
+            bg = _pressed ? pal.CardPress : (_hovered ? pal.CardHover : pal.CardBg);
             border = _pressed ? pal.CardPressBorder : (_hovered ? pal.BorderStrong : pal.CardBorder);
             fg = pal.Text;
         }

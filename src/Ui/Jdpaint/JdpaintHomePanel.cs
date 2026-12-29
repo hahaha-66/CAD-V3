@@ -136,14 +136,6 @@ namespace PureCS.Ui.Jdpaint
             return largePx;
         }
 
-        private static float GetTierPt(float stdPt, float largePt, float xlargePt)
-        {
-            string s = ThemePalette.ActiveFontScale;
-            if (s == ThemePalette.FONT_SCALE_XLARGE) return xlargePt;
-            if (s == ThemePalette.FONT_SCALE_STANDARD) return stdPt;
-            return largePt;
-        }
-
         private void BuildLayout()
         {
             _toolTip = new ToolTip();
@@ -188,7 +180,7 @@ namespace PureCS.Ui.Jdpaint
 
             // 1. Top card: status + template switcher + primary button
             _topCard = new SurfaceCard();
-            _topCard.CornerRadius = S(9);
+            _topCard.CornerRadius = S(8);
             _topCard.ShowShadow = false;
 
             _statusRow = new Panel();
@@ -241,7 +233,7 @@ namespace PureCS.Ui.Jdpaint
             _selectorRow.Controls.Add(_nextTplBtn);
 
             _generateBtn = MakeBtn("设起点并生成刀路 (Alt+左键)", UiButtonVariant.Primary, delegate { OnGenerateClicked(); });
-            _generateBtn.CornerRadius = S(7);
+            _generateBtn.CornerRadius = S(6);
 
             _topCard.Controls.Add(_statusRow);
             _topCard.Controls.Add(_selectorRow);
@@ -309,7 +301,7 @@ namespace PureCS.Ui.Jdpaint
             UiDrawHelper.ConfigureHighQuality(g);
             Font f = _connTextFont != null
                 ? _connTextFont
-                : ThemePalette.CreateSizedFont(GetTierPt(8.2f, 8.8f, 9.5f), FontStyle.Bold);
+                : ThemePalette.CreateFont("small", FontStyle.Bold);
             Rectangle r = new Rectangle(0, 0, Math.Max(1, _connTextBox.Width), Math.Max(1, _connTextBox.Height));
             TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
             TextRenderer.DrawText(g, _connDisplayText ?? "", f, r, _connTextColor, flags);
@@ -328,7 +320,7 @@ namespace PureCS.Ui.Jdpaint
             Rectangle r = new Rectangle(0, 0, Math.Max(1, _triggerBadgeBox.Width - 1), Math.Max(1, _triggerBadgeBox.Height - 1));
             UiDrawHelper.FillRoundedRect(g, bg, r, S(6));
             UiDrawHelper.DrawRoundedRect(g, bd, r, S(6), 1.0f);
-            Font f = ThemePalette.CreateSizedFont(GetTierPt(7.8f, 8.3f, 8.8f), FontStyle.Bold);
+            Font f = ThemePalette.CreateFont("small", FontStyle.Bold);
             TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
             TextRenderer.DrawText(g, _triggerBadgeText, f, r, fg, flags);
         }
@@ -629,16 +621,16 @@ namespace PureCS.Ui.Jdpaint
                     _settingsBtn.ApplyTheme(_pal);
 
                     _runBarDivider.BackColor = _pal.Divider;
-                    _runBar.BackColor = _pal.StatusBg;
-                    _runStatusLabel.BackColor = _pal.StatusBg;
+                    _runBar.BackColor = _pal.RailBg;
+                    _runStatusLabel.BackColor = _pal.RailBg;
                     ApplyRunStatusColor(_controller.RunStatusLevel);
                     _cancelBtn.ApplyTheme(_pal);
 
                     if (fontChanged)
                     {
-                        Font smallBold = ThemePalette.CreateSizedFont(GetTierPt(8.2f, 8.8f, 9.5f), FontStyle.Bold);
-                        Font smallReg = ThemePalette.CreateSizedFont(GetTierPt(8.2f, 8.8f, 9.5f), FontStyle.Regular);
-                        Font genFont = ThemePalette.CreateSizedFont(GetTierPt(9.6f, 10.4f, 11.4f), FontStyle.Bold);
+                        Font smallBold = ThemePalette.CreateFont("small", FontStyle.Bold);
+                        Font smallReg = ThemePalette.CreateFont("small", FontStyle.Regular);
+                        Font genFont = ThemePalette.CreateFont("body", FontStyle.Bold);
 
                         _connTextFont = smallBold;
                         _connTextBox.Invalidate();
