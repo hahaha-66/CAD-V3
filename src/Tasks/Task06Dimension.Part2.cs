@@ -260,115 +260,41 @@ namespace PureCS.Tasks
             baselineColors.Sort();
 
             // Step 2: pick one reference cut line (confirm with Enter/Space; supports nested entities)
-            bool hasRef = false;
-            ObjectId hlRefId = ObjectId.Null;
-            try
-            {
-                while (true)
+            CadPickReferenceOptions pickOpts = new CadPickReferenceOptions();
+            pickOpts.CleanLayer = cleanLayer;
+            pickOpts.ExcludedLayers = excludedLayers;
+            pickOpts.InitialPrompt = "\n【标注尺寸 第2步/共3步】请点选一条参考切割线（直线或开放多段线），选完按【回车/空格】确认下一步（Esc 取消）: ";
+            pickOpts.SelectedPrompt = "\n已选中参考切割线（继续点选可更换），按【回车/空格】确认进入框选区域（Esc 取消）: ";
+            pickOpts.NoneBeforePickMessage = "尚未选择参考切割线，请先点选一条参考切割线（按 Esc 取消）。";
+            pickOpts.BlockedMessage = "选中的对象位于锁定/关闭/隔离层或无法读取，请重新点选。";
+            pickOpts.InvalidGeometryMessage = "选中的对象不是有效的参考切割线（仅支持直线或开放多段线），请重新点选。";
+            pickOpts.LogTag = "Task06Dimension";
+            CadPickReferenceResult pickRef = CadPickOps.PickReferenceEntity(
+                editor,
+                document.Database,
+                pickOpts,
+                delegate(Transaction tr, LayerFilter lf, Entity ent, ObjectId[] containers, out bool geomOk, out object payload)
                 {
-                    CadSelectionGuard.ClearImpliedSelection(editor);
-                    PromptNestedEntityOptions refOpts = new PromptNestedEntityOptions(hasRef
-                        ? "\n已选中参考切割线（继续点选可更换），按【回车/空格】确认进入框选区域（Esc 取消）: "
-                        : "\n【标注尺寸 第2步/共3步】请点选一条参考切割线（直线或开放多段线），选完按【回车/空格】确认下一步（Esc 取消）: ");
-                    refOpts.AllowNone = true;
-                    PromptNestedEntityResult refRes = editor.GetNestedEntity(refOpts);
-                    if (refRes.Status == PromptStatus.Cancel)
+                    Polyline refPl = ent as Polyline;
+                    bool isOpenPl = (refPl != null) && !refPl.Closed;
+                    if (!(ent is Line) && !isOpenPl)
                     {
-                        canceled = true;
-                        return;
+                        geomOk = false;
+                        payload = null;
+                        return true;
                     }
-                    if (refRes.Status == PromptStatus.None)
-                    {
-                        if (hasRef)
-                        {
-                            break;
-                        }
-                        PluginLog.CadMessage("尚未选择参考切割线，请先点选一条参考切割线（按 Esc 取消）。");
-                        continue;
-                    }
-                    if (refRes.Status != PromptStatus.OK || refRes.ObjectId.IsNull || refRes.ObjectId.IsErased)
-                    {
-                        continue;
-                    }
-
-                    ObjectId[] refContainers = refRes.GetContainers();
-                    DimensionReference candRef = null;
-                    bool layerBlocked = false;
-                    bool geomInvalid = false;
-                    using (Transaction tr =
-                        document.Database.TransactionManager.StartTransaction())
-                    {
-                        LayerFilter layerFilter = new LayerFilter(
-                            tr, document.Database, cleanLayer, excludedLayers);
-                        Entity refEnt = tr.GetObject(refRes.ObjectId, OpenMode.ForRead) as Entity;
-                        if (refEnt == null || layerFilter.IsEntityBlocked(refEnt))
-                        {
-                            layerBlocked = true;
-                        }
-                        else if (refContainers != null && refContainers.Length > 0)
-                        {
-                            for (int ci = 0; ci < refContainers.Length; ci++)
-                            {
-                                ObjectId cid = refContainers[ci];
-                                if (cid.IsNull || cid.IsErased)
-                                {
-                                    continue;
-                                }
-                                Entity container = tr.GetObject(cid, OpenMode.ForRead) as Entity;
-                                if (container != null && layerFilter.IsEntityBlocked(container))
-                                {
-                                    layerBlocked = true;
-                                    break;
-                                }
-                            }
-                        }
-                        if (!layerBlocked && refEnt != null)
-                        {
-                            Polyline refPl = refEnt as Polyline;
-                            bool isOpenPl = (refPl != null) && !refPl.Closed;
-                            if (!(refEnt is Line) && !isOpenPl)
-                            {
-                                geomInvalid = true;
-                            }
-                            else
-                            {
-                                string refHandle = SafeHandle(refEnt);
-                                int refEff = ResolveNestedEffectiveColor(tr, refEnt, refContainers, layerFilter);
-                                candRef = new DimensionReference(refHandle, refEff);
-                            }
-                        }
-                        tr.Commit();
-                    }
-                    if (layerBlocked)
-                    {
-                        PluginLog.CadMessage("选中的对象位于锁定/关闭/隔离层或无法读取，请重新点选。");
-                        continue;
-                    }
-                    if (geomInvalid || candRef == null)
-                    {
-                        PluginLog.CadMessage("选中的对象不是有效的参考切割线（仅支持直线或开放多段线），请重新点选。");
-                        continue;
-                    }
-                    ObjectId nextHl = (refContainers != null && refContainers.Length > 0)
-                        ? refContainers[refContainers.Length - 1]
-                        : refRes.ObjectId;
-                    if (!hlRefId.IsNull && hlRefId != nextHl)
-                    {
-                        SetRefHighlight(document.Database, hlRefId, false);
-                    }
-                    hlRefId = nextHl;
-                    SetRefHighlight(document.Database, hlRefId, true);
-                    cutReference = candRef;
-                    hasRef = true;
-                }
-            }
-            finally
+                    string refHandle = SafeHandle(ent);
+                    int refEff = ResolveNestedEffectiveColor(tr, ent, containers, lf);
+                    geomOk = true;
+                    payload = new DimensionReference(refHandle, refEff);
+                    return true;
+                });
+            if (pickRef.Canceled || !pickRef.Success || pickRef.Payload == null)
             {
-                if (!hlRefId.IsNull)
-                {
-                    SetRefHighlight(document.Database, hlRefId, false);
-                }
+                canceled = true;
+                return;
             }
+            cutReference = (DimensionReference)pickRef.Payload;
 
             // Step 3: box-select target region
             CadSelectionGuard.ClearImpliedSelection(editor);
@@ -425,37 +351,6 @@ namespace PureCS.Tasks
             if (selectedHandles.Count > 0)
             {
                 PluginLog.CadRunning();
-            }
-        }
-
-        private static void SetRefHighlight(Database db, ObjectId id, bool on)
-        {
-            if (id.IsNull || id.IsErased)
-            {
-                return;
-            }
-            try
-            {
-                using (Transaction tr = db.TransactionManager.StartTransaction())
-                {
-                    Entity e = tr.GetObject(id, OpenMode.ForRead) as Entity;
-                    if (e != null)
-                    {
-                        if (on)
-                        {
-                            e.Highlight();
-                        }
-                        else
-                        {
-                            e.Unhighlight();
-                        }
-                    }
-                    tr.Commit();
-                }
-            }
-            catch (Exception ex)
-            {
-                PluginLog.Warn("Task06Dimension: ref highlight failed: " + ex.Message);
             }
         }
 

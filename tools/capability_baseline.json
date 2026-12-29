@@ -4,12 +4,13 @@
                         },
     "dll_import":  {
                        "src/Contracts/SettingsSchema.cs":  2,
-                       "src/Tasks/Task05Layout.cs":  1,
                        "src/Ui/Jdpaint/JdpaintFloatingBarForm.cs":  1,
                        "src/Ui/SettingsForm.cs":  1
                    },
+    "dup_ensure_layer":  {
+
+                         },
     "message_box":  {
-                        "src/Tasks/Task05Layout.cs":  2,
                         "src/Ui/Jdpaint/JdpaintSchemeEditorForm.cs":  1,
                         "src/Ui/LogViewerForm.cs":  2,
                         "src/Ui/SettingsForm.Jdpaint.cs":  1,
@@ -33,17 +34,16 @@
                               "src/Tasks/Task02Inset.Ops.cs":  1,
                               "src/Tasks/Task02Inset.Scan.cs":  3,
                               "src/Tasks/Task03Cut.DumpIo.cs":  1,
-                              "src/Tasks/Task03Cut.Select.cs":  4,
+                              "src/Tasks/Task03Cut.Select.cs":  3,
                               "src/Tasks/Task03Cut.cs":  2,
                               "src/Tasks/Task04Align.Helpers.cs":  2,
                               "src/Tasks/Task04Align.Part2.cs":  6,
                               "src/Tasks/Task04Align.Part3.cs":  3,
                               "src/Tasks/Task04Align.Verify.Part2.cs":  4,
                               "src/Tasks/Task05Layout.Draw.cs":  2,
-                              "src/Tasks/Task05Layout.Ops.cs":  5,
+                              "src/Tasks/Task05Layout.Ops.cs":  4,
                               "src/Tasks/Task05Layout.Select.cs":  1,
-                              "src/Tasks/Task06Dimension.Part2.cs":  8,
-                              "src/Tasks/Task07Dedup.cs":  3,
+                              "src/Tasks/Task06Dimension.Part2.cs":  6,
                               "src/Tasks/Task08CleanImpurity.Ops.cs":  6,
                               "src/Tasks/Task08CleanImpurity.Pick.cs":  6,
                               "src/Tasks/Task08CleanImpurity.Scan.cs":  1

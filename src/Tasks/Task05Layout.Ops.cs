@@ -381,38 +381,6 @@ namespace PureCS.Tasks
             }
         }
 
-        // V2 Source: src/layout_cad_lisp.py:42-61 (lc:ensure-layer)
-        private static void EnsureLayer(
-            Database database,
-            string layerName,
-            short colorIndex)
-        {
-            using (Transaction tr = database.TransactionManager.StartTransaction())
-            {
-                LayerTable lt = (LayerTable)tr.GetObject(
-                    database.LayerTableId, OpenMode.ForWrite);
-                LayerTableRecord rec;
-                if (lt.Has(layerName))
-                {
-                    rec = (LayerTableRecord)tr.GetObject(
-                        lt[layerName], OpenMode.ForWrite);
-                }
-                else
-                {
-                    rec = new LayerTableRecord();
-                    rec.Name = layerName;
-                    rec.Color = Autodesk.AutoCAD.Colors.Color.FromColorIndex(
-                        Autodesk.AutoCAD.Colors.ColorMethod.ByAci, colorIndex);
-                    lt.Add(rec);
-                    tr.AddNewlyCreatedDBObject(rec, true);
-                }
-                rec.IsOff = false;
-                rec.IsFrozen = false;
-                rec.IsLocked = false;
-                tr.Commit();
-            }
-        }
-
         // V2 Source: src/layout_cad.py:321-328 (_board_label_source)
         private static string FindBoardLabelSourceHandle(LayoutResult layout)
         {

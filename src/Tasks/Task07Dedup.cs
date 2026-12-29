@@ -87,6 +87,7 @@ namespace PureCS.Tasks
         public bool Canceled;
         public bool RemoveSubsumed;
         public int ScannedCount;
+        public int BlockedSkippedCount;
         public int GroupCount;
         public int SubsumedCount;
         public int ExpectedDeleteCount;
@@ -119,6 +120,7 @@ namespace PureCS.Tasks
             root["canceled"] = Canceled;
             root["remove_subsumed"] = RemoveSubsumed;
             root["scanned_count"] = ScannedCount;
+            root["blocked_skipped_count"] = BlockedSkippedCount;
             root["group_count"] = GroupCount;
             root["subsumed_count"] = SubsumedCount;
             root["expected_delete_count"] = ExpectedDeleteCount;
@@ -226,12 +228,14 @@ namespace PureCS.Tasks
             List<string> targetHandles = CleanHandles(opts.Handles);
             bool hasHandleFilter = targetHandles.Count > 0;
 
+            int pickBlocked = 0;
             if (opts.Interactive)
             {
                 bool canceled;
                 string pickError;
                 List<string> picked = SelectRegionHandles(
-                    document, cleanLayer, opts.ExcludedLayers, out canceled, out pickError);
+                    document, cleanLayer, opts.ExcludedLayers,
+                    out canceled, out pickError, out pickBlocked);
                 if (canceled)
                 {
                     result.Success = true;
@@ -249,7 +253,19 @@ namespace PureCS.Tasks
                 if (picked.Count == 0)
                 {
                     result.Success = true;
-                    result.Message = "【删除重叠线/图形】未框选到任何图形区域，图纸未修改。";
+                    result.BlockedSkippedCount = pickBlocked;
+                    if (pickBlocked > 0)
+                    {
+                        result.Message = string.Format(
+                            CultureInfo.InvariantCulture,
+                            "【删除重叠线/图形】框选的 {0} 个图元均位于锁定/冻结/关闭/隔离层，已全部跳过，图纸未修改。",
+                            pickBlocked);
+                        PluginLog.CadMessage(document.Editor, result.Message);
+                    }
+                    else
+                    {
+                        result.Message = "【删除重叠线/图形】未框选到任何图形区域，图纸未修改。";
+                    }
                     PluginLog.Info("Task07Dedup: " + result.Message);
                     return result;
                 }
@@ -259,17 +275,33 @@ namespace PureCS.Tasks
             }
 
             List<OverlapEntity> entities;
+            int collectBlocked = 0;
             try
             {
                 entities = CollectEntities(
                     database, cleanLayer, opts.ExcludedLayers,
-                    hasHandleFilter ? targetHandles : null);
+                    hasHandleFilter ? targetHandles : null,
+                    out collectBlocked);
             }
             catch (Exception ex)
             {
                 PluginLog.Exception("Task07Dedup: entity scan failed", ex);
                 result.Message = "扫描区域图元失败：" + ex.Message;
                 return result;
+            }
+            int blockedSkipped = pickBlocked + collectBlocked;
+            result.BlockedSkippedCount = blockedSkipped;
+            if (blockedSkipped > 0)
+            {
+                string skipMsg = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "【删除重叠线/图形】已跳过锁定/冻结/关闭/隔离层图元 {0} 个。",
+                    blockedSkipped);
+                PluginLog.Info("Task07Dedup: " + skipMsg);
+                if (opts.Interactive && document.Editor != null)
+                {
+                    PluginLog.CadMessage(document.Editor, skipMsg);
+                }
             }
 
             OverlapPlan plan = OverlapCore.BuildPlan(
@@ -337,35 +369,25 @@ namespace PureCS.Tasks
                 }
             }
 
-            using (UndoGuard undoGuard = UndoGuard.Begin())
+            bool applyOk;
+            string applyError;
+            List<string> deleted;
+            List<string> failed;
+            applyOk = ApplyDeleteTransaction(
+                database, cleanLayer, opts.ExcludedLayers,
+                plan.DeleteHandles, out deleted, out failed, out applyError);
+
+            result.DeletedHandles = deleted;
+            result.FailedHandles = failed;
+            result.ActualDeleteCount = deleted.Count;
+
+            if (!applyOk)
             {
-                using (SysVarGuard sysVarGuard = new SysVarGuard())
-                {
-                    SysVarGuard.SetWorkingValue("CMDECHO", 0);
-                    SysVarGuard.SetWorkingValue("HIGHLIGHT", 0);
-                    SysVarGuard.SetWorkingValue("REGENMODE", 0);
-
-                    bool applyOk;
-                    string applyError;
-                    List<string> deleted;
-                    List<string> failed;
-                    applyOk = ApplyDeleteTransaction(
-                        database, cleanLayer, opts.ExcludedLayers,
-                        plan.DeleteHandles, out deleted, out failed, out applyError);
-
-                    result.DeletedHandles = deleted;
-                    result.FailedHandles = failed;
-                    result.ActualDeleteCount = deleted.Count;
-
-                    if (!applyOk)
-                    {
-                        result.Success = false;
-                        result.Applied = false;
-                        result.Message = applyError;
-                        PluginLog.Error("Task07Dedup: " + applyError);
-                        return result;
-                    }
-                }
+                result.Success = false;
+                result.Applied = false;
+                result.Message = applyError;
+                PluginLog.Error("Task07Dedup: " + applyError);
+                return result;
             }
 
             result.Success = true;
@@ -394,10 +416,12 @@ namespace PureCS.Tasks
             string cleanLayer,
             List<string> extraExcluded,
             out bool canceled,
-            out string errorMessage)
+            out string errorMessage,
+            out int blockedCount)
         {
             canceled = false;
             errorMessage = "";
+            blockedCount = 0;
             List<string> handles = new List<string>();
             Editor editor = document.Editor;
             if (editor == null)
@@ -430,8 +454,8 @@ namespace PureCS.Tasks
             ObjectId[] ids = psr.Value.GetObjectIds();
             Dictionary<string, bool> seen =
                 new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            using (Transaction tr =
-                document.Database.TransactionManager.StartTransaction())
+            int localBlocked = 0;
+            CadTaskRunner.ExecuteRead(document.Database, delegate(Transaction tr)
             {
                 LayerFilter layerFilter = new LayerFilter(
                     tr, document.Database, cleanLayer, extraExcluded);
@@ -443,7 +467,8 @@ namespace PureCS.Tasks
                         continue;
                     }
                     Entity entity = tr.GetObject(id, OpenMode.ForRead) as Entity;
-                    if (entity == null || layerFilter.IsEntityBlocked(entity))
+                    if (entity == null ||
+                        CadLayerOps.IsEntityBlockedAndCount(layerFilter, entity, ref localBlocked))
                     {
                         continue;
                     }
@@ -454,8 +479,8 @@ namespace PureCS.Tasks
                         handles.Add(handle);
                     }
                 }
-                tr.Commit();
-            }
+            });
+            blockedCount = localBlocked;
             return handles;
         }
 
@@ -464,10 +489,12 @@ namespace PureCS.Tasks
             Database database,
             string cleanLayer,
             List<string> extraExcluded,
-            List<string> onlyHandles)
+            List<string> onlyHandles,
+            out int blockedCount)
         {
             List<OverlapEntity> result = new List<OverlapEntity>();
-            using (Transaction tr = database.TransactionManager.StartTransaction())
+            int localBlocked = 0;
+            CadTaskRunner.ExecuteRead(database, delegate(Transaction tr)
             {
                 LayerFilter layerFilter = new LayerFilter(
                     tr, database, cleanLayer, extraExcluded);
@@ -490,7 +517,7 @@ namespace PureCS.Tasks
                             continue;
                         }
                         Entity entity = tr.GetObject(id, OpenMode.ForRead) as Entity;
-                        if (entity == null || layerFilter.IsEntityBlocked(entity))
+                        if (CadLayerOps.IsEntityBlockedAndCount(layerFilter, entity, ref localBlocked))
                         {
                             continue;
                         }
@@ -514,7 +541,7 @@ namespace PureCS.Tasks
                             continue;
                         }
                         Entity entity = tr.GetObject(id, OpenMode.ForRead) as Entity;
-                        if (entity == null || layerFilter.IsEntityBlocked(entity))
+                        if (CadLayerOps.IsEntityBlockedAndCount(layerFilter, entity, ref localBlocked))
                         {
                             continue;
                         }
@@ -525,8 +552,8 @@ namespace PureCS.Tasks
                         }
                     }
                 }
-                tr.Commit();
-            }
+            });
+            blockedCount = localBlocked;
             return result;
         }
 
@@ -697,6 +724,13 @@ namespace PureCS.Tasks
             return packed;
         }
 
+        private sealed class DedupRollbackException : Exception
+        {
+            public DedupRollbackException(string message) : base(message)
+            {
+            }
+        }
+
         // V2 Source: src/overlap_cleanup_cad.py:33-175 (delete_lisp + _apply single transaction)
         private static bool ApplyDeleteTransaction(
             Database database,
@@ -707,88 +741,101 @@ namespace PureCS.Tasks
             out List<string> failed,
             out string errorMessage)
         {
-            deleted = new List<string>();
-            failed = new List<string>();
+            List<string> localDeleted = new List<string>();
+            List<string> localFailed = new List<string>();
             errorMessage = "";
 
-            using (Transaction tr = database.TransactionManager.StartTransaction())
+            CadWriteOptions writeOpts = new CadWriteOptions();
+            writeOpts.LogPrefix = "Task07Dedup";
+            writeOpts.SetCmdEchoZero = true;
+            writeOpts.SuppressHighlight = true;
+            writeOpts.SetRegenModeZero = true;
+
+            try
             {
-                try
-                {
-                    LayerFilter layerFilter = new LayerFilter(
-                        tr, database, cleanLayer, extraExcluded);
-                    List<ObjectId> erasedIds = new List<ObjectId>();
-                    List<string> erasedHandles = new List<string>();
-
-                    for (int i = 0; i < deleteHandles.Count; i++)
+                CadTaskRunner.ExecuteWrite(
+                    database,
+                    writeOpts,
+                    delegate(Transaction tr, SysVarGuard sysVars)
                     {
-                        string handle = deleteHandles[i];
-                        ObjectId id = ResolveHandle(database, handle);
-                        if (id.IsNull || id.IsErased)
-                        {
-                            failed.Add("MISS|" + handle);
-                            continue;
-                        }
-                        Entity entity = tr.GetObject(id, OpenMode.ForRead) as Entity;
-                        if (entity == null)
-                        {
-                            failed.Add("MISS|" + handle);
-                            continue;
-                        }
-                        if (layerFilter.IsEntityBlocked(entity))
-                        {
-                            failed.Add("BLOCKED|" + handle);
-                            continue;
-                        }
-                        entity.UpgradeOpen();
-                        entity.Erase(true);
-                        if (!entity.IsErased)
-                        {
-                            failed.Add("ERR|" + handle);
-                        }
-                        else
-                        {
-                            string upperHandle = handle.ToUpperInvariant();
-                            deleted.Add(upperHandle);
-                            erasedIds.Add(id);
-                            erasedHandles.Add(upperHandle);
-                        }
-                    }
+                        LayerFilter layerFilter = new LayerFilter(
+                            tr, database, cleanLayer, extraExcluded);
+                        List<ObjectId> erasedIds = new List<ObjectId>();
+                        List<string> erasedHandles = new List<string>();
 
-                    // Immediate post-delete verification matching V2 oc:chk
-                    for (int i = 0; i < erasedIds.Count; i++)
-                    {
-                        if (!erasedIds[i].IsErased)
+                        for (int i = 0; i < deleteHandles.Count; i++)
                         {
-                            failed.Add("LEFT|" + erasedHandles[i]);
+                            string handle = deleteHandles[i];
+                            ObjectId id = ResolveHandle(database, handle);
+                            if (id.IsNull || id.IsErased)
+                            {
+                                localFailed.Add("MISS|" + handle);
+                                continue;
+                            }
+                            Entity entity = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                            if (entity == null)
+                            {
+                                localFailed.Add("MISS|" + handle);
+                                continue;
+                            }
+                            if (layerFilter.IsEntityBlocked(entity))
+                            {
+                                localFailed.Add("BLOCKED|" + handle);
+                                continue;
+                            }
+                            entity.UpgradeOpen();
+                            entity.Erase(true);
+                            if (!entity.IsErased)
+                            {
+                                localFailed.Add("ERR|" + handle);
+                            }
+                            else
+                            {
+                                string upperHandle = handle.ToUpperInvariant();
+                                localDeleted.Add(upperHandle);
+                                erasedIds.Add(id);
+                                erasedHandles.Add(upperHandle);
+                            }
                         }
-                    }
 
-                    if (failed.Count > 0 || deleted.Count != deleteHandles.Count)
-                    {
-                        tr.Abort();
-                        string detail = failed.Count > 0
-                            ? string.Join("；", failed.GetRange(0, Math.Min(6, failed.Count)).ToArray())
-                            : "返回数量不一致";
-                        errorMessage = string.Format(
-                            CultureInfo.InvariantCulture,
-                            "【删除重叠线/图形】未完整执行（计划 {0}，实际 {1}）：{2}；已回滚。",
-                            deleteHandles.Count, deleted.Count, detail);
-                        deleted = new List<string>();
-                        return false;
-                    }
+                        // Immediate post-delete verification matching V2 oc:chk
+                        for (int i = 0; i < erasedIds.Count; i++)
+                        {
+                            if (!erasedIds[i].IsErased)
+                            {
+                                localFailed.Add("LEFT|" + erasedHandles[i]);
+                            }
+                        }
 
-                    tr.Commit();
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    tr.Abort();
-                    PluginLog.Exception("Task07Dedup: delete transaction aborted", ex);
-                    errorMessage = "【删除重叠线/图形】删除事务失败并已回滚：" + ex.Message;
-                    deleted = new List<string>();
-                    return false;
-                }
+                        if (localFailed.Count > 0 || localDeleted.Count != deleteHandles.Count)
+                        {
+                            string detail = localFailed.Count > 0
+                                ? string.Join("；", localFailed.GetRange(0, Math.Min(6, localFailed.Count)).ToArray())
+                                : "返回数量不一致";
+                            throw new DedupRollbackException(string.Format(
+                                CultureInfo.InvariantCulture,
+                                "【删除重叠线/图形】未完整执行（计划 {0}，实际 {1}）：{2}；已回滚。",
+                                deleteHandles.Count, localDeleted.Count, detail));
+                        }
+                    });
+                deleted = localDeleted;
+                failed = localFailed;
+                return true;
+            }
+            catch (DedupRollbackException ex)
+            {
+                deleted = new List<string>();
+                failed = localFailed;
+                errorMessage = ex.Message;
+                return false;
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Exception("Task07Dedup: delete transaction aborted", ex);
+                deleted = new List<string>();
+                failed = localFailed;
+                errorMessage = "【删除重叠线/图形】删除事务失败并已回滚：" + ex.Message;
+                return false;
             }
         }
 

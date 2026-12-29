@@ -9,6 +9,7 @@ using Autodesk.AutoCAD.Geometry;
 using PureCS.Contracts;
 using PureCS.Core.Impurity;
 using PureCS.Infra.Cad;
+using PureCS.Tasks.Common;
 
 namespace PureCS.Tasks
 {
@@ -117,7 +118,7 @@ namespace PureCS.Tasks
 
                     if (!isDelete)
                     {
-                        cleanLtr = EnsureLayer(tr, lt, cleanLayer, true, true, true);
+                        cleanLtr = CadLayerOps.EnsureLayer(tr, lt, cleanLayer, true, true, true);
                         cleanLtr.Color = grayColor;
                         string fromLa;
                         string toLa;
@@ -209,7 +210,7 @@ namespace PureCS.Tasks
 
                     if (!string.IsNullOrEmpty(cleanOutputLayer))
                     {
-                        EnsureLayer(tr, lt, cleanOutputLayer, true, true, true);
+                        CadLayerOps.EnsureLayer(tr, lt, cleanOutputLayer, true, true, true);
                     }
 
                     if (checkKeepHandles != null && checkKeepHandles.Count > 0)
@@ -773,7 +774,7 @@ namespace PureCS.Tasks
             if (info == null) return false;
 
             string origLayer = string.IsNullOrEmpty(info.OriginalLayer) ? "0" : info.OriginalLayer;
-            LayerTableRecord targetLtr = EnsureLayer(tr, lt, origLayer, false, false, false);
+            LayerTableRecord targetLtr = CadLayerOps.EnsureLayer(tr, lt, origLayer, false, false, false);
             if (targetLtr != null)
             {
                 if (targetLtr.IsLocked)
@@ -901,14 +902,14 @@ namespace PureCS.Tasks
             string safe = string.IsNullOrEmpty(preferredSafeLayer) || !lt.Has(preferredSafeLayer)
                 ? "0"
                 : preferredSafeLayer;
-            LayerTableRecord safeLtr = EnsureLayer(tr, lt, safe, true, true, false);
+            LayerTableRecord safeLtr = CadLayerOps.EnsureLayer(tr, lt, safe, true, true, false);
             if (safeLtr != null)
             {
                 database.Clayer = safeLtr.ObjectId;
             }
             if (IsLayerCurrent(tr, database, avoidLayer))
             {
-                LayerTableRecord zeroLtr = EnsureLayer(tr, lt, "0", true, true, false);
+                LayerTableRecord zeroLtr = CadLayerOps.EnsureLayer(tr, lt, "0", true, true, false);
                 if (zeroLtr != null)
                 {
                     database.Clayer = zeroLtr.ObjectId;
@@ -987,38 +988,6 @@ namespace PureCS.Tasks
             {
                 PluginLog.Warn("Task08CleanImpurity: failed restoring clean layer state: " + ex.Message);
             }
-        }
-
-        // V2 Source: src/impurity_cleanup_cad_lisp_apply.py:210-217 (ensure layer helper)
-        private static LayerTableRecord EnsureLayer(
-            Transaction tr,
-            LayerTable lt,
-            string layerName,
-            bool thaw,
-            bool turnOn,
-            bool unlock)
-        {
-            LayerTableRecord ltr;
-            if (!lt.Has(layerName))
-            {
-                lt.UpgradeOpen();
-                ltr = new LayerTableRecord();
-                ltr.Name = layerName;
-                lt.Add(ltr);
-                tr.AddNewlyCreatedDBObject(ltr, true);
-            }
-            else
-            {
-                ltr = (LayerTableRecord)tr.GetObject(lt[layerName], OpenMode.ForRead);
-            }
-            if ((thaw && ltr.IsFrozen) || (turnOn && ltr.IsOff) || (unlock && ltr.IsLocked))
-            {
-                ltr.UpgradeOpen();
-                if (thaw && ltr.IsFrozen) ltr.IsFrozen = false;
-                if (turnOn && ltr.IsOff) ltr.IsOff = false;
-                if (unlock && ltr.IsLocked) ltr.IsLocked = false;
-            }
-            return ltr;
         }
 
         // V2 Source: src/impurity_cleanup_cad_lisp_apply.py:243-257 (ic:ensure-src-unlocked)

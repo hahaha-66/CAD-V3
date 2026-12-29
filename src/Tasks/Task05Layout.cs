@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Text;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
@@ -24,13 +23,6 @@ namespace PureCS.Tasks
     /// </summary>
     public static partial class Task05Layout
     {
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        private static extern int MessageBoxW(
-            IntPtr hWnd,
-            string lpText,
-            string lpCaption,
-            uint uType);
-
         public const string LAYOUT_PREP_LAYER = "_CAD插件排版临时层";
         public const double DEFAULT_LABEL_HEIGHT = OptionsAndPieces.DEFAULT_LABEL_HEIGHT;
 
@@ -255,7 +247,8 @@ namespace PureCS.Tasks
                     double innerH = rejectedList[0].InnerSize.Height > 0.0
                         ? rejectedList[0].InnerSize.Height
                         : normalized.BoardH;
-                    if (!PromptOversizedPiecesDialog(
+                    if (!PromptOversizedPiecesCommandLine(
+                        document.Editor,
                         rejectedList,
                         validCount,
                         normalized.BoardW,
@@ -387,8 +380,8 @@ namespace PureCS.Tasks
                         SysVarGuard.SetWorkingValue("DIMZIN", 0);
                         SysVarGuard.SetWorkingValue("PEDITACCEPT", 1);
 
-                        EnsureLayer(database, layoutLayer, 7);
-                        EnsureLayer(database, frameLayer, 7);
+                        CadLayerOps.EnsureLayer(database, layoutLayer, 7);
+                        CadLayerOps.EnsureLayer(database, frameLayer, 7);
 
                         return ApplyWithSelfHeal(
                             database, sourceScan, layout, planOptions, opts,
@@ -873,7 +866,8 @@ namespace PureCS.Tasks
         }
 
         // V2 Source: src/autocut_layout_align_common.py:164-205 (_prompt_oversized_pieces)
-        private static bool PromptOversizedPiecesDialog(
+        private static bool PromptOversizedPiecesCommandLine(
+            Editor editor,
             List<LayoutRejection> oversizedList,
             int validCount,
             double boardW,
@@ -881,18 +875,20 @@ namespace PureCS.Tasks
             double innerW,
             double innerH)
         {
+            if (editor == null)
+            {
+                PluginLog.Warn("Task05Layout: editor unavailable for oversized piece confirmation; canceling.");
+                return false;
+            }
+
             int cnt = oversizedList.Count;
             double iw = innerW > 0.0 ? innerW : boardW;
             double ih = innerH > 0.0 ? innerH : boardH;
             StringBuilder sb = new StringBuilder();
             sb.AppendFormat(
                 CultureInfo.InvariantCulture,
-                "【发现 {0} 个超板材图形，无法排入当前板材】\n\n",
-                cnt);
-            sb.AppendFormat(
-                CultureInfo.InvariantCulture,
-                "当前板材：{0:0}×{1:0} mm（可用内区 {2:0}×{3:0} mm）\n超板材件清单：\n",
-                boardW, boardH, iw, ih);
+                "【排版对齐】发现 {0} 个超板材图形，无法排入当前板材（{1:0}×{2:0} mm，可用内区 {3:0}×{4:0} mm）：\n",
+                cnt, boardW, boardH, iw, ih);
             int limit = Math.Min(12, cnt);
             for (int i = 0; i < limit; i++)
             {
@@ -920,46 +916,42 @@ namespace PureCS.Tasks
             }
             sb.AppendFormat(
                 CultureInfo.InvariantCulture,
-                "\n请选择处理方式：\n  • 【是】继续排版其余 {0} 个正常件，并把以上 {1} 个超板材件原样复制到末张板框右侧单独隔离（共 {2} 件零漏件）\n  • 【否】停止本次排版（图纸不修改，方便去参数设置改用更大板材或单独处理）",
-                validCount, cnt, validCount + cnt);
+                "处理方式：继续(Y)=排版其余 {0} 个正常件并将 {1} 个超板材件复制到末张板框右侧隔离；取消(N)=停止本次排版且不修改图纸。",
+                validCount, cnt);
 
             bool resumeTimer = PluginLog.HasRunTimer;
             PluginLog.StopRunTimer();
-            int res = 0;
+            bool confirmed = false;
             try
             {
-                IntPtr owner = IntPtr.Zero;
-                try
-                {
-                    if (Application.MainWindow != null)
-                    {
-                        owner = Application.MainWindow.Handle;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    PluginLog.Warn(
-                        "Task05Layout: unable to acquire AutoCAD main window handle: " +
-                        ex.Message);
-                    owner = IntPtr.Zero;
-                }
-                // MB_YESNO (0x4) | MB_ICONWARNING (0x30) | MB_TASKMODAL (0x2000)
-                uint flags = 0x00000004u | 0x00000030u | 0x00002000u;
-                res = MessageBoxW(owner, sb.ToString(), "CAD插件 — 超板材图形处理确认", flags);
+                PluginLog.CadMessage(editor, sb.ToString());
+                PromptKeywordOptions pko = new PromptKeywordOptions(
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        "\n【排版对齐】发现 {0} 个超板材图形，是否继续排版其余 {1} 个正常件？",
+                        cnt, validCount));
+                pko.Keywords.Add("Y", "Y", "继续(Y)");
+                pko.Keywords.Add("N", "N", "取消(N)");
+                pko.Keywords.Default = "N";
+                pko.AllowNone = true;
+
+                PromptResult pr = editor.GetKeywords(pko);
+                confirmed = (pr.Status == PromptStatus.OK &&
+                    string.Equals(pr.StringResult, "Y", StringComparison.OrdinalIgnoreCase));
             }
             catch (Exception ex)
             {
-                PluginLog.Warn("Task05Layout: oversized MessageBoxW failed: " + ex.Message);
+                PluginLog.Warn("Task05Layout: oversized command-line confirmation failed: " + ex.Message);
                 return false;
             }
             finally
             {
-                if (res == 6 && resumeTimer)
+                if (confirmed && resumeTimer)
                 {
                     PluginLog.StartRunTimer();
                 }
             }
-            return res == 6;
+            return confirmed;
         }
 
         // V2 Source: src/autocut_layout_align.py:131-520 (failure helper)

@@ -113,18 +113,20 @@ namespace PureCS.Tasks
                         else
                         {
                             pick.IgnoredReasons.Add(
-                                "LWPOLYLINE " + handle + ": unclosed contour");
+                                "多段线 " + handle + "：未闭合轮廓，已跳过");
                         }
                     }
                     else if (entity is Polyline2d)
                     {
                         pick.IgnoredReasons.Add(
-                            "POLYLINE " + handle +
-                            ": legacy heavy polyline (convert to LWPOLYLINE)");
+                            "二维多段线 " + handle +
+                            "：旧式重多段线，请先转换为轻量多段线(LWPOLYLINE)");
                     }
                     else if (entity is DBText || entity is MText ||
                              entity is AttributeReference || entity is BlockReference)
                     {
+                        // BlockReference 纳入文本候选列表，供后续 AppendBlockAttributeHandles
+                        // 提取图块属性(ATTRIB)文字作为零件编号，不作为闭合轮廓参与排版。
                         if (!seenT.ContainsKey(handle))
                         {
                             seenT[handle] = true;
@@ -136,7 +138,7 @@ namespace PureCS.Tasks
                     {
                         pick.IgnoredReasons.Add(
                             entity.GetType().Name + " " + handle +
-                            ": not a closed contour");
+                            "：不是闭合轮廓，已跳过");
                     }
                 }
                 tr.Commit();

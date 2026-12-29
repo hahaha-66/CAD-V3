@@ -534,6 +534,12 @@ $capabilityRules = @(
         Regex = [regex]'\bRegexOptions\.Compiled\b'
         Whitelist = @()
         Guidance = [regex]::Unescape('.NET 2.0 \u4E0B RegexOptions.Compiled \u4F1A\u89E6\u53D1 Reflection.Emit \u62D6\u6162\u51B7\u542F\u52A8\uFF0C\u7981\u6B62\u65B0\u589E')
+    },
+    @{
+        Name = "dup_ensure_layer"
+        Regex = [regex]'(?:private|public|internal|protected)?\s*(?:static\s+)?(?:ObjectId|void|bool|LayerTableRecord)\s+EnsureLayer\s*\('
+        Whitelist = @('^src/Tasks/Common/')
+        Guidance = [regex]::Unescape('\u8BF7\u7EDF\u4E00\u590D\u7528 src/Tasks/Common/CadLayerOps.EnsureLayer')
     }
 )
 
