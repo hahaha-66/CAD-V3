@@ -49,6 +49,7 @@ namespace PureCS.Ui
         private Panel _headerBar;
         private Panel _connDotPanel;
         private Label _titleLabel;
+        private Panel _connPillPanel;
         private Panel _dockSlot;
         private RoundedButton _dockLeftBtn;
         private RoundedButton _dockCenterBtn;
@@ -279,6 +280,10 @@ namespace PureCS.Ui
             _titleLabel.TextAlign = ContentAlignment.MiddleLeft;
             _titleLabel.AutoEllipsis = true;
 
+            _connPillPanel = new Panel();
+            _connPillPanel.Paint += OnConnPillPaint;
+            Win32WindowHelper.EnableDoubleBuffer(_connPillPanel);
+
             _dockSlot = new Panel();
             _dockSlot.Paint += OnSegSlotPaint;
             Win32WindowHelper.EnableDoubleBuffer(_dockSlot);
@@ -301,9 +306,10 @@ namespace PureCS.Ui
             _toolTip.SetToolTip(_themeToggleBtn, "切换浅色/深色主题");
             _toolTip.SetToolTip(_connDotPanel, _cadStatusText);
             _toolTip.SetToolTip(_titleLabel, _displayTitle + " · " + _cadStatusText);
+            _toolTip.SetToolTip(_connPillPanel, _cadStatusText);
 
             _headerBar.Controls.AddRange(new Control[] {
-                _connDotPanel, _titleLabel, _dockSlot, _themeToggleBtn
+                _connDotPanel, _titleLabel, _connPillPanel, _dockSlot, _themeToggleBtn
             });
 
             _headerDivider = new Panel();
@@ -324,11 +330,13 @@ namespace PureCS.Ui
 
             _tabCutBtn = new RoundedButton();
             _tabCutBtn.Text = "轮廓切割";
+            _tabCutBtn.IconName = "cut";
             _tabCutBtn.CornerRadius = S(6);
             _tabCutBtn.Click += delegate { SwitchPage(PAGE_CUT); };
 
             _tabJdpaintBtn = new RoundedButton();
             _tabJdpaintBtn.Text = "精雕刀路";
+            _tabJdpaintBtn.IconName = "samecolor";
             _tabJdpaintBtn.CornerRadius = S(6);
             _tabJdpaintBtn.Click += delegate { SwitchPage(PAGE_SAMECOLOR); };
 
@@ -349,11 +357,11 @@ namespace PureCS.Ui
             Win32WindowHelper.EnableDoubleBuffer(_bottomBar);
 
             _settingsBtn = MakeCompactBtn("设置", delegate { OpenSettingsByKey("general.pick"); });
-            _settingsBtn.Variant = UiButtonVariant.Ghost;
+            _settingsBtn.IconName = "settings";
             _logBtn = MakeCompactBtn("日志", delegate { OpenLogViewer(false); });
-            _logBtn.Variant = UiButtonVariant.Ghost;
+            _logBtn.IconName = "log";
             _advisorBtn = MakeCompactBtn("排错", delegate { OpenFaultAdvisor(); });
-            _advisorBtn.Variant = UiButtonVariant.Ghost;
+            _advisorBtn.IconName = "advisor";
 
             _cancelBtn = new RoundedButton();
             _cancelBtn.Text = "取消 (Esc)";
@@ -577,7 +585,10 @@ namespace PureCS.Ui
             }
             _toolTip.SetToolTip(_connDotPanel, _cadStatusText);
             _toolTip.SetToolTip(_titleLabel, _displayTitle + " · " + _cadStatusText);
+            _toolTip.SetToolTip(_connPillPanel, _cadStatusText);
             _connDotPanel.Invalidate();
+            _connPillPanel.Invalidate();
+            LayoutHeaderBar();
         }
 
         public void SetTaskRunning(string taskId, int progressPercent, string message)
@@ -639,7 +650,7 @@ namespace PureCS.Ui
                 return;
             }
             _lastFaultAdvice = advice;
-            _advisorBtn.Variant = (advice != null) ? UiButtonVariant.Soft : UiButtonVariant.Ghost;
+            _advisorBtn.Variant = (advice != null) ? UiButtonVariant.Soft : UiButtonVariant.Secondary;
             _advisorBtn.ApplyTheme(_pal);
             if (showImmediately && advice != null)
             {
@@ -949,12 +960,15 @@ namespace PureCS.Ui
                 {
                     BackColor = _pal.Bg;
 
-                    _headerBar.BackColor = _pal.Bg;
-                    _connDotPanel.BackColor = _pal.Bg;
+                    _headerBar.BackColor = _pal.HeadBg;
+                    _connDotPanel.BackColor = _pal.HeadBg;
                     _connDotPanel.Invalidate();
-                    _titleLabel.BackColor = _pal.Bg;
+                    _titleLabel.BackColor = _pal.HeadBg;
                     _titleLabel.ForeColor = _pal.HeadFg;
-                    _headerDivider.Visible = false;
+                    _connPillPanel.BackColor = _pal.HeadBg;
+                    _connPillPanel.Invalidate();
+                    _headerDivider.BackColor = _pal.Divider;
+                    _headerDivider.Visible = true;
 
                     _dockSlot.BackColor = _pal.SegBg;
                     _dockSlot.Invalidate();
@@ -962,7 +976,7 @@ namespace PureCS.Ui
                     _themeToggleBtn.ApplyTheme(_pal);
                     UpdateDockButtonVisuals();
 
-                    _tabBar.BackColor = _pal.Bg;
+                    _tabBar.BackColor = _pal.HeadBg;
                     _tabSlot.BackColor = _pal.SegBg;
                     _tabSlot.Invalidate();
                     _tabDivider.Visible = false;
@@ -977,7 +991,7 @@ namespace PureCS.Ui
                     _bottomStatusLabel.BackColor = _pal.RailBg;
                     _settingsBtn.ApplyTheme(_pal);
                     _logBtn.ApplyTheme(_pal);
-                    _advisorBtn.Variant = (_lastFaultAdvice != null) ? UiButtonVariant.Soft : UiButtonVariant.Ghost;
+                    _advisorBtn.Variant = (_lastFaultAdvice != null) ? UiButtonVariant.Soft : UiButtonVariant.Secondary;
                     _advisorBtn.ApplyTheme(_pal);
                     _cancelBtn.ApplyTheme(_pal);
 

@@ -29,6 +29,7 @@ namespace PureCS.Ui
         private int _cornerRadius = 6;
         private string _iconName = "";
         private int _iconSize = 14;
+        private bool _showActiveUnderline;
         private bool _hovered;
         private bool _pressed;
 
@@ -104,6 +105,19 @@ namespace PureCS.Ui
             }
         }
 
+        public bool ShowActiveUnderline
+        {
+            get { return _showActiveUnderline; }
+            set
+            {
+                if (_showActiveUnderline != value)
+                {
+                    _showActiveUnderline = value;
+                    Invalidate();
+                }
+            }
+        }
+
         public void ApplyTheme(ThemePalette pal)
         {
             _pal = pal != null ? pal : ThemePalette.Current;
@@ -156,8 +170,8 @@ namespace PureCS.Ui
             if (_variant == UiButtonVariant.SegActive)
             {
                 bg = _pressed ? pal.CardPress : pal.SegActiveBg;
-                border = pal.CardBorder;
-                fg = pal.SegActiveFg;
+                border = pal.IsDark ? pal.BorderStrong : pal.CardBorder;
+                fg = _showActiveUnderline ? pal.SegActiveFg : pal.Text;
                 return;
             }
 
@@ -304,13 +318,17 @@ namespace PureCS.Ui
 
                 if (hasIcon)
                 {
-                    int gap = txt.Length > 0 ? 5 : 0;
+                    int padH = Width < 64 ? 4 : 6;
+                    int gap = txt.Length > 0 ? (Width < 80 ? 3 : 4) : 0;
+                    TextFormatFlags measureFlags = TextFormatFlags.VerticalCenter |
+                        TextFormatFlags.SingleLine |
+                        TextFormatFlags.NoPadding;
                     Size txtSize = txt.Length > 0
-                        ? TextRenderer.MeasureText(g, txt, Font, new Size(Math.Max(1, Width - _iconSize - gap - 8), Height), flags)
+                        ? TextRenderer.MeasureText(g, txt, Font, new Size(int.MaxValue, Height), measureFlags)
                         : Size.Empty;
                     int contentW = _iconSize + gap + txtSize.Width;
                     int startX = (Width - contentW) / 2;
-                    if (startX < 6) startX = 6;
+                    if (startX < padH) startX = padH;
 
                     float iconCx = startX + _iconSize * 0.5f;
                     float iconCy = Height * 0.5f + pressOffsetY;
@@ -318,10 +336,11 @@ namespace PureCS.Ui
 
                     if (txt.Length > 0)
                     {
+                        int textX = startX + _iconSize + gap;
                         Rectangle textRect = new Rectangle(
-                            startX + _iconSize + gap,
+                            textX,
                             pressOffsetY,
-                            Math.Max(4, Width - (startX + _iconSize + gap) - 6),
+                            Math.Max(4, Width - textX - padH),
                             Math.Max(1, Height - pressOffsetY));
                         TextRenderer.DrawText(g, txt, Font, textRect, fg, flags | TextFormatFlags.Left);
                     }
@@ -330,6 +349,17 @@ namespace PureCS.Ui
                 {
                     Rectangle textRect = new Rectangle(4, pressOffsetY, Math.Max(4, Width - 8), Math.Max(1, Height - pressOffsetY));
                     TextRenderer.DrawText(g, txt, Font, textRect, fg, flags | TextFormatFlags.HorizontalCenter);
+                }
+
+                if (_variant == UiButtonVariant.SegActive && _showActiveUnderline && Enabled && Width > 16 && Height > 10)
+                {
+                    int inset = Math.Max(10, Width / 6);
+                    int barW = Width - inset * 2;
+                    if (barW >= 8)
+                    {
+                        Rectangle barRect = new Rectangle(inset, Height - 3, barW, 2);
+                        UiDrawHelper.FillRoundedRect(g, pal.BrandBlue, barRect, 1);
+                    }
                 }
             }
             finally

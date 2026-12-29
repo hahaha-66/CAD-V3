@@ -115,9 +115,13 @@ namespace PureCS.Ui.Jdpaint
         private Point _dragStartWindow = Point.Empty;
         private int? _savedX = null;
         private int? _savedY = null;
-        private Color _statusDotColor = Color.Green;
+        private Color _statusDotColor = Color.Empty;
         private Color _statusBarBg = Color.Empty;
         private Color _statusBarBorder = Color.Empty;
+        private Color _chipBg = Color.Empty;
+        private Color _chipBorder = Color.Empty;
+        private Color _chipFg = Color.Empty;
+        private string _statusBarText = "就绪";
         private string _triggerChipText = "Alt+左键";
         private Font _keyCapFont;
         private string _lastChoiceTip = null;
@@ -271,8 +275,8 @@ namespace PureCS.Ui.Jdpaint
             _gripIcon.Paint += delegate(object s, PaintEventArgs e)
             {
                 Graphics g = e.Graphics;
-                g.Clear(_pal.CardBg);
-                Color gripBg = _pal.CardBg;
+                g.Clear(_pal.HeadBg);
+                Color gripBg = _pal.HeadBg;
                 Color gripFg = _pal.Muted;
                 if (_gripHovered)
                 {
@@ -299,6 +303,8 @@ namespace PureCS.Ui.Jdpaint
             _collapsedBadgeLabel.AutoEllipsis = true;
             _collapsedBadgeLabel.Visible = false;
             _collapsedBadgeLabel.Cursor = Cursors.SizeAll;
+            _collapsedBadgeLabel.Paint += OnCollapsedBadgePaint;
+            Win32WindowHelper.EnableDoubleBuffer(_collapsedBadgeLabel);
 
             _closeBtn = new RoundedButton();
             _closeBtn.Text = "×";
@@ -382,6 +388,7 @@ namespace PureCS.Ui.Jdpaint
             _statusLabel.Width = S(60);
             _statusLabel.Text = "就绪";
             _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
+            _statusLabel.Visible = false;
             _statusLabel.Cursor = Cursors.SizeAll;
 
             _triggerLabel = new Label();
@@ -423,74 +430,127 @@ namespace PureCS.Ui.Jdpaint
             _selectorRow.MouseWheel += OnBarMouseWheel;
         }
 
+        private static void DrawCapsuleBadge(Graphics g, Rectangle bounds, string text, Font font, Color bg, Color border, Color fg)
+        {
+            int radius = Math.Max(2, bounds.Height / 2);
+            Rectangle drawRect = new Rectangle(bounds.X, bounds.Y, Math.Max(1, bounds.Width - 1), Math.Max(1, bounds.Height - 1));
+            UiDrawHelper.FillRoundedRect(g, bg, drawRect, radius);
+            UiDrawHelper.DrawRoundedRect(g, border, drawRect, radius, 1.0f);
+            TextRenderer.DrawText(g, text, font, bounds, fg,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+        }
+
         private void OnHeaderPanelPaint(object sender, PaintEventArgs e)
         {
-            if (!_collapsed) return;
             Graphics g = e.Graphics;
+            if (!_collapsed)
+            {
+                using (Pen divPen = new Pen(_pal.Divider, 1.0f))
+                    g.DrawLine(divPen, 0, Math.Max(0, _headerPanel.Height - 1), _headerPanel.Width - 1, Math.Max(0, _headerPanel.Height - 1));
+                return;
+            }
             SmoothingMode oldS = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             try
             {
-                // 6px status indicator dot visible in collapsed header
+                Color dotColor = _statusDotColor.IsEmpty ? _pal.Success : _statusDotColor;
                 int dotD = S(6);
-                int dotX = S(22);
-                int dotY = (_headerPanel.Height - dotD) / 2;
-                using (SolidBrush db = new SolidBrush(_statusDotColor))
-                {
-                    g.FillEllipse(db, dotX, dotY, dotD, dotD);
-                }
+                using (SolidBrush db = new SolidBrush(dotColor))
+                    g.FillEllipse(db, S(22), (_headerPanel.Height - dotD) / 2, dotD, dotD);
             }
-            finally
+            finally { g.SmoothingMode = oldS; }
+        }
+
+        private void OnCollapsedBadgePaint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(_pal.HeadBg);
+            string badgeTxt = (_collapsedBadgeLabel.Text ?? "").Trim();
+            if (badgeTxt.Length == 0 || _collapsedBadgeLabel.Width <= S(8) || _collapsedBadgeLabel.Height <= S(8)) return;
+            SmoothingMode oldS = g.SmoothingMode;
+            PixelOffsetMode oldP = g.PixelOffsetMode;
+            System.Drawing.Text.TextRenderingHint oldT = g.TextRenderingHint;
+            UiDrawHelper.ConfigureHighQuality(g);
+            try
             {
-                g.SmoothingMode = oldS;
+                Size txtSz = TextRenderer.MeasureText(g, badgeTxt, _collapsedBadgeLabel.Font, new Size(_collapsedBadgeLabel.Width, _collapsedBadgeLabel.Height), TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                int pillW = Math.Min(Math.Max(S(16), _collapsedBadgeLabel.Width - 1), Math.Max(S(24), txtSz.Width + S(12)));
+                int pillH = Math.Min(Math.Max(S(14), _collapsedBadgeLabel.Height - S(4)), Math.Max(S(16), txtSz.Height + S(4)));
+                Rectangle pillRect = new Rectangle(Math.Max(0, _collapsedBadgeLabel.Width - 1 - pillW), (_collapsedBadgeLabel.Height - pillH) / 2, pillW, pillH);
+                DrawCapsuleBadge(g, pillRect, badgeTxt, _collapsedBadgeLabel.Font, _pal.QChipBg, _pal.QChipBorder, _pal.QChipFg);
             }
+            finally { g.SmoothingMode = oldS; g.PixelOffsetMode = oldP; g.TextRenderingHint = oldT; }
         }
 
         private void OnStatusBarPaint(object sender, PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            Color statusBg = !_statusBarBg.IsEmpty
-                ? _statusBarBg
-                : (_pal.IsDark ? _pal.SurfaceAlt : _pal.AccentSoft);
+            Color statusBg = !_statusBarBg.IsEmpty ? _statusBarBg : _pal.SurfaceAlt;
             Color statusBd = !_statusBarBorder.IsEmpty ? _statusBarBorder : _pal.CardBorder;
-            g.Clear(_pal.CardBg);
+            Color dotColor = _statusDotColor.IsEmpty ? _pal.Success : _statusDotColor;
+            Color chipBg = !_chipBg.IsEmpty ? _chipBg : _pal.QChipBg;
+            Color chipBd = !_chipBorder.IsEmpty ? _chipBorder : _pal.QChipBorder;
+            Color chipFg = !_chipFg.IsEmpty ? _chipFg : _pal.QChipFg;
+
+            g.Clear(_pal.Bg);
+            SmoothingMode oldS = g.SmoothingMode;
+            PixelOffsetMode oldP = g.PixelOffsetMode;
+            System.Drawing.Text.TextRenderingHint oldT = g.TextRenderingHint;
             UiDrawHelper.ConfigureHighQuality(g);
-            Rectangle r = new Rectangle(0, 0, Math.Max(1, _statusBar.Width - 1), Math.Max(1, _statusBar.Height - 1));
-            UiDrawHelper.FillRoundedRect(g, statusBg, r, S(6));
-            UiDrawHelper.DrawRoundedRect(g, statusBd, r, S(6), 1.0f);
-
-            int dotD = S(6);
-            int dotX = S(7);
-            int dotY = (_statusBar.Height - dotD) / 2;
-            using (SolidBrush db = new SolidBrush(_statusDotColor))
+            try
             {
-                g.FillEllipse(db, dotX, dotY, dotD, dotD);
-            }
+                Rectangle r = new Rectangle(0, 0, Math.Max(1, _statusBar.Width - 1), Math.Max(1, _statusBar.Height - 1));
+                int statusRadius = Math.Max(2, (_statusBar.Height - 2) / 2);
+                UiDrawHelper.FillRoundedRect(g, statusBg, r, statusRadius);
+                UiDrawHelper.DrawRoundedRect(g, statusBd, r, statusRadius, 1.0f);
 
-            // Right-side shortcut KeyCap with strict space check so it never truncates
-            string capTxt = _triggerChipText ?? "";
-            if (capTxt.Length > 0)
-            {
-                Font capFont = _keyCapFont != null ? _keyCapFont : _triggerLabel.Font;
-                int minH = Math.Min(S(18), Math.Max(12, _statusBar.Height - S(6)));
-                Size capSz = UiDrawHelper.MeasureKeyCap(g, capTxt, capFont, S(5), minH);
-                int leftLimit = _statusLabel.Right + S(6);
-                int rightEdge = _statusBar.Width - S(5);
-                if (rightEdge - leftLimit >= capSz.Width)
+                int dotD = S(6);
+                int dotX = S(8);
+                using (SolidBrush db = new SolidBrush(dotColor))
+                    g.FillEllipse(db, dotX, (_statusBar.Height - dotD) / 2, dotD, dotD);
+
+                TextFormatFlags mFlags = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
+                string stTxt = _statusBarText ?? "";
+                int stX = dotX + dotD + S(5);
+                Size stSz = TextRenderer.MeasureText(g, stTxt, _statusLabel.Font, new Size(200, _statusBar.Height), mFlags);
+                int stRightLimit = _statusBar.Width - S(8);
+                string capTxt = _triggerChipText ?? "";
+                if (capTxt.Length > 0)
                 {
-                    int capH = Math.Min(Math.Max(12, _statusBar.Height - S(6)), capSz.Height);
-                    Rectangle capRect = new Rectangle(rightEdge - capSz.Width, (_statusBar.Height - capH) / 2, capSz.Width, capH);
-                    UiDrawHelper.DrawKeyCap(g, capTxt, capFont, capRect, _pal);
+                    Font capFont = _keyCapFont != null ? _keyCapFont : _triggerLabel.Font;
+                    Size capSz = TextRenderer.MeasureText(g, capTxt, capFont, new Size(200, _statusBar.Height), mFlags);
+                    int capW = capSz.Width + S(12);
+                    int capH = Math.Min(Math.Max(S(14), _statusBar.Height - S(6)), Math.Max(S(16), capSz.Height + S(4)));
+                    int leftLimit = stX + Math.Min(stSz.Width, S(56)) + S(6);
+                    int rightEdge = _statusBar.Width - S(4);
+                    if (rightEdge - leftLimit >= capW)
+                    {
+                        Rectangle capRect = new Rectangle(rightEdge - capW, (_statusBar.Height - capH) / 2, capW, capH);
+                        DrawCapsuleBadge(g, capRect, capTxt, capFont, chipBg, chipBd, chipFg);
+                        stRightLimit = capRect.X - S(4);
+                    }
                 }
+                if (stTxt.Length > 0 && stRightLimit > stX + S(8))
+                    TextRenderer.DrawText(g, stTxt, _statusLabel.Font, new Rectangle(stX, 0, stRightLimit - stX, _statusBar.Height), dotColor,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
             }
+            finally { g.SmoothingMode = oldS; g.PixelOffsetMode = oldP; g.TextRenderingHint = oldT; }
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            using (SolidBrush bgBr = new SolidBrush(_pal.CardBg))
+            using (SolidBrush headBr = new SolidBrush(_pal.HeadBg))
+                g.FillRectangle(headBr, ClientRectangle);
+            if (!_collapsed && _headerPanel != null && Height > _headerPanel.Bottom)
             {
-                g.FillRectangle(bgBr, ClientRectangle);
+                using (SolidBrush bodyBr = new SolidBrush(_pal.Bg))
+                    g.FillRectangle(bodyBr, 0, _headerPanel.Bottom, Width, Height - _headerPanel.Bottom);
+                if (Width > 2)
+                {
+                    using (Pen divPen = new Pen(_pal.Divider, 1.0f))
+                        g.DrawLine(divPen, 1, Math.Max(1, _headerPanel.Bottom - 1), Width - 2, Math.Max(1, _headerPanel.Bottom - 1));
+                }
             }
             if (Width <= 1 || Height <= 1) return;
 
@@ -650,8 +710,9 @@ namespace PureCS.Ui.Jdpaint
             {
                 int titleW = S((ThemePalette.ActiveFontScale == ThemePalette.FONT_SCALE_XLARGE) ? 74 : ((ThemePalette.ActiveFontScale == ThemePalette.FONT_SCALE_STANDARD) ? 60 : 66));
                 _titleLabel.SetBounds(S(31), 0, titleW, hdrH);
-                int badgeX = _titleLabel.Right + S(2);
+                int badgeX = _titleLabel.Right + S(4);
                 _collapsedBadgeLabel.SetBounds(badgeX, 0, Math.Max(S(24), _collapseBtn.Left - badgeX - S(4)), hdrH);
+                _collapsedBadgeLabel.Invalidate();
             }
             else
             {
@@ -873,56 +934,36 @@ namespace PureCS.Ui.Jdpaint
 
         private void UpdateTriggerVisuals()
         {
-            string statusText;
-            Color statusFg;
-            string triggerText;
-            Color statusBg;
-            Color statusBd;
             if (!_triggerEnabled)
             {
-                statusText = "未开启";
-                statusFg = _pal.Muted;
-                triggerText = "仅手动";
-                statusBg = _pal.IsDark ? _pal.SurfaceAlt : _pal.AccentSoft;
-                statusBd = _pal.CardBorder;
+                _statusBarText = "未开启"; _statusDotColor = _pal.Muted; _triggerChipText = "仅手动";
+                _statusBarBg = _pal.SurfaceAlt; _statusBarBorder = _pal.CardBorder;
+                _chipBg = _pal.NumBg; _chipBorder = _pal.NumBorder; _chipFg = _pal.Muted;
             }
             else if (_triggerPaused)
             {
-                statusText = "已暂停";
-                statusFg = _pal.Warning;
-                triggerText = _triggerKey + "+左键";
-                statusBg = _pal.IsDark ? _pal.SurfaceAlt : _pal.WarningSoft;
-                statusBd = _pal.WarningBorder;
+                _statusBarText = "已暂停"; _statusDotColor = _pal.Warning; _triggerChipText = _triggerKey + "+左键";
+                _statusBarBg = _pal.IsDark ? _pal.SurfaceAlt : _pal.WarningSoft; _statusBarBorder = _pal.WarningBorder;
+                _chipBg = _pal.NumBg; _chipBorder = _pal.NumBorder; _chipFg = _pal.Muted;
             }
             else if (IsVisualDirectActive())
             {
-                statusText = "直点中";
-                statusFg = _pal.BrandBlue;
-                triggerText = "左键直点";
-                statusBg = _pal.BrandBlueSoft;
-                statusBd = _pal.BrandBlueBorder;
+                _statusBarText = "直点中"; _statusDotColor = _pal.BrandBlue; _triggerChipText = "左键直点";
+                _statusBarBg = _pal.BrandBlueSoft; _statusBarBorder = _pal.BrandBlueBorder;
+                _chipBg = _pal.QChipHoverBg; _chipBorder = _pal.BrandBlue; _chipFg = _pal.BrandBlue;
             }
             else
             {
-                statusText = "就绪";
-                statusFg = _pal.Success;
-                triggerText = _triggerKey + "+左键";
-                statusBg = _pal.IsDark ? _pal.SurfaceAlt : _pal.AccentSoft;
-                statusBd = _pal.CardBorder;
+                _statusBarText = "就绪"; _statusDotColor = _pal.Success; _triggerChipText = _triggerKey + "+左键";
+                _statusBarBg = _pal.SurfaceAlt; _statusBarBorder = _pal.CardBorder;
+                _chipBg = _pal.QChipBg; _chipBorder = _pal.QChipBorder; _chipFg = _pal.QChipFg;
             }
 
-            _statusDotColor = statusFg;
-            _statusBarBg = statusBg;
-            _statusBarBorder = statusBd;
-            _triggerChipText = triggerText;
-            _statusBar.BackColor = _pal.CardBg;
-            _statusLabel.BackColor = statusBg;
-            _statusLabel.Text = statusText;
-            _statusLabel.ForeColor = statusFg;
-            _triggerLabel.BackColor = statusBg;
-            _triggerLabel.Text = triggerText;
-            _triggerLabel.ForeColor = statusFg;
+            _statusBar.BackColor = _pal.Bg;
+            _statusLabel.BackColor = _statusBarBg; _statusLabel.Text = _statusBarText; _statusLabel.ForeColor = _statusDotColor;
+            _triggerLabel.BackColor = _statusBarBg; _triggerLabel.Text = _triggerChipText; _triggerLabel.ForeColor = _statusDotColor;
             _headerPanel.Invalidate();
+            _collapsedBadgeLabel.Invalidate();
             _statusBar.Invalidate();
             Invalidate();
         }
@@ -967,12 +1008,12 @@ namespace PureCS.Ui.Jdpaint
             _themeDirty = false;
             _pal = palette != null ? palette : ThemePalette.Current;
 
-            BackColor = _pal.CardBg;
+            BackColor = _pal.HeadBg;
             int targetW = S(GetTierCardWidth());
             if (Width != targetW) Width = targetW;
-            _headerPanel.BackColor = _pal.CardBg;
+            _headerPanel.BackColor = _pal.HeadBg;
             _headerPanel.Height = S(GetTierCollapsedHeight() - 6);
-            _gripIcon.BackColor = _pal.CardBg;
+            _gripIcon.BackColor = _pal.HeadBg;
             _gripIcon.Invalidate();
 
             string sMode = ThemePalette.ActiveFontScale;
@@ -981,19 +1022,20 @@ namespace PureCS.Ui.Jdpaint
 
             LayoutHeaderControls();
 
-            _titleLabel.BackColor = _pal.CardBg;
+            _titleLabel.BackColor = _pal.HeadBg;
             _titleLabel.ForeColor = _pal.Text;
             _titleLabel.Font = ThemePalette.CreateSizedFont(basePt + 0.2f, FontStyle.Bold);
-            _collapsedBadgeLabel.BackColor = _pal.CardBg;
-            _collapsedBadgeLabel.ForeColor = _pal.Accent;
-            _collapsedBadgeLabel.Font = ThemePalette.CreateSizedFont(basePt - 0.6f, FontStyle.Regular);
+            _collapsedBadgeLabel.BackColor = _pal.HeadBg;
+            _collapsedBadgeLabel.ForeColor = _pal.QChipFg;
+            _collapsedBadgeLabel.Font = ThemePalette.CreateSizedFont(Math.Max(7.8f, basePt - 0.8f), FontStyle.Bold);
 
             _collapseBtn.ApplyTheme(_pal);
             _closeBtn.Font = ThemePalette.CreateSizedFont(basePt + 0.6f, FontStyle.Bold);
             _closeBtn.ApplyTheme(_pal);
 
-            _bodyPanel.BackColor = _pal.CardBg;
-            _selectorRow.BackColor = _pal.CardBg;
+            _bodyPanel.BackColor = _pal.Bg;
+            _selectorRow.BackColor = _pal.Bg;
+            _statusBar.BackColor = _pal.Bg;
             _templateCombo.Font = ThemePalette.CreateSizedFont(basePt, FontStyle.Regular);
             _templateCombo.ItemHeight = S((sMode == ThemePalette.FONT_SCALE_XLARGE) ? 26 : 22);
             _templateCombo.ApplyTheme(_pal);
@@ -1008,7 +1050,7 @@ namespace PureCS.Ui.Jdpaint
 
             _statusLabel.Font = ThemePalette.CreateSizedFont(basePt - 0.4f, FontStyle.Regular);
             _triggerLabel.Font = ThemePalette.CreateSizedFont(basePt - 0.4f, FontStyle.Bold);
-            _keyCapFont = ThemePalette.CreateSizedFont(Math.Max(7.8f, basePt - 0.8f), FontStyle.Regular);
+            _keyCapFont = ThemePalette.CreateSizedFont(Math.Max(7.8f, basePt - 0.8f), FontStyle.Bold);
             UpdateTriggerVisuals();
             Invalidate();
         }

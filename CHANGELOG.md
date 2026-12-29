@@ -9,6 +9,7 @@
 - **阶段 3a（设置窗胶囊开关与导航键盘流）**：`ModernCheckBox.ToggleStyle` 胶囊开关（保留 `CheckBox` 兼容）接入设置窗主开关；`SettingsForm` 左导航新增 3px 高亮竖条、搜索无结果空态及 `Ctrl+F`/`Alt+Up`/`Alt+Down` 键盘导航；`SideRail` 补齐聚焦环与键盘切页。
 - **阶段 3b（精雕方案编辑器卡片化与键盘流）**：`JdpaintSchemeEditorForm` 全部 5 Tab 统一 `SurfaceCard` 分组卡片体系与顶部圆角状态胶囊，新增 `Ctrl+S`/`Esc`/`Ctrl+Tab` 键盘流。
 - **阶段 4（日志/异常/快捷参数/弹窗/提示条精修）**：`LogViewerForm` 胶囊级别筛选与标题行微提粗；`FaultAdvisorForm` 异常项卡片语义色条、圆角代码徽标、纯 GDI+ 矢量圆徽，并修复按钮获焦按 `Enter` 误关窗；`QuickParamDialog` 标题分割线、预设实时联动与 3 字段排版卡片；`ThemedMessageDialog` 顶部 2px 语义强调线与默认按钮显式聚焦；`InlineBanner` 左侧 3px 语义强调竖条与关闭按钮悬停细框。
+- **V2 视觉语言统一与立体提质**：主窗升级为四层立体色阶（浅色 Cool Slate Studio / 暗色 Deep Graphite Studio），顶栏补齐品牌蓝标与 CAD 连接状态胶囊，双主 Tab 配图标与底部 2px 蓝条，底栏精简图标三键；CAD 首页升级为 8 张独立圆角任务卡（`CadTaskCardControl` + 全圆角胶囊下拉 + 无缝 0 重叠内联展开）；精雕首页（`JdpaintTaskCardControl` 独立分卡 + 模板区一体衔接）与精雕悬浮条（标题栏/正文分层 + 全圆角状态/热键胶囊）同步对齐同一套 V2 视觉语言。
 
 ### 下一步待办
 - 完成本机交互实测与 Windows XP SP3 端到端实测验收后再同号转正封版。

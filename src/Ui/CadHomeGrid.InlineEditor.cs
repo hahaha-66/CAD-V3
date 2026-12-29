@@ -27,7 +27,6 @@ namespace PureCS.Ui
         private Dictionary<string, object> _inlineSettings = SettingsSchema.DefaultGuiSettings();
         private string _expandedTaskId = null;
         private Panel _inlinePanel;
-        private bool _inlineHasBottomDivider = true;
         private Label _inlineErrorLabel;
 
         // Inset / Cut controls (no preset buttons)
@@ -149,58 +148,95 @@ namespace PureCS.Ui
             return CommitInlineValues(_expandedTaskId, out errorMessage);
         }
 
+        private Color GetInlineSurfaceColor()
+        {
+            return _pal.IsDark
+                ? Color.FromArgb(0x17, 0x20, 0x30)
+                : Color.FromArgb(0xF8, 0xFA, 0xFE);
+        }
+
         private void EnsureInlinePanelBuilt()
         {
             if (_inlinePanel != null && !_inlinePanel.IsDisposed) return;
             _inlinePanel = new Panel();
-            _inlinePanel.BackColor = _pal.RailBg;
+            _inlinePanel.BackColor = _pal.Bg;
             _inlinePanel.Visible = false;
             _inlinePanel.Paint += OnInlinePanelPaint;
             _inlinePanel.Resize += delegate { LayoutInlineEditorControls(); };
             _inlinePanel.MouseWheel += OnChildMouseWheel;
             Win32WindowHelper.EnableDoubleBuffer(_inlinePanel);
-            if (_coreGroupCard != null && !_coreGroupCard.IsDisposed)
-            {
-                _coreGroupCard.Controls.Add(_inlinePanel);
-            }
-            else
-            {
-                _scrollHost.Controls.Add(_inlinePanel);
-            }
+            _scrollHost.Controls.Add(_inlinePanel);
         }
 
         private void OnInlinePanelPaint(object sender, PaintEventArgs e)
         {
             if (_inlinePanel == null || _inlinePanel.IsDisposed) return;
             Graphics g = e.Graphics;
-            using (SolidBrush br = new SolidBrush(_pal.RailBg))
+            ThemePalette pal = _pal;
+            using (SolidBrush bgBr = new SolidBrush(pal.Bg))
             {
-                g.FillRectangle(br, _inlinePanel.ClientRectangle);
+                g.FillRectangle(bgBr, _inlinePanel.ClientRectangle);
             }
-            using (Pen pen = new Pen(_pal.Divider, 1.0f))
+            int w = _inlinePanel.Width;
+            int h = _inlinePanel.Height;
+            if (w <= 4 || h <= 4) return;
+
+            int r = S(8);
+            int bodyW = Math.Max(1, w - 1);
+            int bodyH = Math.Max(1, h - 3);
+            Rectangle shadowRect = new Rectangle(0, 2, bodyW, bodyH);
+            Rectangle bodyRect = new Rectangle(0, 0, bodyW, bodyH);
+            Color surfColor = GetInlineSurfaceColor();
+            Color topSepColor = pal.IsDark
+                ? Color.FromArgb(0x2A, 0x3A, 0x54)
+                : Color.FromArgb(0xDC, 0xE7, 0xF7);
+
+            SmoothingMode oldSmooth = g.SmoothingMode;
+            PixelOffsetMode oldPixel = g.PixelOffsetMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            try
             {
-                g.DrawLine(pen, 0, 0, _inlinePanel.Width - 1, 0);
-                if (_inlineHasBottomDivider && _inlinePanel.Height > 1)
+                // 2px bottom hard shadow matching standalone card
+                using (GraphicsPath shadowPath = CadTaskCardControl.CreateBottomRoundedPath(shadowRect, r, true))
+                using (SolidBrush shadowBr = new SolidBrush(pal.CardShadow))
                 {
-                    g.DrawLine(pen, 0, _inlinePanel.Height - 1, _inlinePanel.Width - 1, _inlinePanel.Height - 1);
+                    g.FillPath(shadowBr, shadowPath);
+                }
+
+                // Soft expanded surface (flat top, rounded bottom)
+                using (GraphicsPath fillPath = CadTaskCardControl.CreateBottomRoundedPath(bodyRect, r, true))
+                using (SolidBrush fillBr = new SolidBrush(surfColor))
+                {
+                    g.FillPath(fillBr, fillPath);
+                }
+
+                // Left / bottom / right 1px border (no top CardHoverBorder)
+                using (GraphicsPath bdPath = CadTaskCardControl.CreateBottomRoundedPath(bodyRect, r, false))
+                using (Pen bdPen = new Pen(pal.CardHoverBorder, 1.0f))
+                {
+                    g.DrawPath(bdPen, bdPath);
+                }
+
+                // Subtle 1px top separator between expanded card and drawer
+                using (Pen sepPen = new Pen(topSepColor, 1.0f))
+                {
+                    g.DrawLine(sepPen, 1, 0, Math.Max(1, bodyW - 1), 0);
+                }
+
+                // Continuous left 3px brand blue accent bar from the card above
+                int barW = Math.Max(2, S(3));
+                int barH = bodyH - S(6);
+                if (barH >= 4)
+                {
+                    Rectangle barRect = new Rectangle(1, 0, barW, barH);
+                    UiDrawHelper.FillRoundedRect(g, pal.BrandBlue, barRect, 1);
                 }
             }
-            int barW = Math.Max(2, S(3));
-            int barPadY = S(6);
-            int barH = _inlinePanel.Height - barPadY * 2;
-            if (barH > 4)
+            finally
             {
-                Rectangle barRect = new Rectangle(S(2), barPadY, barW, barH);
-                SmoothingMode oldSmooth = g.SmoothingMode;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                try
-                {
-                    UiDrawHelper.FillRoundedRect(g, _pal.BrandBlue, barRect, 1);
-                }
-                finally
-                {
-                    g.SmoothingMode = oldSmooth;
-                }
+                g.PixelOffsetMode = oldPixel;
+                g.SmoothingMode = oldSmooth;
             }
         }
 
@@ -325,7 +361,7 @@ namespace PureCS.Ui
                 _inlineErrorLabel = new Label();
                 _inlineErrorLabel.Font = errFont;
                 _inlineErrorLabel.ForeColor = _pal.Danger;
-                _inlineErrorLabel.BackColor = _pal.RailBg;
+                _inlineErrorLabel.BackColor = GetInlineSurfaceColor();
                 _inlineErrorLabel.TextAlign = ContentAlignment.MiddleLeft;
                 _inlineErrorLabel.AutoEllipsis = true;
                 _inlineErrorLabel.Visible = false;
@@ -386,7 +422,7 @@ namespace PureCS.Ui
             lbl.Text = text;
             lbl.Font = font;
             lbl.ForeColor = _pal.TextSecondary;
-            lbl.BackColor = _pal.RailBg;
+            lbl.BackColor = GetInlineSurfaceColor();
             lbl.TextAlign = ContentAlignment.MiddleLeft;
             lbl.AutoEllipsis = true;
             return lbl;
@@ -536,17 +572,18 @@ namespace PureCS.Ui
         private int MeasureInlineEditorHeight()
         {
             if (string.IsNullOrEmpty(_expandedTaskId)) return 0;
-            int padY = S(8);
+            int padTop = S(8);
+            int padBot = S(10);
             int gap = S(6);
             int errH = (_inlineErrorLabel != null && _inlineErrorLabel.Visible) ? S(22) : 0;
             if (_expandedTaskId == "layout")
             {
                 int rowH = S(GetTierPx(28, 30, 34));
                 int btnH = S(GetTierPx(28, 30, 34));
-                return padY * 2 + rowH * 3 + gap * 3 + btnH + (errH > 0 ? errH + S(4) : 0);
+                return padTop + padBot + rowH * 3 + gap * 3 + btnH + (errH > 0 ? errH + S(4) : 0);
             }
             int customH = S(GetTierPx(28, 30, 34));
-            return padY * 2 + customH + (errH > 0 ? errH + S(4) : 0);
+            return padTop + padBot + customH + (errH > 0 ? errH + S(4) : 0);
         }
 
         private void LayoutInlineEditorControls()
@@ -606,18 +643,19 @@ namespace PureCS.Ui
         private void ApplyInlinePanelTheme()
         {
             if (_inlinePanel == null || _inlinePanel.IsDisposed) return;
-            _inlinePanel.BackColor = _pal.RailBg;
+            Color surfColor = GetInlineSurfaceColor();
+            _inlinePanel.BackColor = _pal.Bg;
             _inlinePanel.Invalidate();
             if (_inlineCustomLabel != null)
             {
-                _inlineCustomLabel.BackColor = _pal.RailBg;
+                _inlineCustomLabel.BackColor = surfColor;
                 _inlineCustomLabel.ForeColor = _pal.TextSecondary;
             }
             if (_inlineCustomHost != null) _inlineCustomHost.ApplyTheme(_pal);
             if (_inlineConfirmBtn != null) _inlineConfirmBtn.ApplyTheme(_pal);
-            if (_inlineMatLabel != null) { _inlineMatLabel.BackColor = _pal.RailBg; _inlineMatLabel.ForeColor = _pal.TextSecondary; }
-            if (_inlineQtyLabel != null) { _inlineQtyLabel.BackColor = _pal.RailBg; _inlineQtyLabel.ForeColor = _pal.TextSecondary; }
-            if (_inlineCusLabel != null) { _inlineCusLabel.BackColor = _pal.RailBg; _inlineCusLabel.ForeColor = _pal.TextSecondary; }
+            if (_inlineMatLabel != null) { _inlineMatLabel.BackColor = surfColor; _inlineMatLabel.ForeColor = _pal.TextSecondary; }
+            if (_inlineQtyLabel != null) { _inlineQtyLabel.BackColor = surfColor; _inlineQtyLabel.ForeColor = _pal.TextSecondary; }
+            if (_inlineCusLabel != null) { _inlineCusLabel.BackColor = surfColor; _inlineCusLabel.ForeColor = _pal.TextSecondary; }
             if (_inlineMatCombo != null) _inlineMatCombo.ApplyTheme(_pal);
             if (_inlineQtyCombo != null) _inlineQtyCombo.ApplyTheme(_pal);
             if (_inlineCusCombo != null) _inlineCusCombo.ApplyTheme(_pal);
@@ -625,7 +663,7 @@ namespace PureCS.Ui
             if (_inlineCollapseBtn != null) _inlineCollapseBtn.ApplyTheme(_pal);
             if (_inlineErrorLabel != null)
             {
-                _inlineErrorLabel.BackColor = _pal.RailBg;
+                _inlineErrorLabel.BackColor = surfColor;
                 _inlineErrorLabel.ForeColor = _pal.Danger;
             }
         }
@@ -633,31 +671,30 @@ namespace PureCS.Ui
         private void ScrollExpandedIntoView()
         {
             if (_inlinePanel == null || _inlinePanel.IsDisposed || !_inlinePanel.Visible) return;
-            ScrollRangeIntoView(_inlinePanel.Parent, _inlinePanel.Top, _inlinePanel.Top + _inlinePanel.Height);
+            ScrollRangeIntoView(_inlinePanel.Top, _inlinePanel.Top + _inlinePanel.Height);
         }
 
         private void ScrollRowIntoView(string taskId)
         {
-            TaskRowControl row;
+            CadTaskCardControl row;
             if (string.IsNullOrEmpty(taskId) || !_rowsById.TryGetValue(taskId, out row)) return;
-            ScrollRangeIntoView(row.Parent, row.Top, row.Top + row.Height);
+            ScrollRangeIntoView(row.Top, row.Top + row.Height);
         }
 
-        private void ScrollRangeIntoView(Control parentCard, int topInCard, int bottomInCard)
+        private void ScrollRangeIntoView(int topInHost, int bottomInHost)
         {
-            if (_scrollHost == null || _scrollHost.IsDisposed || parentCard == null || _maxScrollY <= 0) return;
-            int topInHost = parentCard.Top + topInCard;
-            int bottomInHost = parentCard.Top + bottomInCard;
+            if (_scrollHost == null || _scrollHost.IsDisposed || _maxScrollY <= 0) return;
             int viewH = _scrollHost.ClientSize.Height;
-            int padY = S(OUTER_PAD_Y);
+            int padTop = S(PAD_TOP);
+            int padBot = S(PAD_BOTTOM);
             int targetOffset = _scrollOffsetY;
-            if (bottomInHost + padY > viewH)
+            if (bottomInHost + padBot > viewH)
             {
-                targetOffset += (bottomInHost + padY - viewH);
+                targetOffset += (bottomInHost + padBot - viewH);
             }
-            else if (topInHost - padY < 0)
+            else if (topInHost - padTop < 0)
             {
-                targetOffset += (topInHost - padY);
+                targetOffset += (topInHost - padTop);
             }
             if (targetOffset < 0) targetOffset = 0;
             if (targetOffset > _maxScrollY) targetOffset = _maxScrollY;

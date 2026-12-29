@@ -13,6 +13,7 @@ namespace PureCS.Ui
         private string _windowDockMode = SettingsSchema.DEFAULT_UI_WINDOW_DOCK;
         private bool _isUiSmoke = false;
         private bool _minimizedByJdpaint = false;
+        private bool _connPillCompact = false;
 
         public string WindowDockMode
         {
@@ -283,10 +284,46 @@ namespace PureCS.Ui
             _dockCenterBtn.SetBounds(slotPad + segW + segGap, slotPad, segW, segH);
             _dockRightBtn.SetBounds(slotPad + (segW + segGap) * 2, slotPad, segW, segH);
 
-            int dotSz = S(14);
+            int dotSz = S(20);
             _connDotPanel.SetBounds(padX, (h - dotSz) / 2, dotSz, dotSz);
-            int titleX = _connDotPanel.Right + S(4);
-            _titleLabel.SetBounds(titleX, 0, Math.Max(S(56), slotX - S(6) - titleX), h);
+            int maxLeftRight = slotX - S(6);
+            int titleX = _connDotPanel.Right + S(6);
+            TextFormatFlags measureFlags = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
+            Font titleFont = _titleLabel.Font != null ? _titleLabel.Font : Font;
+            Size titleSz = TextRenderer.MeasureText(_titleLabel.Text ?? "", titleFont, new Size(int.MaxValue, h), measureFlags);
+            int naturalTitleW = titleSz.Width + S(2);
+
+            string pillText = _cadConnected ? "已连接" : "未连接";
+            Font pillFont = ThemePalette.CreateFont("small", FontStyle.Bold);
+            Size pillTxtSz = TextRenderer.MeasureText(pillText, pillFont, new Size(int.MaxValue, h), measureFlags);
+            int pillFullW = pillTxtSz.Width + S(22);
+            int pillH = S(GetTierPx(20, 22, 24));
+            int pillY = (h - pillH) / 2;
+            int pillGap = S(6);
+            int availAfterTitle = maxLeftRight - (titleX + naturalTitleW + pillGap);
+
+            if (availAfterTitle >= pillFullW)
+            {
+                _titleLabel.SetBounds(titleX, 0, naturalTitleW, h);
+                _connPillCompact = false;
+                _connPillPanel.Visible = true;
+                _connPillPanel.SetBounds(titleX + naturalTitleW + pillGap, pillY, pillFullW, pillH);
+                _connPillPanel.Invalidate();
+            }
+            else if (availAfterTitle >= S(14))
+            {
+                _titleLabel.SetBounds(titleX, 0, naturalTitleW, h);
+                _connPillCompact = true;
+                _connPillPanel.Visible = true;
+                _connPillPanel.SetBounds(titleX + naturalTitleW + pillGap, pillY, S(14), pillH);
+                _connPillPanel.Invalidate();
+            }
+            else
+            {
+                _connPillCompact = false;
+                _connPillPanel.Visible = false;
+                _titleLabel.SetBounds(titleX, 0, Math.Max(S(44), maxLeftRight - titleX), h);
+            }
         }
 
         private void LayoutTabBar()
@@ -304,6 +341,9 @@ namespace PureCS.Ui
             int gap = S(3);
             int btnH = Math.Max(S(20), slotH - innerPad * 2);
             int halfW = Math.Max(S(56), (slotW - innerPad * 2 - gap) / 2);
+            int iconSz = S(GetTierPx(12, 13, 14));
+            _tabCutBtn.IconSize = iconSz;
+            _tabJdpaintBtn.IconSize = iconSz;
             _tabCutBtn.SetBounds(innerPad, innerPad, halfW, btnH);
             _tabJdpaintBtn.SetBounds(innerPad + halfW + gap, innerPad, slotW - innerPad * 2 - gap - halfW, btnH);
         }
@@ -315,7 +355,7 @@ namespace PureCS.Ui
             if (_bottomBar.Height != h) _bottomBar.Height = h;
             int w = _bottomBar.ClientSize.Width;
             int padX = S(8);
-            int btnH = S(GetTierPx(28, 30, 32));
+            int btnH = S(GetTierPx(26, 28, 30));
             int btnY = (h - btnH) / 2;
             int gap = S(4);
 
@@ -336,7 +376,11 @@ namespace PureCS.Ui
                 _logBtn.Visible = true;
                 _advisorBtn.Visible = true;
                 _cancelBtn.Visible = false;
-                int bw = S(GetTierPx(44, 48, 52));
+                int bw = S(GetTierPx(50, 55, 62));
+                int iconSz = S(GetTierPx(11, 12, 13));
+                _settingsBtn.IconSize = iconSz;
+                _logBtn.IconSize = iconSz;
+                _advisorBtn.IconSize = iconSz;
                 _settingsBtn.SetBounds(padX, btnY, bw, btnH);
                 _logBtn.SetBounds(_settingsBtn.Right + gap, btnY, bw, btnH);
                 _advisorBtn.SetBounds(_logBtn.Right + gap, btnY, bw, btnH);
@@ -351,7 +395,10 @@ namespace PureCS.Ui
             Panel slot = sender as Panel;
             if (slot == null || slot.Width <= 2 || slot.Height <= 2) return;
             Graphics g = e.Graphics;
-            using (SolidBrush outerBr = new SolidBrush(_pal.Bg))
+            Color outerBg = (slot.Parent != null && !slot.Parent.BackColor.IsEmpty && slot.Parent.BackColor.A == 255)
+                ? slot.Parent.BackColor
+                : _pal.HeadBg;
+            using (SolidBrush outerBr = new SolidBrush(outerBg))
             {
                 g.FillRectangle(outerBr, slot.ClientRectangle);
             }
@@ -384,15 +431,129 @@ namespace PureCS.Ui
         private void OnConnDotPaint(object sender, PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.Clear(_pal.Bg);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            int d = S(9);
-            int x = (_connDotPanel.Width - d) / 2;
-            int y = (_connDotPanel.Height - d) / 2;
-            Color c = _cadConnected ? _pal.Success : _pal.Hint;
-            using (SolidBrush br = new SolidBrush(c))
+            g.Clear(_pal.HeadBg);
+            int w = _connDotPanel.Width;
+            int h = _connDotPanel.Height;
+            if (w <= 2 || h <= 2) return;
+
+            SmoothingMode oldS = g.SmoothingMode;
+            PixelOffsetMode oldP = g.PixelOffsetMode;
+            UiDrawHelper.ConfigureHighQuality(g);
+            try
             {
-                g.FillEllipse(br, x, y, d, d);
+                Rectangle box = new Rectangle(0, 0, w - 1, h - 1);
+                UiDrawHelper.FillRoundedRect(g, _pal.BrandBlue, box, S(5));
+
+                float inset = Math.Max(3.0f, w * 0.24f);
+                float sq = Math.Max(5.0f, w - inset * 2.0f - 2.0f);
+                using (Pen whitePen = new Pen(Color.White, 1.3f))
+                using (Pen softPen = new Pen(Color.FromArgb(185, 255, 255, 255), 1.1f))
+                {
+                    g.DrawRectangle(softPen, inset, inset, sq, sq);
+                    g.DrawRectangle(whitePen, inset + 2.0f, inset + 2.0f, sq, sq);
+                }
+            }
+            finally
+            {
+                g.PixelOffsetMode = oldP;
+                g.SmoothingMode = oldS;
+            }
+        }
+
+        private void OnConnPillPaint(object sender, PaintEventArgs e)
+        {
+            if (_connPillPanel == null || _connPillPanel.IsDisposed) return;
+            Graphics g = e.Graphics;
+            g.Clear(_pal.HeadBg);
+            int w = _connPillPanel.Width;
+            int h = _connPillPanel.Height;
+            if (w <= 4 || h <= 4) return;
+
+            Color dotColor;
+            Color pillBg;
+            Color pillBorder;
+            Color pillFg;
+            if (_cadConnected)
+            {
+                if (_pal.IsDark)
+                {
+                    pillBg = Color.FromArgb(13, 43, 34);
+                    pillBorder = Color.FromArgb(20, 83, 45);
+                    pillFg = Color.FromArgb(52, 211, 153);
+                    dotColor = Color.FromArgb(52, 211, 153);
+                }
+                else
+                {
+                    pillBg = Color.FromArgb(236, 253, 245);
+                    pillBorder = Color.FromArgb(167, 243, 208);
+                    pillFg = Color.FromArgb(4, 120, 87);
+                    dotColor = Color.FromArgb(16, 185, 129);
+                }
+            }
+            else
+            {
+                if (_pal.IsDark)
+                {
+                    pillBg = Color.FromArgb(30, 38, 52);
+                    pillBorder = Color.FromArgb(51, 65, 85);
+                    pillFg = Color.FromArgb(148, 163, 184);
+                    dotColor = Color.FromArgb(100, 116, 139);
+                }
+                else
+                {
+                    pillBg = Color.FromArgb(241, 245, 249);
+                    pillBorder = Color.FromArgb(203, 213, 225);
+                    pillFg = Color.FromArgb(100, 116, 139);
+                    dotColor = Color.FromArgb(148, 163, 184);
+                }
+            }
+
+            SmoothingMode oldS = g.SmoothingMode;
+            PixelOffsetMode oldP = g.PixelOffsetMode;
+            System.Drawing.Text.TextRenderingHint oldT = g.TextRenderingHint;
+            UiDrawHelper.ConfigureHighQuality(g);
+            try
+            {
+                if (_connPillCompact)
+                {
+                    int d = S(8);
+                    int dx = (w - d) / 2;
+                    int dy = (h - d) / 2;
+                    using (SolidBrush dotBr = new SolidBrush(dotColor))
+                    {
+                        g.FillEllipse(dotBr, dx, dy, d, d);
+                    }
+                    return;
+                }
+
+                Rectangle rect = new Rectangle(0, 0, w - 1, h - 1);
+                int rad = rect.Height / 2;
+                UiDrawHelper.FillRoundedRect(g, pillBg, rect, rad);
+                UiDrawHelper.DrawRoundedRect(g, pillBorder, rect, rad, 1.0f);
+
+                int dotSz = S(6);
+                int dotX = S(7);
+                int dotY = (h - dotSz) / 2;
+                using (SolidBrush dotBr = new SolidBrush(dotColor))
+                {
+                    g.FillEllipse(dotBr, dotX, dotY, dotSz, dotSz);
+                }
+
+                string txt = _cadConnected ? "已连接" : "未连接";
+                Font pillFont = ThemePalette.CreateFont("small", FontStyle.Bold);
+                int textX = dotX + dotSz + S(4);
+                Rectangle textRect = new Rectangle(textX, 0, Math.Max(4, w - textX - S(5)), h);
+                TextFormatFlags flags = TextFormatFlags.Left |
+                    TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.SingleLine |
+                    TextFormatFlags.NoPadding;
+                TextRenderer.DrawText(g, txt, pillFont, textRect, pillFg, flags);
+            }
+            finally
+            {
+                g.TextRenderingHint = oldT;
+                g.PixelOffsetMode = oldP;
+                g.SmoothingMode = oldS;
             }
         }
 
@@ -412,6 +573,8 @@ namespace PureCS.Ui
             bool isCut = (_activePage == PAGE_CUT);
             _tabCutBtn.Variant = isCut ? UiButtonVariant.SegActive : UiButtonVariant.SegInactive;
             _tabJdpaintBtn.Variant = isCut ? UiButtonVariant.SegInactive : UiButtonVariant.SegActive;
+            _tabCutBtn.ShowActiveUnderline = isCut;
+            _tabJdpaintBtn.ShowActiveUnderline = !isCut;
             _tabCutBtn.ApplyTheme(_pal);
             _tabJdpaintBtn.ApplyTheme(_pal);
         }

@@ -129,7 +129,7 @@ namespace PureCS.Ui
         /// <summary>
         /// Draws a Plan-10 24x24 virtual-grid vector icon centered at (cx, cy).
         /// Supported keys: cut, samecolor, settings, log, grip, chevron_left,
-        /// chevron_right, chevron_down, check, warn, retry, crosshair,
+        /// chevron_right, chevron_down, chevron_up, check, warn, retry, crosshair,
         /// theme_light, theme_dark, advisor.
         /// </summary>
         public static void DrawUiIcon(Graphics g, string iconKey, float cx, float cy, float size, Color fg, Color bgFill, Color accentFg)
@@ -255,6 +255,19 @@ namespace PureCS.Ui
                             Pt(cx, cy, 5.5f, 8.5f, s),
                             Pt(cx, cy, 18.5f, 8.5f, s),
                             Pt(cx, cy, 12.0f, 15.5f, s),
+                        });
+                    }
+                    return;
+                }
+                if (iconKey == "chevron_up")
+                {
+                    using (SolidBrush br = new SolidBrush(fg))
+                    {
+                        g.FillPolygon(br, new PointF[]
+                        {
+                            Pt(cx, cy, 5.5f, 15.5f, s),
+                            Pt(cx, cy, 18.5f, 15.5f, s),
+                            Pt(cx, cy, 12.0f, 8.5f, s),
                         });
                     }
                     return;
