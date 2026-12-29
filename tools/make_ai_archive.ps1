@@ -11,10 +11,9 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $toolsDir
-$parent = Split-Path -Parent $root
 
 if ([string]::IsNullOrEmpty($OutputDir)) {
-    $OutputDir = $parent
+    $OutputDir = Join-Path $root "releases"
 }
 if (-not (Test-Path -LiteralPath $OutputDir)) {
     New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
@@ -65,7 +64,8 @@ function Should-ExcludeRelPath {
             return $true
         }
     }
-    if ($norm -match '^(build|dist)/') { return $true }
+    if ($norm -imatch '^(build|dist|releases)/') { return $true }
+    if ($norm -imatch '^current_task\.md$') { return $true }
     if ($norm -match '^tests/golden/') { return $true }
     if ($norm -match '^tests/live/fixtures/real_dwg/') { return $true }
     if ($norm -match '^tools/test_[^/]+/(out|shots)/') { return $true }

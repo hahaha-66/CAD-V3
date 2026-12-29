@@ -35,7 +35,7 @@
 依赖方向强制单向：`Contracts(0) -> Infra(1) -> Core(2) -> Tasks(3) -> App(4) -> Ui(5)`，全 `src\` 任意 `.cs` 严格 `≤ 1,200` 行，零空 `catch` 块。
 
 ```text
-CAD插件_PureCS/
+CAD插件/
   src/
     Contracts/                    # L0 契约：VersionInfo、Defaults、设置模型、纯中文报错格式化
     Infra/
@@ -92,7 +92,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 verify
 
 ## 4. 永久红线
 
-- `CAD插件_V1.7.16_T3交接独立版` 永久只读，任何阶段不得修改、覆盖或回写。
+- 本项目已独立迁至 `C:\Users\HaHa\Desktop\AI\CAD插件` 并与 V2.0 历史仓切割（不再要求同级摆放）；旧 V2.0 参考仓永久只读，任何阶段不得修改、覆盖或回写。
 - 所有 AutoCAD 实测必须在新建临时空白图执行，结束时仅 `Close(False)`，严禁保存、关闭或改动用户已打开图纸。
 - 仅使用 C# 2.0 / `.NET 2.0` 语法与 BCL，零新增第三方 DLL。
 - 不写 `Program Files`、不写 `HKLM`、不申请管理员权限；运行数据只写当前用户目录。

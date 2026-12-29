@@ -1,4 +1,4 @@
-# PureCS (`CAD插件_PureCS`) `tools\` AI 运维与验证脚本速查
+# PureCS (`CAD插件`) `tools\` AI 运维与验证脚本速查
 
 所有 `.ps1` 脚本均面向 **Windows PowerShell 5.1**（UTF-8 BOM，禁止 PS7+ 语法）。日常验证与交付优先走统一门禁 `tools\gate.ps1`。
 
@@ -18,9 +18,9 @@
 | 夹具 | `tools\ensure_fixtures.ps1` | 校验/零流量复用/下载/打包 12 张真实 `.dwg` 测试夹具（`-Check`、`-Force`、`-TargetDir`、`-Source`、`-Pack`、`-SourceDir`、`-OutZip`） |
 | 夹具 | `tools\fixtures_manifest.json` | 12 张真实 DWG 文件名、大小、SHA256 与双端 Release 下载地址清单 |
 | 发版 | `tools\bump_version.ps1` | 递增 `src\Contracts\Version.cs` 版本号（禁止覆盖已封版旧号） |
-| 发版 | `tools\release.ps1` | 同号转正/正式版构建与归档发布入口 |
-| 发版 | `tools\make_ai_archive.ps1` | 生成纯源码与文档 AI 交接包并刷新 `package_info.json`（自动排除 `tests/live/fixtures/real_dwg/`） |
-| 发版 | `tools\upload_release.ps1` | 上传双 zip 到 GitHub / Gitee Release（严禁硬编码令牌） |
+| 发版 | `tools\release.ps1` | 同号转正/正式版构建与归档发布入口（zip 输出至 `releases\`） |
+| 发版 | `tools\make_ai_archive.ps1` | 生成纯源码与文档 AI 交接包并刷新 `package_info.json`（默认输出至 `releases\`，排除 `tests/live/fixtures/real_dwg/`、`releases/` 与 `CURRENT_TASK.md`） |
+| 发版 | `tools\upload_release.ps1` | 上传双 zip 到新绑定的 V3 GitHub / Gitee Release（已与旧 V2 仓库解耦，须先配远端或传 `-GithubRepo`/`-GiteeRepo`，严禁硬编码令牌） |
 | XP 门禁 | `tools\xp_receipt.ps1` | 生成与校验 XP 虚拟机实测回执（`build\state\xp_pass_receipt.json`） |
 | XP 实测 | `tools\xp_full_suite.ps1` | Windows XP SP3 虚拟机全套端到端实测编排脚本（支持 `-DryRun`） |
 | XP 实测 | `tools\xp_tests\run_xp_exe_e2e.py` | XP 真 `CAD插件.exe` 端到端自动化测试脚本（由 `xp_full_suite.ps1` 调度） |
@@ -40,5 +40,5 @@
 1. **禁止将真实图纸入库或打包**：`tests/live/fixtures/real_dwg/` 已在 `.gitignore` 与 `tools\make_ai_archive.ps1` 中双重排除。
 2. **禁止硬编码凭据**：上传脚本只读环境变量或本机令牌文件。
 3. **禁止静默吞错与强杀 AutoCAD**：CAD 运维脚本不强制结束 `acad.exe`；`cleanup_cad_temp.ps1` 严格校验 `FullName` 为空且文件名匹配 `^Drawing\d+\.dwg$` 才调用 `Close($false)`。
-4. **只读兄弟目录**：`..\CAD插件_V1.7.16_T3交接独立版` 仅作为只读参考源（零流量夹具复用与 `compare_v2.py` 运行时），严禁修改其中任何文件。
+4. **已与 V2.0 历史仓切割**：本项目已独立迁至 `C:\Users\HaHa\Desktop\AI\CAD插件`，不再要求与历史 V2.0 仓同级摆放；如需查阅旧 V2.0 参考仓，严禁修改其中任何文件。
 5. **环境变量开关**：`CAD_PLUGIN_NO_AUTO_FIXTURES=1` 禁止 `ensure_fixtures.ps1` 联网自动下载；`CAD_PLUGIN_FIXTURES_URL` 可指定自定义夹具镜像直链。

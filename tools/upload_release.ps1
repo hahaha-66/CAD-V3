@@ -2,6 +2,8 @@
 param(
     [string]$Tag,
     [string[]]$Assets,
+    [string]$GithubRepo = "",
+    [string]$GiteeRepo = "",
     [switch]$NoGithub,
     [switch]$NoGitee,
     [switch]$NoPush,
@@ -14,13 +16,8 @@ $ErrorActionPreference = "Stop"
 $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $toolsDir
 
-$GH_REPO = "hahaha-66/CAD"
 $GH_REMOTE = "github"
-$GH_REMOTE_URL = "https://github.com/hahaha-66/CAD.git"
-
-$GT_REPO = "hahaha1998/cad"
 $GT_REMOTE = "gitee"
-$GT_REMOTE_URL = "https://gitee.com/hahaha1998/cad.git"
 
 $formalToken = [regex]::Unescape('_\u6B63\u5F0F\u7248_')
 $archiveToken = [regex]::Unescape('_AI\u4EA4\u63A5\u4E0E\u7A0B\u5E8F\u5B58\u6863_')
@@ -108,6 +105,81 @@ function Invoke-CurlJsonWithConfig {
         throw ("curl failed (exit " + $rc + "): " + (Redact-Secret -Text $text -Secret $Secret))
     }
     return $text
+}
+
+function Parse-RepoSpec {
+    param(
+        [string]$Platform,
+        [string]$RawSpec,
+        [string]$DefaultHost
+    )
+    if ([string]::IsNullOrEmpty($RawSpec)) { return $null }
+    $spec = $RawSpec.Trim()
+    if ($spec.Length -eq 0) { return $null }
+
+    $slug = ""
+    $remoteUrl = $spec
+    $hostEsc = [regex]::Escape($DefaultHost)
+
+    if ($spec -imatch ('^https?://' + $hostEsc + '/([^/\s]+)/([^/\s]+?)(?:\.git)?/?$')) {
+        $slug = $Matches[1] + "/" + $Matches[2]
+        $remoteUrl = $spec
+    } elseif ($spec -imatch ('^git@' + $hostEsc + ':([^/\s]+)/([^/\s]+?)(?:\.git)?/?$')) {
+        $slug = $Matches[1] + "/" + $Matches[2]
+        $remoteUrl = $spec
+    } elseif ($spec -imatch ('^ssh://git@' + $hostEsc + '(?::\d+)?/([^/\s]+)/([^/\s]+?)(?:\.git)?/?$')) {
+        $slug = $Matches[1] + "/" + $Matches[2]
+        $remoteUrl = $spec
+    } elseif ($spec -imatch '^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?$') {
+        $slug = $Matches[1] + "/" + $Matches[2]
+        $remoteUrl = "https://" + $DefaultHost + "/" + $slug + ".git"
+    } else {
+        throw ("UPLOAD_FAIL: Invalid " + $Platform + " repository spec: " + $RawSpec + " (expected owner/repo or " + $DefaultHost + " URL).")
+    }
+
+    return [PSCustomObject]@{
+        Slug = $slug
+        RemoteUrl = $remoteUrl
+    }
+}
+
+function Resolve-TargetRemote {
+    param(
+        [string]$Platform,
+        [string]$RemoteName,
+        [string]$DefaultHost,
+        [string]$ParamValue,
+        [string]$EnvVarName
+    )
+    $raw = ""
+    if (-not [string]::IsNullOrEmpty($ParamValue) -and $ParamValue.Trim().Length -gt 0) {
+        $raw = $ParamValue.Trim()
+    } else {
+        $envVal = [Environment]::GetEnvironmentVariable($EnvVarName)
+        if (-not [string]::IsNullOrEmpty($envVal) -and $envVal.Trim().Length -gt 0) {
+            $raw = $envVal.Trim()
+        } else {
+            $prevEap = $ErrorActionPreference
+            try {
+                $ErrorActionPreference = "Continue"
+                $gitUrlOut = @(& git -C $root remote get-url $RemoteName 2>&1)
+                if ($LASTEXITCODE -eq 0 -and $gitUrlOut.Count -gt 0) {
+                    $candidate = ([string]$gitUrlOut[0]).Trim()
+                    if ($candidate.Length -gt 0) {
+                        $raw = $candidate
+                    }
+                }
+            } finally {
+                $ErrorActionPreference = $prevEap
+            }
+        }
+    }
+
+    if ([string]::IsNullOrEmpty($raw)) {
+        throw ("UPLOAD_BLOCKED: V3 独立项目尚未绑定新的 " + $Platform + " 远端仓库，请先执行 git remote add " + $RemoteName + " <URL>（严禁复用旧 V2 仓库）")
+    }
+
+    return (Parse-RepoSpec -Platform $Platform -RawSpec $raw -DefaultHost $DefaultHost)
 }
 
 function Ensure-GitRemote {
@@ -219,15 +291,24 @@ if ([string]::IsNullOrEmpty($Tag)) {
     $Tag = "v" + $mP.Groups[1].Value
 }
 
+$ghTarget = $null
+$gtTarget = $null
+if (-not $NoGithub) {
+    $ghTarget = Resolve-TargetRemote -Platform "github" -RemoteName $GH_REMOTE -DefaultHost "github.com" -ParamValue $GithubRepo -EnvVarName "CAD_V3_GITHUB_REPO"
+}
+if (-not $NoGitee) {
+    $gtTarget = Resolve-TargetRemote -Platform "gitee" -RemoteName $GT_REMOTE -DefaultHost "gitee.com" -ParamValue $GiteeRepo -EnvVarName "CAD_V3_GITEE_REPO"
+}
+
 Write-Host ("UPLOAD_PLAN: branch=" + $branch + " tag=" + $Tag + " formal=" + $formalZips[0].Name + " archive=" + $archiveZips[0].Name + " allow_main_push=" + [bool]$AllowMainPush + " dry_run=" + [bool]$DryRun)
 
 if ($DryRun) {
     if (-not $NoPush) {
         if (-not $NoGithub) {
-            Assert-MainPushAllowed -Branch $branch -RemoteName $GH_REMOTE -RemoteUrl $GH_REMOTE_URL -OfflineOnly
+            Assert-MainPushAllowed -Branch $branch -RemoteName $GH_REMOTE -RemoteUrl $ghTarget.RemoteUrl -OfflineOnly
         }
         if (-not $NoGitee) {
-            Assert-MainPushAllowed -Branch $branch -RemoteName $GT_REMOTE -RemoteUrl $GT_REMOTE_URL -OfflineOnly
+            Assert-MainPushAllowed -Branch $branch -RemoteName $GT_REMOTE -RemoteUrl $gtTarget.RemoteUrl -OfflineOnly
         }
     }
     Write-Host "UPLOAD_DRY_RUN_OK: dual-zip validation passed; no network/git mutation executed."
@@ -243,15 +324,15 @@ if (-not $NoGithub) {
         throw "UPLOAD_FAIL: Missing GITHUB_TOKEN / GH_TOKEN environment variable."
     }
     if (-not $NoPush) {
-        Assert-MainPushAllowed -Branch $branch -RemoteName $GH_REMOTE -RemoteUrl $GH_REMOTE_URL
-        Ensure-GitRemote -Name $GH_REMOTE -Url $GH_REMOTE_URL
+        Assert-MainPushAllowed -Branch $branch -RemoteName $GH_REMOTE -RemoteUrl $ghTarget.RemoteUrl
+        Ensure-GitRemote -Name $GH_REMOTE -Url $ghTarget.RemoteUrl
         & git -C $root push $GH_REMOTE $branch
         if ($LASTEXITCODE -ne 0) { throw ("GitHub git push branch failed: " + $branch) }
         & git -C $root push $GH_REMOTE $Tag
         if ($LASTEXITCODE -ne 0) { throw ("GitHub git push tag failed: " + $Tag) }
     }
 
-    $ghApiBase = "https://api.github.com/repos/" + $GH_REPO
+    $ghApiBase = "https://api.github.com/repos/" + $ghTarget.Slug
     $ghAuthConfig = @('header = "Authorization: Bearer ' + (Escape-CurlConfigValue -Value $ghToken) + '"')
     $relJson = ""
     try {
@@ -333,15 +414,15 @@ if (-not $NoGitee) {
     }
     $gtTokenEnc = [Uri]::EscapeDataString($gtToken)
     if (-not $NoPush) {
-        Assert-MainPushAllowed -Branch $branch -RemoteName $GT_REMOTE -RemoteUrl $GT_REMOTE_URL
-        Ensure-GitRemote -Name $GT_REMOTE -Url $GT_REMOTE_URL
+        Assert-MainPushAllowed -Branch $branch -RemoteName $GT_REMOTE -RemoteUrl $gtTarget.RemoteUrl
+        Ensure-GitRemote -Name $GT_REMOTE -Url $gtTarget.RemoteUrl
         & git -C $root push $GT_REMOTE $branch
         if ($LASTEXITCODE -ne 0) { throw ("Gitee git push branch failed: " + $branch) }
         & git -C $root push $GT_REMOTE $Tag
         if ($LASTEXITCODE -ne 0) { throw ("Gitee git push tag failed: " + $Tag) }
     }
 
-    $gtApiBase = "https://gitee.com/api/v5/repos/" + $GT_REPO
+    $gtApiBase = "https://gitee.com/api/v5/repos/" + $gtTarget.Slug
     $gtFormAuthConfig = @('form = "access_token=' + (Escape-CurlConfigValue -Value $gtToken) + '"')
     $gtRelJson = ""
     try {

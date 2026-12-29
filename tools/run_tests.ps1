@@ -236,15 +236,21 @@ if (Test-Path -LiteralPath $infraBh) {
         -WorkingDirectory $root
 }
 
-# 3. V2 Python golden compare_v2.py suites
+# 3. Optional V2 Python golden compare_v2.py suites (decoupled from V2 by default; set V2_REPO_ROOT to enable)
 $v2RepoName = [regex]::Unescape('CAD\u63D2\u4EF6_V1.7.16_T3\u4EA4\u63A5\u72EC\u7ACB\u7248')
-$v2Python = Join-Path (Join-Path $parent $v2RepoName) "ACut\python\python.exe"
+$explicitV2Root = $env:V2_REPO_ROOT
+$v2RepoRoot = if ($explicitV2Root) { $explicitV2Root } else { Join-Path $parent $v2RepoName }
+$v2Python = Join-Path $v2RepoRoot "ACut\python\python.exe"
 $compareScripts = @(Get-ChildItem -LiteralPath $toolsDir -Recurse -Filter "compare_v2.py" | Sort-Object FullName)
 
 if ($Fast) {
     Record-Result -Status "SKIP" -Label ("compare_v2.py (" + $compareScripts.Count + " suites)") -Detail "skipped via -Fast" -Unexpected $false
 } elseif (-not (Test-Path -LiteralPath $v2Python)) {
-    Record-Result -Status "SKIP" -Label ("compare_v2.py (" + $compareScripts.Count + " suites)") -Detail ("V2 Python not found: " + $v2Python) -Unexpected $true
+    if ($explicitV2Root) {
+        Record-Result -Status "SKIP" -Label ("compare_v2.py (" + $compareScripts.Count + " suites)") -Detail ("V2 Python not found under V2_REPO_ROOT: " + $v2Python) -Unexpected $true
+    } else {
+        Record-Result -Status "SKIP" -Label ("compare_v2.py (" + $compareScripts.Count + " suites)") -Detail "V2 repo decoupled (set V2_REPO_ROOT to run optional V2 parity suites)" -Unexpected $false
+    }
 } else {
     foreach ($cs in $compareScripts) {
         $rel = $cs.FullName.Substring($root.Length + 1).Replace("\", "/")

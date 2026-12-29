@@ -19,7 +19,7 @@
 
 ## 2. 不可违背的核心硬性规则（完整继承 V2.0 并适配 PureCS）
 
-1. **【硬性规则 1】环境、C# 2.0 语法与只读基准仓红线**：严格遵守第 1 节工具链与零 C# 3.0+ 约束；只读基准仓 `CAD插件_V1.7.16_T3交接独立版` 永久只读，严禁任何修改、新建或回写。
+1. **【硬性规则 1】环境、C# 2.0 语法与历史基准仓隔离红线**：严格遵守第 1 节工具链与零 C# 3.0+ 约束；本项目已独立迁至 `C:\Users\HaHa\Desktop\AI\CAD插件` 并与历史 V2.0 仓切割（不再要求同级摆放），如需查阅旧 V2.0 参考仓须保持永久只读，严禁任何修改、新建或回写。
 2. **【硬性规则 2】修复 Bug 必须登记台账**：每次修复真实缺陷，必须在根目录 [`BUGFIX_LOG.md`](BUGFIX_LOG.md) 顶部追加记录（日期、版本、所属任务/模块、问题现象、根本原因、修改文件、验证方法）。`BUGFIX_LOG.md` 严守纯缺陷台账边界，不混入纯功能迭代或重构计划。
 3. **【硬性规则 3】任务 100% 完成优先且绝不自动保存图纸**：面对非标图纸偏差、细笔画退化或局部碰撞，优先通过自动修正、降级兜底与异常件隔离保证整批任务 100% 完成交付，绝不因局部偏差整批停机；所有 CAD 写操作只改内存图纸并包在 `UndoGuard` 撤销组内，严禁自动保存图纸。
 4. **【硬性规则 4】任务卡严格隔离**：
@@ -79,7 +79,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\release.ps1 -Promote
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\release.ps1 -Promote -Archive -DryRun
 ```
 
-> **Git 远端提醒**：`github`（`https://github.com/hahaha-66/CAD.git`）与 `gitee`（`https://gitee.com/hahaha1998/cad.git`）已绑定原 V2 仓库。首次推送前须先决定归档旧 V2 `main` 分支或推送至新 `v3` 分支，**严禁盲目 `force-push`**。
+> **仓库切割与归档说明**：本项目已独立迁至 `C:\Users\HaHa\Desktop\AI\CAD插件`，并已移除旧 V2 远端（`hahaha-66/CAD`、`hahaha1998/cad`）。发布前须先绑定新的 V3 远端（`git remote add github/gitee <URL>`），或通过 `upload_release.ps1 -GithubRepo/-GiteeRepo` / 环境变量 `CAD_V3_GITHUB_REPO`、`CAD_V3_GITEE_REPO` 指定，**严禁复用旧 V2 仓库**；归档 zip 输出到项目根目录 `releases/`（已加入 `.gitignore` 并从 AI 归档包排除）；交接便签 `CURRENT_TASK.md` 位于项目根目录（已加入 `.gitignore` 并从 AI 归档包排除）。
 
 ## 4. “存档上传”标准流程（同号转正封版）
 

@@ -19,7 +19,10 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $toolsDir
-$parent = Split-Path -Parent $root
+$releaseOutDir = Join-Path $root "releases"
+if (-not (Test-Path -LiteralPath $releaseOutDir)) {
+    New-Item -ItemType Directory -Force -Path $releaseOutDir | Out-Null
+}
 
 $releaseMetaWhitelist = @(
     "release_history.json",
@@ -321,8 +324,8 @@ $distExeRel = $resolvedSrcExe.RelPath
 $releaseDirName = $pluginLabel + "_" + $verLabel + "_" + $formalLabel + "_" + $dateStr
 $releaseExeName = $releaseDirName + ".exe"
 $releaseDir = Join-Path $root ("dist\" + $releaseDirName)
-$programZip = Join-Path $parent ($releaseDirName + ".zip")
-$aiZip = Join-Path $parent ($pluginLabel + "_" + $verLabel + "_" + $archiveLabel + "_" + $dateStr + ".zip")
+$programZip = Join-Path $releaseOutDir ($releaseDirName + ".zip")
+$aiZip = Join-Path $releaseOutDir ($pluginLabel + "_" + $verLabel + "_" + $archiveLabel + "_" + $dateStr + ".zip")
 
 if ($Release) {
     $buildArgs = @()
@@ -502,7 +505,7 @@ foreach ($dn in $sealDocs) {
 
 # Optional archive
 if ($Archive) {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $toolsDir "make_ai_archive.ps1") -OutputDir $parent -ReuseProgramZip $programZip
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $toolsDir "make_ai_archive.ps1") -OutputDir $releaseOutDir -ReuseProgramZip $programZip
     if ($LASTEXITCODE -ne 0) { throw "RELEASE_FAIL: make_ai_archive.ps1 failed" }
 }
 

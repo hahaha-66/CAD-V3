@@ -6,7 +6,7 @@
 
 ## 项目简介
 
-`CAD插件_PureCS` 是对只读基准仓 `CAD插件_V1.7.16_T3交接独立版`（V2.0.0 Python/Tkinter 版）的 **1:1 纯 C# 2.0 / .NET 2.0 重构版**：
+`CAD插件`（原 `CAD插件_PureCS`，现已独立迁至 `C:\Users\HaHa\Desktop\AI\CAD插件` 并与 V2.0 历史仓切割，不再要求同级摆放）是对 V2.0.0 Python/Tkinter 版的 **1:1 纯 C# 2.0 / .NET 2.0 重构版**：
 - 零 Python 运行时依赖、零第三方 DLL 依赖、免安装、免管理员权限；
 - 完整复刻 **8 张 CAD 核心任务卡**（闭合多段线、图形内缩、手动选图切割、水平对齐、排版对齐、一键标注尺寸、删除重叠线/图形、一键净图隔离）与 **2 张精雕 5.21 同色刀路任务卡**（设起点并生成刀路、模板悬浮窗）；
 - 统一 11 页非模态“参数设置”窗口（3 档字号、浅/深双主题、实时自动保存、纯中文报错兜底）；
@@ -30,7 +30,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 fast
 ## 目录结构
 
 ```text
-CAD插件_PureCS/
+CAD插件/
   LICENSE           # 开源许可证
   README_TEMPLATE.txt # 发版说明模板（供打包生成 README_启动说明.txt）
   XP虚拟机实测避坑指南.md # XP SP3 虚拟机端到端实测与排错指南
@@ -54,6 +54,7 @@ CAD插件_PureCS/
     README_AI.md               # AI 工具脚本索引与使用说明
   build/            # 编译中间产物（PureCS.Engine.dll、生成哈希）
   dist/             # 最终单文件产物（按版本/渠道/日期命名：CAD插件_V3.0.0_测试版_YYYYMMDD.exe / CAD插件_V3.0.0_正式版_YYYYMMDD.exe）
+  releases/         # 本地发版与 AI 交接归档 zip 输出目录（已 .gitignore）
 ```
 
 ## 文档导航

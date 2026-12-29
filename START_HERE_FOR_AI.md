@@ -2,7 +2,7 @@
 
 > 当前版本：**V3.0.1（开发联调中 / 未封版）**。
 > 开工前必读：[`AGENTS.md`](AGENTS.md) 与 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md)。
-> 只读基准仓：`..\CAD插件_V1.7.16_T3交接独立版`（**永久只读，严禁修改/新建/删除**）。
+> 独立项目路径：`C:\Users\HaHa\Desktop\AI\CAD插件`（已与 V2.0 历史仓切割，不再要求同级摆放；如需查阅旧 V2.0 参考仓，**永久只读，严禁修改/新建/删除**）。
 
 ## 1. 六层单向依赖架构
 
@@ -28,7 +28,7 @@
 - **根目录与说明资产**：[`LICENSE`](LICENSE)、[`README_TEMPLATE.txt`](README_TEMPLATE.txt)（发版打包说明模板）、[`XP虚拟机实测避坑指南.md`](XP虚拟机实测避坑指南.md)。
 - **测试、夹具与运维工具**（完整索引见 [`tools\README_AI.md`](tools/README_AI.md)）：
   - `tests\golden\`（V2.0 黄金 JSON 对拍基线，禁止手改）、`tools\test_*`、`tools\golden_diff.py`
-  - `tools\ensure_fixtures.ps1`（真实 DWG 夹具同步与 SHA256 校验，默认零流量复用兄弟 V2 目录）
+  - `tools\ensure_fixtures.ps1`（真实 DWG 夹具同步与 SHA256 校验，已与历史 V2 目录解耦）
   - `tools\jdpaint_regression_live.ps1`（精雕 5.21 回归脚本，支持 `-Offline`）
   - `tools\xp_full_suite.ps1`、`tools\xp_tests\run_xp_exe_e2e.py`（XP SP3 真 EXE 端到端实测套件）
   - `tools\shot_cad.ps1`、`tools\cleanup_cad_temp.ps1`、`tools\send_esc.ps1`（AutoCAD 截图、临时文件清理、动态发送 ESC）
@@ -50,7 +50,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 release
 
 ## 4. 改码前必查清单
 
-1. 只改目标模块，不碰只读基准仓 `CAD插件_V1.7.16_T3交接独立版`；
+1. 只改目标模块，严禁触碰历史 V2.0 参考仓（已与本独立项目切割）；
 2. 严守 C# 2.0 / `.NET 2.0` 语法（零 `var`、lambda、LINQ、`async`/`await`、`$""`）；
 3. 新增/修改错误提示一律经 `ChineseErrorFormatter` 转纯中文，零空 `catch`；
 4. 修真实 Bug 同步顶部追加 [`BUGFIX_LOG.md`](BUGFIX_LOG.md)；

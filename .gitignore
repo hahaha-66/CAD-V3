@@ -31,6 +31,8 @@ settings.json.bak
 gui_settings_*.json
 ARCHIVE_MANIFEST_SHA256.txt
 logs/
+releases/
+CURRENT_TASK.md
 
 # IDE user state
 *.user
