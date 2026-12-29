@@ -40,21 +40,21 @@ namespace PureCS.Ui
 
         private int S(int px) { return Win32WindowHelper.ScalePx(px, _dpiScale); }
 
-        private Panel _cardBorderPanel;
         private Panel _innerPanel;
         private Label _titleLabel;
         private Label _errorLabel;
-        private Button _okButton;
-        private Button _cancelButton;
+        private RoundedButton _okButton;
+        private RoundedButton _cancelButton;
 
         // Inset / Cut controls
+        private ModernTextBoxHost _singleValueHost;
         private TextBox _singleValueBox;
-        private readonly List<Button> _presetButtons = new List<Button>();
+        private readonly List<RoundedButton> _presetButtons = new List<RoundedButton>();
 
         // Layout controls (material / quantity / customer only)
-        private ComboBox _customerCombo;
-        private ComboBox _materialCombo;
-        private ComboBox _quantityCombo;
+        private ModernComboBox _customerCombo;
+        private ModernComboBox _materialCombo;
+        private ModernComboBox _quantityCombo;
 
         private bool _readyForDeactivate = false;
         private bool _isClosing = false;
@@ -134,28 +134,21 @@ namespace PureCS.Ui
 
         private void BuildUi()
         {
-            _cardBorderPanel = new Panel();
-            _cardBorderPanel.Dock = DockStyle.Fill;
-            _cardBorderPanel.Padding = new Padding(1);
-            Win32WindowHelper.EnableDoubleBuffer(_cardBorderPanel);
-
+            Padding = new Padding(S(2));
             _innerPanel = new Panel();
             _innerPanel.Dock = DockStyle.Fill;
-            _innerPanel.Padding = new Padding(S(12), S(10), S(12), S(10));
             Win32WindowHelper.EnableDoubleBuffer(_innerPanel);
-
-            _cardBorderPanel.Controls.Add(_innerPanel);
-            Controls.Add(_cardBorderPanel);
+            Controls.Add(_innerPanel);
 
             if (_taskId == "layout")
             {
                 BuildLayoutEditor();
-                ClientSize = new Size(S(336), S(204));
+                ClientSize = new Size(S(344), S(214));
             }
             else
             {
                 BuildSingleValueEditor();
-                ClientSize = new Size(S(304), S(186));
+                ClientSize = new Size(S(318), S(196));
             }
         }
 
@@ -171,7 +164,7 @@ namespace PureCS.Ui
                 : GetSettingString("cut_over_mm", SettingsSchema.CUT_DEFAULT_OVER_MM);
 
             _titleLabel = new Label();
-            _titleLabel.SetBounds(S(12), S(10), S(278), S(22));
+            _titleLabel.SetBounds(S(14), S(10), S(286), S(22));
             _titleLabel.Text = titleText;
             _titleLabel.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null);
             _titleLabel.TextAlign = ContentAlignment.MiddleLeft;
@@ -179,23 +172,21 @@ namespace PureCS.Ui
 
             _presetButtons.Clear();
             int cols = 3;
-            int btnW = S(88);
-            int btnH = S(28);
+            int btnW = S(90);
+            int btnH = S(30);
             int gapX = S(6);
             int gapY = S(6);
             for (int i = 0; i < presets.Length; i++)
             {
                 string pval = presets[i];
-                Button btn = new Button();
+                RoundedButton btn = new RoundedButton();
                 btn.Text = pval + " mm";
                 btn.Tag = pval;
-                btn.FlatStyle = FlatStyle.Flat;
-                btn.FlatAppearance.BorderSize = 1;
-                btn.Cursor = Cursors.Hand;
-                btn.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null);
+                btn.CornerRadius = S(6);
+                btn.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
                 int c = i % cols;
                 int r = i / cols;
-                btn.SetBounds(S(12) + c * (btnW + gapX), S(38) + r * (btnH + gapY), btnW, btnH);
+                btn.SetBounds(S(14) + c * (btnW + gapX), S(38) + r * (btnH + gapY), btnW, btnH);
                 btn.Click += OnPresetButtonClick;
                 _presetButtons.Add(btn);
                 _innerPanel.Controls.Add(btn);
@@ -203,40 +194,42 @@ namespace PureCS.Ui
 
             Label customLbl = new Label();
             customLbl.Text = "自定义：";
-            customLbl.SetBounds(S(12), S(112), S(62), S(26));
+            customLbl.SetBounds(S(14), S(116), S(58), S(30));
             customLbl.TextAlign = ContentAlignment.MiddleLeft;
             customLbl.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
             _innerPanel.Controls.Add(customLbl);
 
-            _singleValueBox = new TextBox();
+            _singleValueHost = new ModernTextBoxHost();
+            _singleValueHost.CornerRadius = S(6);
+            _singleValueHost.UnitText = "mm";
+            _singleValueHost.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Regular, null);
+            _singleValueHost.SetBounds(S(72), S(116), S(108), S(30));
+            _singleValueBox = _singleValueHost.InnerTextBox;
             _singleValueBox.Text = currentVal;
-            _singleValueBox.SetBounds(S(74), S(113), S(98), S(24));
             _singleValueBox.Font = ThemePalette.CreateFont("body", 9.5f, FontStyle.Regular, null);
             _singleValueBox.SelectAll();
-            _innerPanel.Controls.Add(_singleValueBox);
+            _innerPanel.Controls.Add(_singleValueHost);
 
-            _okButton = new Button();
+            _okButton = new RoundedButton();
             _okButton.Text = "确定";
-            _okButton.FlatStyle = FlatStyle.Flat;
-            _okButton.FlatAppearance.BorderSize = 0;
-            _okButton.Cursor = Cursors.Hand;
-            _okButton.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null);
-            _okButton.SetBounds(S(180), S(112), S(52), S(26));
+            _okButton.Variant = UiButtonVariant.Primary;
+            _okButton.CornerRadius = S(6);
+            _okButton.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
+            _okButton.SetBounds(S(186), S(116), S(54), S(30));
             _okButton.Click += delegate { CommitAndClose(); };
             _innerPanel.Controls.Add(_okButton);
 
-            _cancelButton = new Button();
+            _cancelButton = new RoundedButton();
             _cancelButton.Text = "取消";
-            _cancelButton.FlatStyle = FlatStyle.Flat;
-            _cancelButton.FlatAppearance.BorderSize = 1;
-            _cancelButton.Cursor = Cursors.Hand;
-            _cancelButton.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
-            _cancelButton.SetBounds(S(238), S(112), S(52), S(26));
+            _cancelButton.Variant = UiButtonVariant.Secondary;
+            _cancelButton.CornerRadius = S(6);
+            _cancelButton.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
+            _cancelButton.SetBounds(S(246), S(116), S(54), S(30));
             _cancelButton.Click += delegate { CancelAndClose(); };
             _innerPanel.Controls.Add(_cancelButton);
 
             _errorLabel = new Label();
-            _errorLabel.SetBounds(S(12), S(144), S(278), S(34));
+            _errorLabel.SetBounds(S(14), S(152), S(286), S(32));
             _errorLabel.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Regular, null);
             _errorLabel.Visible = false;
             _innerPanel.Controls.Add(_errorLabel);
@@ -245,7 +238,7 @@ namespace PureCS.Ui
         private void BuildLayoutEditor()
         {
             _titleLabel = new Label();
-            _titleLabel.SetBounds(S(12), S(10), S(310), S(22));
+            _titleLabel.SetBounds(S(14), S(10), S(312), S(22));
             _titleLabel.Text = "排版对齐快捷选项（材质 / 数量 / 客户）";
             _titleLabel.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null);
             _titleLabel.TextAlign = ContentAlignment.MiddleLeft;
@@ -253,45 +246,43 @@ namespace PureCS.Ui
 
             int y = 40;
 
-            _innerPanel.Controls.Add(MakeSmallLabel("材质：", 12, y, 50, 24));
-            _materialCombo = MakeMetaCombo("layout_materials_list", "layout_material", 64, y + 1, 258);
+            _innerPanel.Controls.Add(MakeSmallLabel("材质：", 14, y, 50, 28));
+            _materialCombo = MakeMetaCombo("layout_materials_list", "layout_material", 66, y, 260);
             _innerPanel.Controls.Add(_materialCombo);
-            y += 34;
+            y += 36;
 
-            _innerPanel.Controls.Add(MakeSmallLabel("数量：", 12, y, 50, 24));
-            _quantityCombo = MakeMetaCombo("layout_quantities_list", "layout_quantity", 64, y + 1, 258);
+            _innerPanel.Controls.Add(MakeSmallLabel("数量：", 14, y, 50, 28));
+            _quantityCombo = MakeMetaCombo("layout_quantities_list", "layout_quantity", 66, y, 260);
             _innerPanel.Controls.Add(_quantityCombo);
-            y += 34;
+            y += 36;
 
-            _innerPanel.Controls.Add(MakeSmallLabel("客户：", 12, y, 50, 24));
-            _customerCombo = MakeMetaCombo("layout_customers_list", "layout_customer", 64, y + 1, 258);
+            _innerPanel.Controls.Add(MakeSmallLabel("客户：", 14, y, 50, 28));
+            _customerCombo = MakeMetaCombo("layout_customers_list", "layout_customer", 66, y, 260);
             _innerPanel.Controls.Add(_customerCombo);
-            y += 32;
+            y += 34;
 
             _errorLabel = new Label();
-            _errorLabel.SetBounds(S(12), S(y), S(310), S(20));
+            _errorLabel.SetBounds(S(14), S(y), S(312), S(18));
             _errorLabel.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Regular, null);
             _errorLabel.Visible = false;
             _innerPanel.Controls.Add(_errorLabel);
             y += 22;
 
-            _okButton = new Button();
+            _okButton = new RoundedButton();
             _okButton.Text = "确定并保存";
-            _okButton.FlatStyle = FlatStyle.Flat;
-            _okButton.FlatAppearance.BorderSize = 0;
-            _okButton.Cursor = Cursors.Hand;
-            _okButton.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null);
-            _okButton.SetBounds(S(152), S(y), S(98), S(30));
+            _okButton.Variant = UiButtonVariant.Primary;
+            _okButton.CornerRadius = S(6);
+            _okButton.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
+            _okButton.SetBounds(S(154), S(y), S(100), S(30));
             _okButton.Click += delegate { CommitAndClose(); };
             _innerPanel.Controls.Add(_okButton);
 
-            _cancelButton = new Button();
+            _cancelButton = new RoundedButton();
             _cancelButton.Text = "取消";
-            _cancelButton.FlatStyle = FlatStyle.Flat;
-            _cancelButton.FlatAppearance.BorderSize = 1;
-            _cancelButton.Cursor = Cursors.Hand;
-            _cancelButton.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Regular, null);
-            _cancelButton.SetBounds(S(258), S(y), S(64), S(30));
+            _cancelButton.Variant = UiButtonVariant.Secondary;
+            _cancelButton.CornerRadius = S(6);
+            _cancelButton.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
+            _cancelButton.SetBounds(S(262), S(y), S(64), S(30));
             _cancelButton.Click += delegate { CancelAndClose(); };
             _innerPanel.Controls.Add(_cancelButton);
         }
@@ -306,11 +297,12 @@ namespace PureCS.Ui
             return lbl;
         }
 
-        private ComboBox MakeMetaCombo(string listKey, string valueKey, int x, int y, int w)
+        private ModernComboBox MakeMetaCombo(string listKey, string valueKey, int x, int y, int w)
         {
-            ComboBox cb = new ComboBox();
+            ModernComboBox cb = new ModernComboBox();
             cb.DropDownStyle = ComboBoxStyle.DropDown;
-            cb.SetBounds(S(x), S(y), S(w), S(23));
+            cb.ItemHeight = S(22);
+            cb.SetBounds(S(x), S(y), S(w), S(28));
             cb.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
             cb.Items.Add(SettingsSchema.LAYOUT_META_NONE_LABEL);
             object rawList;
@@ -333,7 +325,7 @@ namespace PureCS.Ui
 
         private void OnPresetButtonClick(object sender, EventArgs e)
         {
-            Button btn = sender as Button;
+            RoundedButton btn = sender as RoundedButton;
             if (btn == null || _singleValueBox == null) return;
             string pval = btn.Tag as string;
             if (string.IsNullOrEmpty(pval)) return;
@@ -524,33 +516,40 @@ namespace PureCS.Ui
                 try
                 {
                     BackColor = _pal.CardBg;
-                    _cardBorderPanel.BackColor = _pal.CardHoverBorder;
                     _innerPanel.BackColor = _pal.CardBg;
-                    if (_titleLabel != null) _titleLabel.ForeColor = _pal.Text;
-                    if (_errorLabel != null) _errorLabel.ForeColor = _pal.Danger;
+                    if (_titleLabel != null)
+                    {
+                        _titleLabel.BackColor = _pal.CardBg;
+                        _titleLabel.ForeColor = _pal.Text;
+                    }
+                    if (_errorLabel != null)
+                    {
+                        _errorLabel.BackColor = _pal.CardBg;
+                        _errorLabel.ForeColor = _pal.Danger;
+                    }
 
                     ApplyChildColors(_innerPanel);
+                    if (_singleValueHost != null) _singleValueHost.ApplyTheme(_pal);
 
                     string curSingle = _singleValueBox != null ? (_singleValueBox.Text ?? "").Trim() : "";
                     for (int i = 0; i < _presetButtons.Count; i++)
                     {
-                        Button b = _presetButtons[i];
+                        RoundedButton b = _presetButtons[i];
                         bool isCur = ((b.Tag as string) == curSingle);
-                        b.BackColor = isCur ? _pal.EditPillBg : _pal.QChipBg;
-                        b.ForeColor = isCur ? _pal.EditPillFg : _pal.QChipFg;
-                        b.FlatAppearance.BorderColor = isCur ? _pal.EditPillBg : _pal.QChipBorder;
+                        b.Variant = isCur ? UiButtonVariant.Soft : UiButtonVariant.Secondary;
+                        b.ApplyTheme(_pal);
                     }
                     if (_okButton != null)
                     {
-                        _okButton.BackColor = _pal.EditPillBg;
-                        _okButton.ForeColor = _pal.EditPillFg;
+                        _okButton.Variant = UiButtonVariant.Primary;
+                        _okButton.ApplyTheme(_pal);
                     }
                     if (_cancelButton != null)
                     {
-                        _cancelButton.BackColor = _pal.SurfaceAlt;
-                        _cancelButton.ForeColor = _pal.TextSecondary;
-                        _cancelButton.FlatAppearance.BorderColor = _pal.CardBorder;
+                        _cancelButton.Variant = UiButtonVariant.Secondary;
+                        _cancelButton.ApplyTheme(_pal);
                     }
+                    Invalidate();
                 }
                 finally
                 {
@@ -569,10 +568,9 @@ namespace PureCS.Ui
                     c.BackColor = _pal.CardBg;
                     c.ForeColor = _pal.TextSecondary;
                 }
-                else if (c is TextBox || c is ComboBox)
+                else if (c is ModernComboBox)
                 {
-                    c.BackColor = _pal.InputBg;
-                    c.ForeColor = _pal.InputFg;
+                    ((ModernComboBox)c).ApplyTheme(_pal);
                 }
             }
         }
@@ -585,11 +583,24 @@ namespace PureCS.Ui
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using (GraphicsPath path = VectorIcons.CreateRoundedRectPath(
-                new RectangleF(0.5f, 0.5f, Width - 1.0f, Height - 1.0f), 4.0f * _dpiScale))
-            using (Pen pen = new Pen(_pal.CardHoverBorder, 1.0f))
+            Graphics g = e.Graphics;
+            SmoothingMode oldSmooth = g.SmoothingMode;
+            PixelOffsetMode oldPixel = g.PixelOffsetMode;
+            UiDrawHelper.ConfigureHighQuality(g);
+            try
             {
-                e.Graphics.DrawPath(pen, path);
+                using (SolidBrush bg = new SolidBrush(_pal.Bg))
+                {
+                    g.FillRectangle(bg, ClientRectangle);
+                }
+                Rectangle frame = new Rectangle(0, 0, Math.Max(1, Width - 1), Math.Max(1, Height - 1));
+                UiDrawHelper.FillRoundedRect(g, _pal.CardBg, frame, S(9));
+                UiDrawHelper.DrawRoundedRect(g, _pal.BorderStrong, frame, S(9), 1.0f);
+            }
+            finally
+            {
+                g.PixelOffsetMode = oldPixel;
+                g.SmoothingMode = oldSmooth;
             }
         }
 

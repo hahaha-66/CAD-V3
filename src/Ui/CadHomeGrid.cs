@@ -50,7 +50,7 @@ namespace PureCS.Ui
         private readonly List<string> _order;
         private readonly Panel _runBar;
         private readonly Label _runStatusLabel;
-        private readonly Button _cancelButton;
+        private readonly RoundedButton _cancelButton;
         private readonly Panel _runDivider;
         private readonly Panel _gridHost;
         private readonly ToolTip _toolTip;
@@ -103,18 +103,24 @@ namespace PureCS.Ui
 
             _runBar = new Panel();
             _runBar.Dock = DockStyle.Bottom;
-            _runBar.Height = S(RUN_BAR_H);
-            _runBar.BackColor = _pal.StatusBg;
-            _runBar.Padding = new Padding(S(12), S(4), S(12), S(4));
+            _runBar.Height = S(RUN_BAR_H + 8);
+            _runBar.BackColor = _pal.Bg;
+            _runBar.Padding = new Padding(S(13), S(6), S(13), S(6));
+            _runBar.Paint += OnRunBarPaint;
             Win32WindowHelper.EnableDoubleBuffer(_runBar);
 
-            _cancelButton = new Button();
+            Panel runInner = new Panel();
+            runInner.Dock = DockStyle.Fill;
+            runInner.BackColor = _pal.StatusBg;
+            runInner.Padding = new Padding(S(6), S(2), S(4), S(2));
+            Win32WindowHelper.EnableDoubleBuffer(runInner);
+
+            _cancelButton = new RoundedButton();
             _cancelButton.Text = "取消任务 (Esc)";
+            _cancelButton.Variant = UiButtonVariant.Danger;
+            _cancelButton.CornerRadius = S(6);
             _cancelButton.Dock = DockStyle.Right;
-            _cancelButton.Width = S(112);
-            _cancelButton.FlatStyle = FlatStyle.Flat;
-            _cancelButton.FlatAppearance.BorderSize = 1;
-            _cancelButton.Cursor = Cursors.Hand;
+            _cancelButton.Width = S(110);
             _cancelButton.Visible = false;
             _cancelButton.Click += delegate
             {
@@ -128,8 +134,9 @@ namespace PureCS.Ui
             _runStatusLabel.Text = "就绪 · 数字键 1～8 启动任务 · 右键或点右上齿轮直达设置";
             _runStatusLabel.AutoEllipsis = true;
 
-            _runBar.Controls.Add(_runStatusLabel);
-            _runBar.Controls.Add(_cancelButton);
+            runInner.Controls.Add(_runStatusLabel);
+            runInner.Controls.Add(_cancelButton);
+            _runBar.Controls.Add(runInner);
 
             Controls.Add(_gridHost);
             Controls.Add(_runDivider);
@@ -304,13 +311,12 @@ namespace PureCS.Ui
                     BackColor = _pal.Bg;
                     _gridHost.BackColor = _pal.Bg;
                     _runDivider.BackColor = _pal.Divider;
-                    _runBar.BackColor = _pal.StatusBg;
+                    _runBar.BackColor = _pal.Bg;
+                    if (_runStatusLabel.Parent != null) _runStatusLabel.Parent.BackColor = _pal.StatusBg;
+                    _runStatusLabel.BackColor = _pal.StatusBg;
                     _runStatusLabel.ForeColor = _runningTaskId != null ? _pal.RunningFg : _pal.Muted;
-
-                    _cancelButton.BackColor = _pal.DangerSoft;
-                    _cancelButton.ForeColor = _pal.Danger;
-                    _cancelButton.FlatAppearance.BorderColor = _pal.DangerBorder;
-                    _cancelButton.FlatAppearance.MouseOverBackColor = _pal.Danger;
+                    _runBar.Invalidate();
+                    _cancelButton.ApplyTheme(_pal);
 
                     foreach (KeyValuePair<string, TaskCardControl> kv in _cardsById)
                     {
@@ -321,6 +327,25 @@ namespace PureCS.Ui
                 {
                     ResumeLayout(false);
                 }
+            }
+        }
+
+        private void OnRunBarPaint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            SmoothingMode oldS = g.SmoothingMode;
+            PixelOffsetMode oldP = g.PixelOffsetMode;
+            UiDrawHelper.ConfigureHighQuality(g);
+            try
+            {
+                Rectangle box = new Rectangle(S(10), S(3), Math.Max(1, _runBar.Width - S(21)), Math.Max(1, _runBar.Height - S(7)));
+                UiDrawHelper.FillRoundedRect(g, _pal.StatusBg, box, S(7));
+                UiDrawHelper.DrawRoundedRect(g, _pal.CardBorder, box, S(7), 1.0f);
+            }
+            finally
+            {
+                g.PixelOffsetMode = oldP;
+                g.SmoothingMode = oldS;
             }
         }
 
@@ -618,7 +643,7 @@ namespace PureCS.Ui
         /// </summary>
         private sealed class TaskCardControl : Control
         {
-            private const float RADIUS = 13.0f;
+            private const int CARD_RADIUS = 9;
 
             public readonly string TaskId;
             public readonly string Title;
@@ -905,217 +930,123 @@ namespace PureCS.Ui
                 }
 
                 Color accent = IsAux ? pal.AuxAccent : pal.Accent;
-                Color softBg = IsAux ? pal.AuxSoft : pal.AccentSoft;
-
-                Color fillBg = _dragHighlight
-                    ? pal.BrandBlueSoft
-                    : (_running
-                        ? pal.RunningSoft
-                        : (_pressed
-                            ? pal.CardPress
-                            : (_hovered ? pal.CardHover : pal.CardBg)));
-
-                Color border = _dragHighlight
-                    ? pal.BrandBlue
-                    : (_running
-                        ? pal.RunningBorder
-                        : (_editMode
-                            ? pal.RunningBorder
-                            : (_pressed
-                                ? pal.CardPressBorder
-                                : (_hovered ? pal.CardHoverBorder : pal.CardBorder))));
-
-                Color stripeColor = _running
-                    ? pal.Warning
-                    : (_done ? pal.Success : accent);
+                Color fillBg = _dragHighlight ? pal.BrandBlueSoft : (_running ? pal.RunningSoft : (_pressed ? pal.CardPress : (_hovered ? pal.CardHover : pal.CardBg)));
+                Color border = _dragHighlight ? pal.BrandBlue : (_running ? pal.RunningBorder : (_editMode ? pal.RunningBorder : (_pressed ? pal.CardPressBorder : (_hovered ? pal.CardHoverBorder : pal.CardBorder))));
+                Color stripeColor = _running ? pal.RunningBorder : (_done ? pal.Success : accent);
 
                 SmoothingMode oldMode = g.SmoothingMode;
+                PixelOffsetMode oldPixel = g.PixelOffsetMode;
                 TextRenderingHint oldTextHint = g.TextRenderingHint;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
+                UiDrawHelper.ConfigureHighQuality(g);
                 g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
                 try
                 {
-                    // Flat 2px bottom shadow (hidden when pressed for crisp tactile feel without moving bounds)
+                    int radius = S(CARD_RADIUS);
+                    Rectangle cardRect = new Rectangle(S(1), S(1), Math.Max(1, w - S(3)), Math.Max(1, h - S(4)));
                     if (!_pressed)
                     {
-                        RectangleF shRect = new RectangleF(Sf(1.0f), Sf(3.0f), w - Sf(2.5f), h - Sf(4.0f));
-                        using (GraphicsPath shPath = VectorIcons.CreateRoundedRectPath(shRect, Sf(RADIUS)))
-                        using (SolidBrush shBr = new SolidBrush(pal.CardShadow))
-                        {
-                            g.FillPath(shBr, shPath);
-                        }
+                        UiDrawHelper.DrawSoftCardShadow(g, cardRect, radius, pal.IsDark);
                     }
+                    UiDrawHelper.FillRoundedRect(g, fillBg, cardRect, radius);
+                    UiDrawHelper.DrawRoundedRect(g, border, cardRect, radius, 1.0f);
 
-                    // Card shell (always fixed geometry: zero bounce on hover)
-                    RectangleF cardRect = new RectangleF(Sf(1.0f), Sf(1.0f), w - Sf(2.5f), h - Sf(4.0f));
-                    using (GraphicsPath cardPath = VectorIcons.CreateRoundedRectPath(cardRect, Sf(RADIUS)))
-                    using (SolidBrush cardBr = new SolidBrush(fillBg))
-                    using (Pen cardPen = new Pen(border, 1.0f))
-                    {
-                        g.FillPath(cardBr, cardPath);
-                        g.DrawPath(cardPen, cardPath);
-                    }
+                    // Left 3px rounded state/group accent bar
+                    int stripeH = Math.Max(S(16), cardRect.Height - S(24));
+                    Rectangle stripeRect = new Rectangle(cardRect.X + 1, cardRect.Y + S(12), Math.Max(3, S(3)), stripeH);
+                    UiDrawHelper.FillRoundedRect(g, stripeColor, stripeRect, S(2));
 
-                    // 1px top highlight bevel
-                    using (Pen bevelPen = new Pen(pal.CardBevel, 1.0f))
-                    {
-                        g.DrawLine(bevelPen, Sf(14.0f), Sf(2.0f), Math.Max(Sf(15.0f), w - Sf(14.0f)), Sf(2.0f));
-                    }
-
-                    // Left 3px state/group stripe
-                    using (SolidBrush stripeBr = new SolidBrush(stripeColor))
-                    {
-                        float sy = Sf(14.0f);
-                        float sh = Math.Max(Sf(12.0f), h - Sf(30.0f));
-                        g.FillRectangle(stripeBr, Sf(2.5f), sy, Sf(3.0f), sh);
-                    }
-
-                    // Top row: number badge (left), done badge / gear hover pill (right)
-                    int headerCy = S(22);
-                    int badgeW = S(30);
-                    int badgeH = S(21);
-                    int badgeX = S(13);
-                    string numText = _displayNumber.ToString("00");
-                    RectangleF numRect = new RectangleF(badgeX, headerCy - badgeH * 0.5f, badgeW, badgeH);
-                    Color numBg = _hovered ? accent : pal.NumBg;
-                    Color numBd = _hovered ? accent : pal.NumBorder;
-                    Color numFg = _hovered ? pal.BadgeOnAccentFg : pal.NumFg;
-                    using (GraphicsPath np = VectorIcons.CreateRoundedRectPath(numRect, Sf(6.0f)))
-                    using (SolidBrush nb = new SolidBrush(numBg))
-                    using (Pen npen = new Pen(numBd, 1.0f))
-                    {
-                        g.FillPath(nb, np);
-                        g.DrawPath(npen, np);
-                    }
                     TextFormatFlags centerFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
-                    Rectangle numBox = new Rectangle(
-                        (int)Math.Round(numRect.X),
-                        (int)Math.Round(numRect.Y),
-                        (int)Math.Round(numRect.Width),
-                        (int)Math.Round(numRect.Height));
-                    TextRenderer.DrawText(g, numText, _badgeFont, numBox, numFg, centerFlags);
+                    int topY = cardRect.Y + S(12);
+                    int badgeSize = S(22);
+                    int badgeX = cardRect.X + S(12);
+                    Rectangle numRect = new Rectangle(badgeX, topY + S(1), S(24), badgeSize);
+                    Color numBg = _running ? pal.RunningSoft : (IsAux ? pal.AuxSoft : (_hovered ? accent : pal.NumBg));
+                    Color numBd = _running ? pal.RunningBorder : (IsAux ? UiDrawHelper.MixColor(pal.AuxSoft, pal.AuxAccent, 0.30f) : (_hovered ? accent : pal.NumBorder));
+                    Color numFg = _running ? pal.RunningFg : (IsAux ? pal.AuxAccent : (_hovered ? pal.BadgeOnAccentFg : pal.NumFg));
+                    UiDrawHelper.FillRoundedRect(g, numBg, numRect, S(5));
+                    UiDrawHelper.DrawRoundedRect(g, numBd, numRect, S(5), 1.0f);
+                    TextRenderer.DrawText(g, _displayNumber.ToString("00"), _badgeFont, numRect, numFg, centerFlags);
 
-                    // Fixed gear hit rect (visible only on hover so zero jump)
-                    int gearSize = S(24);
-                    _gearRect = new Rectangle(w - S(13) - gearSize, headerCy - gearSize / 2, gearSize, gearSize);
+                    // Adjacent 24x24 soft rounded icon container
+                    int iconBoxSz = S(24);
+                    Rectangle iconBox = new Rectangle(numRect.Right + S(6), topY, iconBoxSz, iconBoxSz);
+                    UiDrawHelper.FillRoundedRect(g, pal.SurfaceAlt, iconBox, S(6));
+                    VectorIcons.DrawTaskIcon(g, TaskId, iconBox.X + S(1), iconBox.Y + S(1), iconBoxSz - S(2), accent, pal.SurfaceAlt, pal);
+
+                    // Fixed gear hit rect (hover-only rounded button)
+                    int gearSz = S(24);
+                    _gearRect = new Rectangle(cardRect.Right - S(10) - gearSz, topY, gearSz, gearSz);
                     if (_hovered && !_editMode && !_running)
                     {
-                        Color gBg = _gearHot ? pal.GearHoverBg : fillBg;
-                        Color gBd = _gearHot ? pal.BrandBlueBorder : fillBg;
+                        Color gBg = _gearHot ? pal.GearHoverBg : pal.SurfaceAlt;
+                        Color gBd = _gearHot ? pal.BrandBlueBorder : pal.Divider;
                         Color gFg = _gearHot ? pal.GearHoverFg : pal.GearFg;
-                        using (GraphicsPath gp = VectorIcons.CreateRoundedRectPath(_gearRect, Sf(7.0f)))
-                        using (SolidBrush gb = new SolidBrush(gBg))
-                        using (Pen gpen = new Pen(gBd, 1.0f))
-                        {
-                            g.FillPath(gb, gp);
-                            g.DrawPath(gpen, gp);
-                        }
-                        VectorIcons.DrawGearIcon(g, _gearRect.X + gearSize * 0.5f, _gearRect.Y + gearSize * 0.5f, Sf(6.2f), Sf(4.3f), Sf(2.0f), gFg, gBg);
+                        UiDrawHelper.FillRoundedRect(g, gBg, _gearRect, S(6));
+                        UiDrawHelper.DrawRoundedRect(g, gBd, _gearRect, S(6), 1.0f);
+                        VectorIcons.DrawGearIcon(g, _gearRect.X + gearSz * 0.5f, _gearRect.Y + gearSz * 0.5f, Sf(6.0f), Sf(4.2f), Sf(1.9f), gFg, gBg);
                     }
                     else if (_running)
                     {
-                        string runBadge = _progress >= 0 ? (_progress + "%") : "运行中";
-                        Rectangle runRect = new Rectangle(w - S(64), headerCy - S(10), S(51), S(20));
-                        using (GraphicsPath rp = VectorIcons.CreateRoundedRectPath(runRect, Sf(8.0f)))
-                        using (SolidBrush rb = new SolidBrush(pal.WarningSoft))
-                        {
-                            g.FillPath(rb, rp);
-                        }
-                        TextRenderer.DrawText(g, runBadge, _arrowFont, runRect, pal.Warning, centerFlags);
+                        Rectangle runRect = new Rectangle(cardRect.Right - S(58), topY + S(2), S(48), S(20));
+                        UiDrawHelper.FillRoundedRect(g, pal.RunningSoft, runRect, S(6));
+                        TextRenderer.DrawText(g, _progress >= 0 ? (_progress + "%") : "运行中", _arrowFont, runRect, pal.RunningFg, centerFlags);
                     }
                     else if (_done)
                     {
-                        Rectangle doneRect = new Rectangle(w - S(66), headerCy - S(10), S(53), S(20));
-                        using (GraphicsPath dp = VectorIcons.CreateRoundedRectPath(doneRect, Sf(8.0f)))
-                        using (SolidBrush db = new SolidBrush(pal.SuccessSoft))
-                        {
-                            g.FillPath(db, dp);
-                        }
-                        VectorIcons.DrawUiIcon(g, "check", doneRect.X + Sf(11.0f), headerCy, Sf(11.0f), pal.Success, pal.SuccessSoft, pal.Success);
-                        Rectangle doneTxtRect = new Rectangle(doneRect.X + S(18), doneRect.Y, doneRect.Width - S(20), doneRect.Height);
+                        Rectangle doneRect = new Rectangle(cardRect.Right - S(62), topY + S(2), S(52), S(20));
+                        UiDrawHelper.FillRoundedRect(g, pal.SuccessSoft, doneRect, S(6));
+                        VectorIcons.DrawUiIcon(g, "check", doneRect.X + Sf(10.0f), doneRect.Y + doneRect.Height * 0.5f, Sf(10.5f), pal.Success, pal.SuccessSoft, pal.Success);
+                        Rectangle doneTxtRect = new Rectangle(doneRect.X + S(17), doneRect.Y, doneRect.Width - S(19), doneRect.Height);
                         TextRenderer.DrawText(g, "完成", _arrowFont, doneTxtRect, pal.Success, centerFlags);
                     }
 
                     // Bottom parameter chip bar
-                    int chipPadX = S(11);
                     int chipH = S(26);
-                    int chipY = h - S(13) - chipH;
-                    int chipW = Math.Max(S(60), w - chipPadX * 2);
-                    _chipRect = new Rectangle(chipPadX, chipY, chipW, chipH);
+                    int chipY = cardRect.Bottom - S(11) - chipH;
+                    _chipRect = new Rectangle(badgeX, chipY, Math.Max(S(60), cardRect.Width - S(24)), chipH);
 
-                    // Vertical rhythm for centered icon + title
-                    int topContentY = S(34);
-                    int spaceH = Math.Max(S(60), chipY - topContentY);
-                    float iconSize = h >= S(185) ? Sf(44.0f) : Sf(38.0f);
-                    float iconY = topContentY + Math.Max(Sf(2.0f), (spaceH - iconSize - Sf(26.0f)) * 0.42f);
-                    float iconX = (w - iconSize) * 0.5f;
-                    VectorIcons.DrawTaskIcon(g, TaskId, iconX, iconY, iconSize, accent, softBg, pal);
-
-                    // Centered bold title
-                    int titleTop = (int)Math.Round(iconY + iconSize + Sf(6.0f));
-                    int titleH = Math.Max(S(20), chipY - titleTop - S(4));
-                    Rectangle titleRect = new Rectangle(S(8), titleTop, w - S(16), titleH);
-                    TextFormatFlags titleFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+                    // Centered-vertically bold task title in middle zone
+                    int titleTop = iconBox.Bottom + S(6);
+                    int titleH = Math.Max(S(24), chipY - titleTop - S(6));
+                    Rectangle titleRect = new Rectangle(badgeX, titleTop, Math.Max(S(40), cardRect.Width - S(24)), titleH);
+                    TextFormatFlags titleFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
                     TextRenderer.DrawText(g, Title, _titleFont, titleRect, pal.Text, titleFlags);
 
-                    // Draw bottom chip bar
-                    Color chipBg = IsQuickEdit
-                        ? (_chipHot ? pal.QChipHoverBg : pal.QChipBg)
-                        : pal.SurfaceAlt;
-                    Color chipBd = IsQuickEdit
-                        ? (_chipHot ? pal.QChipHoverBorder : pal.QChipBorder)
-                        : Color.Empty;
-                    Color chipFg = IsQuickEdit ? pal.QChipFg : pal.Muted;
+                    // Bottom chip surface: editable blue-tint + GDI+ pencil vs read-only soft gray
+                    Color chipBg = IsQuickEdit ? (_chipHot ? pal.QChipHoverBg : pal.QChipBg) : pal.SurfaceAlt;
+                    Color chipBd = IsQuickEdit ? (_chipHot ? pal.QChipHoverBorder : pal.QChipBorder) : Color.Empty;
+                    Color chipFg = IsQuickEdit ? pal.QChipFg : pal.TextSecondary;
                     Color dotCol = _chipDotColor.IsEmpty ? accent : _chipDotColor;
 
-                    using (GraphicsPath cp = VectorIcons.CreateRoundedRectPath(_chipRect, Sf(8.0f)))
-                    using (SolidBrush cb = new SolidBrush(chipBg))
+                    UiDrawHelper.FillRoundedRect(g, chipBg, _chipRect, S(6));
+                    if (!chipBd.IsEmpty)
                     {
-                        g.FillPath(cb, cp);
-                        if (!chipBd.IsEmpty)
-                        {
-                            using (Pen cpen = new Pen(chipBd, 1.0f))
-                            {
-                                g.DrawPath(cpen, cp);
-                            }
-                        }
+                        UiDrawHelper.DrawRoundedRect(g, chipBd, _chipRect, S(6), 1.0f);
                     }
 
-                    // Leading color dot
-                    float dotSz = Sf(6.0f);
+                    float dotSz = Sf(5.0f);
                     using (SolidBrush dotBr = new SolidBrush(dotCol))
                     {
                         g.FillEllipse(dotBr, _chipRect.X + Sf(7.0f), _chipRect.Y + chipH * 0.5f - dotSz * 0.5f, dotSz, dotSz);
                     }
 
-                    int textRightPad = S(6);
+                    int textRightPad = S(7);
                     if (IsQuickEdit)
                     {
-                        int pillW = S(36);
-                        int pillH = chipH - S(6);
-                        Rectangle pillRect = new Rectangle(_chipRect.Right - S(3) - pillW, _chipRect.Y + S(3), pillW, pillH);
-                        using (GraphicsPath pp = VectorIcons.CreateRoundedRectPath(pillRect, Sf(6.0f)))
-                        using (SolidBrush pb = new SolidBrush(pal.EditPillBg))
-                        {
-                            g.FillPath(pb, pp);
-                        }
-                        Rectangle editTxtRect = new Rectangle(pillRect.X + S(4), pillRect.Y, S(16), pillRect.Height);
-                        TextRenderer.DrawText(g, "改", _arrowFont, editTxtRect, pal.EditPillFg, centerFlags);
-                        VectorIcons.DrawUiIcon(g, "chevron_down", pillRect.Right - Sf(9.0f), pillRect.Y + pillRect.Height * 0.5f, Sf(9.0f), pal.EditPillFg, pal.EditPillBg, pal.EditPillFg);
-                        textRightPad = pillW + S(8);
+                        int penSz = S(13);
+                        Rectangle penRect = new Rectangle(_chipRect.Right - S(6) - penSz, _chipRect.Y + (chipH - penSz) / 2, penSz, penSz);
+                        UiDrawHelper.DrawPencilHint(g, penRect, pal.QChipFg);
+                        textRightPad = penSz + S(10);
                     }
 
-                    Rectangle chipTxtRect = new Rectangle(
-                        _chipRect.X + S(17),
-                        _chipRect.Y,
-                        Math.Max(S(16), _chipRect.Width - S(17) - textRightPad),
-                        _chipRect.Height);
+                    Rectangle chipTxtRect = new Rectangle(_chipRect.X + S(16), _chipRect.Y, Math.Max(S(16), _chipRect.Width - S(16) - textRightPad), _chipRect.Height);
                     TextFormatFlags chipFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
                     TextRenderer.DrawText(g, _chipText, _chipFont, chipTxtRect, chipFg, chipFlags);
                 }
                 finally
                 {
                     g.TextRenderingHint = oldTextHint;
+                    g.PixelOffsetMode = oldPixel;
                     g.SmoothingMode = oldMode;
                 }
             }

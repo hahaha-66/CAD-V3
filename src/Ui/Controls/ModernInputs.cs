@@ -223,15 +223,23 @@ namespace PureCS.Ui
                 using (Graphics g = Graphics.FromHwnd(Handle))
                 {
                     UiDrawHelper.ConfigureHighQuality(g);
+                    int arrowW = 24;
+                    bool isEditable = (DropDownStyle == ComboBoxStyle.DropDown);
+                    if (isEditable)
+                    {
+                        g.ExcludeClip(new Rectangle(3, 3, Math.Max(1, Width - arrowW - 4), Math.Max(1, Height - 6)));
+                    }
                     ModernInputDraw.FillOuter(g, this, pal);
                     Rectangle box = new Rectangle(0, 0, Width - 1, Height - 1);
                     UiDrawHelper.FillRoundedRect(g, bg, box, 6);
                     UiDrawHelper.DrawRoundedRect(g, bd, box, 6, 1.0f);
 
-                    int arrowW = 24;
-                    string txt = SelectedIndex >= 0 && SelectedIndex < Items.Count ? GetItemText(Items[SelectedIndex]) : (Text ?? "");
-                    Rectangle txtRect = new Rectangle(8, 0, Math.Max(4, Width - arrowW - 8), Height);
-                    TextRenderer.DrawText(g, txt, Font, txtRect, Enabled ? pal.InputFg : pal.Hint, ModernInputDraw.LeftFlags);
+                    if (!isEditable)
+                    {
+                        string txt = SelectedIndex >= 0 && SelectedIndex < Items.Count ? GetItemText(Items[SelectedIndex]) : (Text ?? "");
+                        Rectangle txtRect = new Rectangle(8, 0, Math.Max(4, Width - arrowW - 8), Height);
+                        TextRenderer.DrawText(g, txt, Font, txtRect, Enabled ? pal.InputFg : pal.Hint, ModernInputDraw.LeftFlags);
+                    }
                     UiDrawHelper.DrawChevronDown(g, new Rectangle(Width - arrowW, 0, arrowW, Height), Enabled ? pal.Muted : pal.Hint);
                 }
             }

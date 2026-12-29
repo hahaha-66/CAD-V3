@@ -172,6 +172,7 @@ namespace PureCS.Ui
                 g.PixelOffsetMode = oldPixel;
                 g.SmoothingMode = oldSmooth;
             }
+            base.OnPaint(e);
         }
     }
 }

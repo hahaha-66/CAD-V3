@@ -498,8 +498,9 @@ namespace PureCS.Ui
             }
 
             SmoothingMode oldMode = g.SmoothingMode;
+            PixelOffsetMode oldPixel = g.PixelOffsetMode;
             TextRenderingHint oldTextHint = g.TextRenderingHint;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
+            UiDrawHelper.ConfigureHighQuality(g);
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
             try
             {
@@ -520,6 +521,7 @@ namespace PureCS.Ui
             finally
             {
                 g.TextRenderingHint = oldTextHint;
+                g.PixelOffsetMode = oldPixel;
                 g.SmoothingMode = oldMode;
             }
         }
@@ -536,38 +538,38 @@ namespace PureCS.Ui
                 : (pressed ? pal.CardPress : (hovered ? pal.RailHover : pal.RailBg));
             Color border = active
                 ? pal.RailActBorder
-                : (hovered ? pal.RailHover : pal.RailBg);
+                : (hovered ? pal.Divider : Color.Empty);
             Color fgMain = (active || hovered) ? pal.RailActFg : pal.TextSecondary;
             Color fgSub = active ? pal.RailActFg : pal.Muted;
-            Color iconAccent = active ? pal.Danger : fgMain;
+            Color iconAccent = active ? pal.Accent : fgMain;
 
+            Rectangle cardRect = new Rectangle(r.X, r.Y, Math.Max(1, r.Width - 1), Math.Max(1, r.Height - 2));
+            int radius = S(10);
             if (active)
             {
-                RectangleF shRect = new RectangleF(r.X + Sf(0.5f), r.Y + Sf(2.5f), r.Width - Sf(1.0f), r.Height - Sf(1.0f));
-                using (GraphicsPath shPath = VectorIcons.CreateRoundedRectPath(shRect, Sf(11.0f)))
-                using (SolidBrush shBr = new SolidBrush(pal.CardShadow))
-                {
-                    g.FillPath(shBr, shPath);
-                }
+                UiDrawHelper.DrawSoftCardShadow(g, cardRect, radius, pal.IsDark);
             }
-
-            RectangleF cardRect = new RectangleF(r.X + Sf(0.5f), r.Y + Sf(0.5f), r.Width - Sf(1.0f), r.Height - Sf(3.0f));
-            using (GraphicsPath path = VectorIcons.CreateRoundedRectPath(cardRect, Sf(11.0f)))
-            using (SolidBrush br = new SolidBrush(fill))
-            using (Pen pen = new Pen(border, 1.0f))
+            UiDrawHelper.FillRoundedRect(g, fill, cardRect, radius);
+            if (!border.IsEmpty)
             {
-                g.FillPath(br, path);
-                g.DrawPath(pen, path);
+                UiDrawHelper.DrawRoundedRect(g, border, cardRect, radius, 1.0f);
+            }
+            if (active)
+            {
+                int barW = Math.Max(3, S(3));
+                int barH = Math.Max(S(16), cardRect.Height - S(28));
+                Rectangle indRect = new Rectangle(cardRect.X + 1, cardRect.Y + (cardRect.Height - barH) / 2, barW, barH);
+                UiDrawHelper.FillRoundedRect(g, pal.Accent, indRect, S(2));
             }
 
-            float cx = r.X + r.Width * 0.5f;
-            VectorIcons.DrawUiIcon(g, item.IconKey, cx, r.Y + Sf(19.0f), Sf(18.0f), fgMain, fill, iconAccent);
+            float cx = cardRect.X + cardRect.Width * 0.5f;
+            VectorIcons.DrawUiIcon(g, item.IconKey, cx, cardRect.Y + Sf(19.0f), Sf(18.0f), fgMain, fill, iconAccent);
 
             TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
-            Rectangle lblRect = new Rectangle(r.X + S(2), r.Y + S(31), r.Width - S(4), S(18));
+            Rectangle lblRect = new Rectangle(cardRect.X + S(4), cardRect.Y + S(31), cardRect.Width - S(8), S(18));
             TextRenderer.DrawText(g, item.Label, _pageLabelFont, lblRect, fgMain, flags);
 
-            Rectangle subRect = new Rectangle(r.X + S(2), r.Y + S(49), r.Width - S(4), S(15));
+            Rectangle subRect = new Rectangle(cardRect.X + S(4), cardRect.Y + S(49), cardRect.Width - S(8), S(15));
             TextRenderer.DrawText(g, item.SubLabel, _pageSubFont, subRect, fgSub, flags);
         }
 
@@ -578,22 +580,18 @@ namespace PureCS.Ui
             bool alert = (item.Key == "advisor" && _advisorHasAlert);
             Rectangle r = item.Bounds;
 
-            Color fill = pressed ? pal.CardPress : (hovered ? pal.RailHover : (alert ? pal.WarningSoft : pal.CardBg));
-            Color border = hovered ? pal.RailActBorder : (alert ? pal.WarningBorder : pal.CardBorder);
+            Color fill = pressed ? pal.CardPress : (hovered ? pal.RailHover : (alert ? pal.WarningSoft : pal.RailBg));
+            Color border = pressed ? pal.CardPressBorder : (hovered ? pal.RailActBorder : (alert ? pal.WarningBorder : pal.Divider));
             Color fg = hovered ? pal.RailActFg : (alert ? pal.Warning : pal.TextSecondary);
 
-            RectangleF rect = new RectangleF(r.X + Sf(0.5f), r.Y + Sf(0.5f), r.Width - Sf(1.0f), r.Height - Sf(1.0f));
-            using (GraphicsPath path = VectorIcons.CreateRoundedRectPath(rect, Sf(9.0f)))
-            using (SolidBrush br = new SolidBrush(fill))
-            using (Pen pen = new Pen(border, 1.0f))
-            {
-                g.FillPath(br, path);
-                g.DrawPath(pen, path);
-            }
+            Rectangle rect = new Rectangle(r.X, r.Y, Math.Max(1, r.Width - 1), Math.Max(1, r.Height - 1));
+            int radius = S(8);
+            UiDrawHelper.FillRoundedRect(g, fill, rect, radius);
+            UiDrawHelper.DrawRoundedRect(g, border, rect, radius, 1.0f);
 
-            VectorIcons.DrawUiIcon(g, item.IconKey, r.X + Sf(25.0f), r.Y + r.Height * 0.5f, Sf(14.0f), fg, fill, fg);
+            VectorIcons.DrawUiIcon(g, item.IconKey, rect.X + Sf(24.0f), rect.Y + rect.Height * 0.5f, Sf(14.0f), fg, fill, fg);
 
-            Rectangle txtRect = new Rectangle(r.X + S(38), r.Y, r.Width - S(42), r.Height);
+            Rectangle txtRect = new Rectangle(rect.X + S(37), rect.Y, Math.Max(4, rect.Width - S(41)), rect.Height);
             TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
             TextRenderer.DrawText(g, item.Label, _utilFont, txtRect, fg, flags);
 
@@ -601,7 +599,7 @@ namespace PureCS.Ui
             {
                 using (SolidBrush dotBr = new SolidBrush(pal.Danger))
                 {
-                    g.FillEllipse(dotBr, r.Right - Sf(11.0f), r.Y + Sf(6.0f), Sf(6.0f), Sf(6.0f));
+                    g.FillEllipse(dotBr, rect.Right - Sf(10.0f), rect.Y + Sf(6.0f), Sf(6.0f), Sf(6.0f));
                 }
             }
         }

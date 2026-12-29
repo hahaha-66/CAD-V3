@@ -47,10 +47,13 @@ namespace PureCS.Ui
         private Panel _headerBar;
         private Panel _logoBox;
         private Label _titleLabel;
-        private Label _versionBadge;
-        private Label _cadDotLabel;
-        private Button _sortToggleBtn;
-        private Button _resetOrderBtn;
+        private Panel _versionBadge;
+        private Panel _cadStatusPill;
+        private string _cadStatusText = "AutoCAD 未连接";
+        private Font _versionFont;
+        private Font _cadStatusFont;
+        private RoundedButton _sortToggleBtn;
+        private RoundedButton _resetOrderBtn;
         private Panel _headerDivider;
 
         private Panel _mainShell;
@@ -134,81 +137,31 @@ namespace PureCS.Ui
             ThemePalette.FontScaleChanged += OnGlobalFontScaleChanged;
         }
 
-        public string ActivePage
-        {
-            get { return _activePage; }
-        }
-
-        public CadHomeGrid CadGrid
-        {
-            get { return _cadHomeGrid; }
-        }
-
-        public Panel JdpaintHostPanel
-        {
-            get { return _jdpaintHostPanel; }
-        }
-
-        public SideRail Rail
-        {
-            get { return _sideRail; }
-        }
-
-        public SettingsForm SettingsWindow
-        {
-            get { return _settingsForm; }
-        }
-
-        public LogViewerForm LogWindow
-        {
-            get { return _logViewer; }
-        }
-
-        public QuickParamDialog ActiveQuickParamDialog
-        {
-            get { return _activeQuickParamDialog; }
-        }
-
-        public bool IsBusy
-        {
-            get { return _busy; }
-        }
-
-        public bool IsSettingsDialogOpen
-        {
-            get { return _settingsForm != null && !_settingsForm.IsDisposed && _settingsForm.Visible; }
-        }
+        public string ActivePage { get { return _activePage; } }
+        public CadHomeGrid CadGrid { get { return _cadHomeGrid; } }
+        public Panel JdpaintHostPanel { get { return _jdpaintHostPanel; } }
+        public SideRail Rail { get { return _sideRail; } }
+        public SettingsForm SettingsWindow { get { return _settingsForm; } }
+        public LogViewerForm LogWindow { get { return _logViewer; } }
+        public QuickParamDialog ActiveQuickParamDialog { get { return _activeQuickParamDialog; } }
+        public bool IsBusy { get { return _busy; } }
+        public bool IsSettingsDialogOpen { get { return _settingsForm != null && !_settingsForm.IsDisposed && _settingsForm.Visible; } }
 
         public void UpdateCleanImpurityHotkeyStatus(string statusText, string statusLevel)
         {
             _cleanHotkeyStatusText = string.IsNullOrEmpty(statusText) ? "● 未初始化" : statusText;
             _cleanHotkeyStatusLevel = string.IsNullOrEmpty(statusLevel) ? "muted" : statusLevel;
             if (_settingsForm != null && !_settingsForm.IsDisposed)
-            {
                 _settingsForm.UpdateCleanImpurityHotkeyStatus(_cleanHotkeyStatusText, _cleanHotkeyStatusLevel);
-            }
         }
 
-        private static Dictionary<string, object> LoadInitialSettings(
-            SettingsService service,
-            Dictionary<string, object> provided)
+        private static Dictionary<string, object> LoadInitialSettings(SettingsService service, Dictionary<string, object> provided)
         {
             Dictionary<string, object> merged = SettingsSchema.DefaultGuiSettings();
-            Dictionary<string, object> loaded = null;
-            if (provided != null)
-            {
-                loaded = provided;
-            }
-            else if (service != null)
-            {
-                loaded = service.Load();
-            }
+            Dictionary<string, object> loaded = provided != null ? provided : (service != null ? service.Load() : null);
             if (loaded != null)
             {
-                foreach (KeyValuePair<string, object> kv in loaded)
-                {
-                    merged[kv.Key] = kv.Value;
-                }
+                foreach (KeyValuePair<string, object> kv in loaded) merged[kv.Key] = kv.Value;
             }
             return merged;
         }
@@ -216,11 +169,9 @@ namespace PureCS.Ui
         private string GetSettingStr(string key, string fallback)
         {
             object raw;
-            if (_settings != null && _settings.TryGetValue(key, out raw) && raw != null)
-            {
-                return Convert.ToString(raw, CultureInfo.InvariantCulture);
-            }
-            return fallback;
+            return (_settings != null && _settings.TryGetValue(key, out raw) && raw != null)
+                ? Convert.ToString(raw, CultureInfo.InvariantCulture)
+                : fallback;
         }
 
         private bool GetSettingBool(string key, bool fallback)
@@ -269,8 +220,8 @@ namespace PureCS.Ui
             _headerBar = new Panel();
             _headerBar.Dock = DockStyle.Top;
             _headerBar.Height = S(46);
-            _headerBar.Padding = new Padding(S(12), 0, S(12), 0);
             Win32WindowHelper.EnableDoubleBuffer(_headerBar);
+            _headerBar.Resize += delegate { LayoutHeaderRight(); };
 
             _logoBox = new Panel();
             _logoBox.SetBounds(S(12), S(9), S(28), S(28));
@@ -281,58 +232,38 @@ namespace PureCS.Ui
 
             _titleLabel = new Label();
             _titleLabel.Text = "CAD插件";
-            _titleLabel.SetBounds(S(48), 0, S(96), S(46));
+            _titleLabel.SetBounds(S(48), 0, S(94), S(46));
             _titleLabel.TextAlign = ContentAlignment.MiddleLeft;
 
-            _versionBadge = new Label();
-            _versionBadge.Text = VersionInfo.VERSION;
-            _versionBadge.SetBounds(S(144), S(12), S(74), S(22));
-            _versionBadge.TextAlign = ContentAlignment.MiddleCenter;
+            _versionBadge = new Panel();
+            _versionBadge.SetBounds(S(142), S(12), S(74), S(22));
+            Win32WindowHelper.EnableDoubleBuffer(_versionBadge);
+            _versionBadge.Paint += OnVersionBadgePaint;
 
-            _resetOrderBtn = new Button();
+            _resetOrderBtn = new RoundedButton();
             _resetOrderBtn.Text = "恢复排序";
-            _resetOrderBtn.Dock = DockStyle.Right;
-            _resetOrderBtn.Width = S(76);
-            _resetOrderBtn.FlatStyle = FlatStyle.Flat;
-            _resetOrderBtn.FlatAppearance.BorderSize = 1;
-            _resetOrderBtn.Cursor = Cursors.Hand;
+            _resetOrderBtn.Variant = UiButtonVariant.Secondary;
+            _resetOrderBtn.CornerRadius = S(7);
             _resetOrderBtn.Visible = false;
-            _resetOrderBtn.Click += delegate
-            {
-                _cadHomeGrid.ResetCardOrder();
-            };
+            _resetOrderBtn.Click += delegate { _cadHomeGrid.ResetCardOrder(); };
 
-            Panel hSpacer = new Panel();
-            hSpacer.Dock = DockStyle.Right;
-            hSpacer.Width = S(6);
-
-            _sortToggleBtn = new Button();
+            _sortToggleBtn = new RoundedButton();
             _sortToggleBtn.Text = "排序";
-            _sortToggleBtn.Dock = DockStyle.Right;
-            _sortToggleBtn.Width = S(60);
-            _sortToggleBtn.FlatStyle = FlatStyle.Flat;
-            _sortToggleBtn.FlatAppearance.BorderSize = 1;
-            _sortToggleBtn.Cursor = Cursors.Hand;
+            _sortToggleBtn.Variant = UiButtonVariant.Secondary;
+            _sortToggleBtn.CornerRadius = S(7);
             _sortToggleBtn.Click += delegate { ToggleSortEditMode(); };
 
-            Panel hSpacer2 = new Panel();
-            hSpacer2.Dock = DockStyle.Right;
-            hSpacer2.Width = S(10);
-
-            _cadDotLabel = new Label();
-            _cadDotLabel.Dock = DockStyle.Right;
-            _cadDotLabel.Width = S(148);
-            _cadDotLabel.Text = "● AutoCAD 未连接";
-            _cadDotLabel.TextAlign = ContentAlignment.MiddleRight;
+            _cadStatusPill = new Panel();
+            Win32WindowHelper.EnableDoubleBuffer(_cadStatusPill);
+            _cadStatusPill.Paint += OnCadStatusPillPaint;
 
             _headerBar.Controls.Add(_logoBox);
             _headerBar.Controls.Add(_titleLabel);
             _headerBar.Controls.Add(_versionBadge);
-            _headerBar.Controls.Add(_cadDotLabel);
-            _headerBar.Controls.Add(hSpacer2);
+            _headerBar.Controls.Add(_cadStatusPill);
             _headerBar.Controls.Add(_sortToggleBtn);
-            _headerBar.Controls.Add(hSpacer);
             _headerBar.Controls.Add(_resetOrderBtn);
+            LayoutHeaderRight();
 
             _headerDivider = new Panel();
             _headerDivider.Dock = DockStyle.Top;
@@ -490,6 +421,7 @@ namespace PureCS.Ui
             _jdpaintHostPanel.Visible = (norm == PAGE_SAMECOLOR);
             _sortToggleBtn.Visible = (norm == PAGE_CUT);
             _resetOrderBtn.Visible = (norm == PAGE_CUT && _cadHomeGrid.EditMode);
+            LayoutHeaderRight();
             _settings["last_page"] = norm;
 
             if (norm == PAGE_CUT && _cadThemeDirty)
@@ -510,7 +442,77 @@ namespace PureCS.Ui
             _cadHomeGrid.EditMode = next;
             _sortToggleBtn.Text = next ? "完成排序" : "排序";
             _resetOrderBtn.Visible = (next && _activePage == PAGE_CUT);
-            StyleHeaderButtons();
+            StyleHeaderButtons(false);
+            LayoutHeaderRight();
+        }
+
+        private void LayoutHeaderRight()
+        {
+            if (_headerBar == null || _headerBar.IsDisposed) return;
+            int right = _headerBar.ClientSize.Width - S(12);
+            int btnH = S(28);
+            int btnY = (_headerBar.Height - btnH) / 2;
+            bool showSort = (_activePage == PAGE_CUT);
+            bool showReset = (showSort && _cadHomeGrid != null && _cadHomeGrid.EditMode);
+            if (_resetOrderBtn != null && showReset)
+            {
+                int rw = S(76);
+                right -= rw;
+                _resetOrderBtn.SetBounds(right, btnY, rw, btnH);
+                right -= S(6);
+            }
+            if (_sortToggleBtn != null && showSort)
+            {
+                int sw = _cadHomeGrid != null && _cadHomeGrid.EditMode ? S(78) : S(60);
+                right -= sw;
+                _sortToggleBtn.SetBounds(right, btnY, sw, btnH);
+                right -= S(10);
+            }
+            if (_cadStatusPill != null)
+            {
+                Font f = _cadStatusFont != null ? _cadStatusFont : ThemePalette.CreateFont("small", 8.6f, FontStyle.Bold, null);
+                int maxW = Math.Max(S(110), right - (_versionBadge != null ? _versionBadge.Right + S(12) : S(220)));
+                Size measured = TextRenderer.MeasureText(_cadStatusText ?? "", f);
+                int pillW = Math.Min(maxW, Math.Max(S(126), measured.Width + S(30)));
+                int pillH = S(24);
+                _cadStatusPill.SetBounds(right - pillW, (_headerBar.Height - pillH) / 2, pillW, pillH);
+                _cadStatusPill.Invalidate();
+            }
+        }
+
+        private void OnVersionBadgePaint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            UiDrawHelper.ConfigureHighQuality(g);
+            Rectangle r = new Rectangle(0, 0, Math.Max(1, _versionBadge.Width - 1), Math.Max(1, _versionBadge.Height - 1));
+            int rad = Math.Max(4, r.Height / 2);
+            UiDrawHelper.FillRoundedRect(g, _pal.HeadBadgeBg, r, rad);
+            UiDrawHelper.DrawRoundedRect(g, _pal.BrandBlueBorder, r, rad, 1.0f);
+            Font f = _versionFont != null ? _versionFont : ThemePalette.CreateFont("small", 8.0f, FontStyle.Bold, null);
+            TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
+            TextRenderer.DrawText(g, VersionInfo.VERSION, f, r, _pal.HeadBadgeFg, flags);
+        }
+
+        private void OnCadStatusPillPaint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            UiDrawHelper.ConfigureHighQuality(g);
+            Color fill = _cadConnected ? _pal.SuccessSoft : _pal.SurfaceAlt;
+            Color border = _cadConnected ? _pal.SuccessBorder : _pal.Divider;
+            Color fg = _cadConnected ? _pal.Success : _pal.Muted;
+            Rectangle r = new Rectangle(0, 0, Math.Max(1, _cadStatusPill.Width - 1), Math.Max(1, _cadStatusPill.Height - 1));
+            int rad = Math.Max(4, r.Height / 2);
+            UiDrawHelper.FillRoundedRect(g, fill, r, rad);
+            UiDrawHelper.DrawRoundedRect(g, border, r, rad, 1.0f);
+            int dotSz = S(6);
+            using (SolidBrush db = new SolidBrush(fg))
+            {
+                g.FillEllipse(db, S(10), (r.Height - dotSz) / 2, dotSz, dotSz);
+            }
+            Font f = _cadStatusFont != null ? _cadStatusFont : ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
+            Rectangle txtRect = new Rectangle(S(21), 0, Math.Max(4, r.Width - S(28)), r.Height);
+            TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
+            TextRenderer.DrawText(g, _cadStatusText ?? "", f, txtRect, fg, flags);
         }
 
         public void SetCadConnected(bool connected, string drawingName)
@@ -519,14 +521,13 @@ namespace PureCS.Ui
             if (connected)
             {
                 string suffix = string.IsNullOrEmpty(drawingName) ? "已连接" : drawingName;
-                _cadDotLabel.Text = "● AutoCAD · " + suffix;
-                _cadDotLabel.ForeColor = _pal.Success;
+                _cadStatusText = "AutoCAD · " + suffix;
             }
             else
             {
-                _cadDotLabel.Text = "● AutoCAD 未连接";
-                _cadDotLabel.ForeColor = _pal.Muted;
+                _cadStatusText = "AutoCAD 未连接";
             }
+            LayoutHeaderRight();
         }
 
         public void SetTaskRunning(string taskId, int progressPercent, string message)
@@ -825,10 +826,7 @@ namespace PureCS.Ui
 
         private void EnsureLogViewer()
         {
-            if (_logViewer == null || _logViewer.IsDisposed)
-            {
-                _logViewer = new LogViewerForm("CAD插件 " + VersionInfo.VERSION);
-            }
+            if (_logViewer == null || _logViewer.IsDisposed) _logViewer = new LogViewerForm("CAD插件 " + VersionInfo.VERSION);
         }
 
         private void EnsureSettingsForm()
@@ -838,38 +836,15 @@ namespace PureCS.Ui
                 _settingsForm = new SettingsForm(_settings);
                 _settingsForm.UpdateCleanImpurityHotkeyStatus(_cleanHotkeyStatusText, _cleanHotkeyStatusLevel);
                 _settingsForm.SettingsSaved += OnSettingsFormSaved;
-                _settingsForm.RestoreImpurityRequested += delegate
-                {
-                    EventHandler h = RestoreImpurityRequested;
-                    if (h != null) h(this, EventArgs.Empty);
-                };
-                _settingsForm.JdpaintRedetectLibraryRequested += delegate
-                {
-                    EventHandler h = JdpaintRedetectLibraryRequested;
-                    if (h != null) h(this, EventArgs.Empty);
-                };
-                _settingsForm.JdpaintChooseLibraryRequested += delegate
-                {
-                    EventHandler h = JdpaintChooseLibraryRequested;
-                    if (h != null) h(this, EventArgs.Empty);
-                };
-                _settingsForm.JdpaintRedetectMethodRequested += delegate
-                {
-                    EventHandler h = JdpaintRedetectMethodRequested;
-                    if (h != null) h(this, EventArgs.Empty);
-                };
-                _settingsForm.JdpaintChooseMethodRequested += delegate
-                {
-                    EventHandler h = JdpaintChooseMethodRequested;
-                    if (h != null) h(this, EventArgs.Empty);
-                };
+                _settingsForm.RestoreImpurityRequested += delegate { EventHandler h = RestoreImpurityRequested; if (h != null) h(this, EventArgs.Empty); };
+                _settingsForm.JdpaintRedetectLibraryRequested += delegate { EventHandler h = JdpaintRedetectLibraryRequested; if (h != null) h(this, EventArgs.Empty); };
+                _settingsForm.JdpaintChooseLibraryRequested += delegate { EventHandler h = JdpaintChooseLibraryRequested; if (h != null) h(this, EventArgs.Empty); };
+                _settingsForm.JdpaintRedetectMethodRequested += delegate { EventHandler h = JdpaintRedetectMethodRequested; if (h != null) h(this, EventArgs.Empty); };
+                _settingsForm.JdpaintChooseMethodRequested += delegate { EventHandler h = JdpaintChooseMethodRequested; if (h != null) h(this, EventArgs.Empty); };
             }
         }
 
-        private void OnSideRailPageSelected(object sender, SideRailEventArgs e)
-        {
-            SwitchPage(e.Key);
-        }
+        private void OnSideRailPageSelected(object sender, SideRailEventArgs e) { SwitchPage(e.Key); }
 
         private void OnCadTaskRequested(object sender, TaskCardActionEventArgs e)
         {
@@ -880,10 +855,7 @@ namespace PureCS.Ui
 
         private void OnCadCardSettingsRequested(object sender, TaskCardActionEventArgs e)
         {
-            if (!OpenSettingsByKey(e.TaskId))
-            {
-                OpenSettings(0);
-            }
+            if (!OpenSettingsByKey(e.TaskId)) OpenSettings(0);
         }
 
         private void CloseActiveQuickParamDialog()
@@ -893,10 +865,7 @@ namespace PureCS.Ui
             if (dlg != null && !dlg.IsDisposed)
             {
                 dlg.Close();
-                if (!dlg.IsDisposed)
-                {
-                    dlg.Dispose();
-                }
+                if (!dlg.IsDisposed) dlg.Dispose();
             }
         }
 
@@ -907,21 +876,13 @@ namespace PureCS.Ui
             {
                 string openTaskId = _activeQuickParamDialog.TaskId;
                 CloseActiveQuickParamDialog();
-                if (openTaskId == e.TaskId)
-                {
-                    _lastDismissedQuickParamTaskId = null;
-                    return;
-                }
+                if (openTaskId == e.TaskId) { _lastDismissedQuickParamTaskId = null; return; }
             }
-            else if (!string.IsNullOrEmpty(_lastDismissedQuickParamTaskId)
-                && _lastDismissedQuickParamTaskId == e.TaskId)
+            else if (!string.IsNullOrEmpty(_lastDismissedQuickParamTaskId) && _lastDismissedQuickParamTaskId == e.TaskId)
             {
                 int elapsed = unchecked(Environment.TickCount - _lastDismissedQuickParamTick);
                 _lastDismissedQuickParamTaskId = null;
-                if (elapsed >= 0 && elapsed <= 220)
-                {
-                    return;
-                }
+                if (elapsed >= 0 && elapsed <= 220) return;
             }
             _lastDismissedQuickParamTaskId = null;
 
@@ -929,14 +890,8 @@ namespace PureCS.Ui
             _activeQuickParamDialog = dlg;
             dlg.ParamsSaved += delegate(object s, QuickParamSavedEventArgs saved)
             {
-                foreach (KeyValuePair<string, object> kv in saved.UpdatedValues)
-                {
-                    _settings[kv.Key] = kv.Value;
-                }
-                if (_settingsService != null)
-                {
-                    _settingsService.Save(_settings);
-                }
+                foreach (KeyValuePair<string, object> kv in saved.UpdatedValues) _settings[kv.Key] = kv.Value;
+                if (_settingsService != null) _settingsService.Save(_settings);
                 RefreshQuickParamChips();
                 SetStatus("已快捷更新参数（任务 " + saved.TaskId + "）", STATUS_SUCCESS);
                 EventHandler<SettingsSavedEventArgs> sh = SettingsSaved;
@@ -949,14 +904,8 @@ namespace PureCS.Ui
                     _lastDismissedQuickParamTaskId = dlg.TaskId;
                     _lastDismissedQuickParamTick = Environment.TickCount;
                 }
-                if (_activeQuickParamDialog == dlg)
-                {
-                    _activeQuickParamDialog = null;
-                }
-                if (!dlg.IsDisposed)
-                {
-                    dlg.Dispose();
-                }
+                if (_activeQuickParamDialog == dlg) _activeQuickParamDialog = null;
+                if (!dlg.IsDisposed) dlg.Dispose();
             };
             dlg.Show(this);
         }
@@ -1043,9 +992,10 @@ namespace PureCS.Ui
                     _logoBox.BackColor = _pal.HeadBg;
                     _logoBox.Invalidate();
                     _titleLabel.ForeColor = _pal.HeadFg;
-                    _versionBadge.BackColor = _pal.HeadBadgeBg;
-                    _versionBadge.ForeColor = _pal.HeadBadgeFg;
-                    _cadDotLabel.ForeColor = _cadConnected ? _pal.Success : _pal.Muted;
+                    _versionBadge.BackColor = _pal.HeadBg;
+                    _versionBadge.Invalidate();
+                    _cadStatusPill.BackColor = _pal.HeadBg;
+                    _cadStatusPill.Invalidate();
                     _headerDivider.BackColor = _pal.Divider;
 
                     StyleHeaderButtons(fontChanged);
@@ -1062,11 +1012,12 @@ namespace PureCS.Ui
                     if (fontChanged)
                     {
                         _titleLabel.Font = ThemePalette.CreateFont("header_title", 12.0f, FontStyle.Bold, null);
-                        _versionBadge.Font = ThemePalette.CreateFont("small", 8.2f, FontStyle.Bold, null);
-                        _cadDotLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
+                        _versionFont = ThemePalette.CreateFont("small", 8.0f, FontStyle.Bold, null);
+                        _cadStatusFont = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
                         _jdpaintPlaceholderLabel.Font = ThemePalette.CreateFont("body", 10.0f, FontStyle.Regular, null);
                         _statusTextLabel.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
                         _statusLogHintLabel.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
+                        LayoutHeaderRight();
                     }
                     ApplyStatusBarColors();
 
@@ -1093,21 +1044,14 @@ namespace PureCS.Ui
             }
         }
 
-        private void StyleHeaderButtons()
-        {
-            StyleHeaderButtons(true);
-        }
-
         private void StyleHeaderButtons(bool updateFonts)
         {
             bool edit = _cadHomeGrid.EditMode;
-            _sortToggleBtn.BackColor = edit ? _pal.Accent : _pal.SurfaceAlt;
-            _sortToggleBtn.ForeColor = edit ? _pal.BadgeOnAccentFg : _pal.TextSecondary;
-            _sortToggleBtn.FlatAppearance.BorderColor = edit ? _pal.Accent : _pal.CardBorder;
+            _sortToggleBtn.Variant = edit ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
+            _sortToggleBtn.ApplyTheme(_pal);
 
-            _resetOrderBtn.BackColor = _pal.SurfaceAlt;
-            _resetOrderBtn.ForeColor = _pal.TextSecondary;
-            _resetOrderBtn.FlatAppearance.BorderColor = _pal.CardBorder;
+            _resetOrderBtn.Variant = UiButtonVariant.Secondary;
+            _resetOrderBtn.ApplyTheme(_pal);
 
             if (updateFonts)
             {
