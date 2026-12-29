@@ -35,7 +35,7 @@ namespace PureCS.UiPart2Test
             {
                 TestVersionInfoChannelTitle();
                 TestQuickParamDialog();
-                TestSettingsForm12PagesAndRoundTrip();
+                TestSettingsForm11PagesAndRoundTrip();
                 TestMainFormIntegration(tempSettings);
                 TestUiSmokeAuditorNegativeCases();
                 Console.WriteLine("ALL OFFSCREEN TESTS PASSED: " + _passed + " assertions.");
@@ -198,7 +198,7 @@ namespace PureCS.UiPart2Test
             Console.WriteLine("  [OK] QuickParamDialog (inset / cut / layout 3-field / deactivate dismiss + dual theme)");
         }
 
-        private static void TestSettingsForm12PagesAndRoundTrip()
+        private static void TestSettingsForm11PagesAndRoundTrip()
         {
             Dictionary<string, object> defaults = SettingsSchema.DefaultGuiSettings();
             defaults["custom_preserve_key"] = "keep_me_lossless";
@@ -208,39 +208,35 @@ namespace PureCS.UiPart2Test
 
             using (SettingsForm form = new SettingsForm(defaults))
             {
-                Assert(form.PageCount == 12, "SettingsForm must have exactly 12 pages");
+                Assert(form.PageCount == 11, "SettingsForm must have exactly 11 pages");
                 float sDpi = Win32WindowHelper.GetDpiScale(form);
                 int maxMinW = Win32WindowHelper.ScalePx(ThemePalette.SETTINGS_WIN_MIN_W, sDpi);
                 int maxMinH = Win32WindowHelper.ScalePx(ThemePalette.SETTINGS_WIN_MIN_H, sDpi);
                 Assert(form.MinimumSize.Width <= maxMinW && form.MinimumSize.Height <= maxMinH,
                     "SettingsForm min size <= " + maxMinW + "x" + maxMinH + " (got " + form.MinimumSize.Width + "x" + form.MinimumSize.Height + ")");
 
-                // Switch through ALL 12 pages to force lazy build of every page
+                // Switch through ALL 11 pages to force lazy build of every page
                 string[] expectedKeys = new string[]
                 {
                     "general", "bh", "inset", "cut", "align", "layout",
                     "dimension", "overlap", "clean_impurity",
-                    "jdp.hotkey", "jdp.library", "jdp.method",
+                    "jdp.hotkey", "jdp.method",
                 };
-                for (int i = 0; i < 12; i++)
+                for (int i = 0; i < 11; i++)
                 {
                     form.SelectPage(i);
                     Assert(form.CurrentPageIndex == i, "Selected page index " + i);
                     Assert(form.PageKeys[i] == expectedKeys[i], "Page key match at " + i);
                 }
 
-                // Populate JDPaint lists
-                form.SetJdpaintToolLibraryInfo(
-                    @"C:\JDPaint\ToolLib.tst",
-                    "已加载 2 把刀具",
-                    new string[] { "平底刀 3.175", "V型刀 60度" });
+                // Populate JDPaint method list
                 form.SetJdpaintMethodLibraryInfo(
                     @"C:\JDPaint\Method.mth",
                     "已加载 2 个模板",
                     new string[] { "亚克力外切", "亚克力内切" },
                     "亚克力内切");
 
-                // Dual theme switching across all 12 built pages
+                // Dual theme switching across all 11 built pages
                 form.ApplyTheme(ThemePalette.Dark);
                 form.ApplyTheme(ThemePalette.Light);
                 form.RefreshFonts();

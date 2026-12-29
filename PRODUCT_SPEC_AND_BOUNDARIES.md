@@ -31,14 +31,14 @@
 
 - 提供 **1 设起点并生成刀路** 与 **2 模板悬浮窗**（竖向迷你侧边卡）两大任务卡，以及「暂停触发 / 恢复触发」「刷新模板」「精雕设置」快捷入口（已移除首页模板参数显示及“核对精雕”“方案编辑”入口）。
 - **桥接与异步硬约束**：`PathTemplateWizardOps.cs` 与 `JdpaintWorkspaceController.cs` 均须注册 `ToolpathWizardBridge.Register()`；方案同步操作走 `ThreadPool.QueueUserWorkItem` 异步执行不阻塞 UI；取消时通过 `FindOpenWizard` 清理残留路径向导；严禁在执行路径调用阻断式大弹窗 `RaiseFaultAdvice(..., true)`。
-- 自动同步 `Method.mth` 与真实刀具库 `ToolLib.tst`；`src\Jdpaint\SchemeStore.cs` 与 `ToolpathWizardBridge` 底层保留。
+- 自动同步 `Method.mth` 原生模板清单；`src\Jdpaint\ToolLibrary.cs`、`src\Jdpaint\SchemeStore.cs`、`JdpaintSchemeEditorForm` 与 `ToolpathWizardBridge` 底层保留。
 
-### 3. 统一 12 页非模态参数设置窗与辅助窗口
+### 3. 统一 11 页非模态参数设置窗与辅助窗口
 
-- 轮廓切割与精雕共用统一 12 页非模态“参数设置”窗口（左侧纵向分组导航，实时自动保存并提示 `"已自动保存"`）：
+- 轮廓切割与精雕共用统一 11 页非模态“参数设置”窗口（左侧纵向分组导航，实时自动保存并提示 `"已自动保存"`）：
   - `1 通用设置`（`1.1 选图反馈与临时变色`、`1.2 界面字号`、`1.3 界面主题`）
   - `2 轮廓切割`（`2.1 闭合多段线`～`2.8 净图隔离`）
-  - `3 精雕`（`3.1 设起点并生成刀路`、`3.2 真实刀具库`、`3.3 精雕模板库`）
+  - `3 精雕`（`3.1 设起点并生成刀路`、`3.2 精雕模板库`）
 - 独立日志窗口（`LogViewerForm.cs`）、任务故障排错窗口（`FaultAdvisorForm.cs`）与快捷参数弹窗（`QuickParamDialog.cs`，重写 `OnDeactivate` 且下拉框展开时不误关）。
 
 ---

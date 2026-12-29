@@ -16,7 +16,7 @@
 | **L3** | `src\Tasks\`<br>`src\Tasks\Common\` | 8 张 CAD 任务卡编排（`Task01`～`Task08` 跨任务物理隔离）；`Tasks\Common\` 为跨任务共享只读/扫描桥接层（`CadScanner*.cs` 已归位至 `src\Tasks\Common\`，消除 `Infra -> Core` 倒挂） | `Task01Bh.cs`、`Task02Inset.cs`、`Task03Cut.cs`、`Task04Align.cs`、`Task05Layout.cs`、`Task06Dimension.cs`、`Task07Dedup.cs`、`Task08CleanImpurity.cs` |
 | **L4** | `src\App\`<br>`src\App\Engine\`<br>`src\App\Host\` | 状态机、设置服务、任务注册；AutoCAD `.NETLOAD` 命令入口；单 EXE 宿主（组合根白名单：`Program.cs`、`HostCoordinator.cs`） | `AppStateMachine.cs`、`SettingsService.cs`、`TaskRegistry.cs`、`PluginCommands.cs`、`HostCoordinator.cs`、`Program.cs`、`EmbeddedPluginCache.cs`、`AcadComLauncher.cs`、`CadHotkeyController.cs` |
 | **独立域** | `src\Jdpaint\` | 精雕 5.21 同色刀路（刀库、模板、方案、路径向导、Win32/UIA、全局热键）；严禁 CAD Core 反向依赖 | `MethodLibrary.cs`、`ToolLibrary.cs`、`PathTemplate.cs`、`PathTemplateWizardOps.cs`、`SchemeStore.cs`、`ToolpathWizard.cs`、`StartpointClick.cs` |
-| **L5** | `src\Ui\`<br>`src\Ui\Jdpaint\` | WinForms UI（主窗、侧栏、4×2 任务卡、12 页设置窗、快捷参数弹窗、排错窗、日志窗、精雕首页/悬浮条/方案编辑） | `MainForm.cs`、`CadHomeGrid.cs`、`SideRail.cs`、`ThemePalette.cs`、`SettingsForm.cs`、`QuickParamDialog.cs`、`FaultAdvisorForm.cs`、`LogViewerForm.cs`、`JdpaintWorkspaceController.cs` |
+| **L5** | `src\Ui\`<br>`src\Ui\Jdpaint\` | WinForms UI（主窗、侧栏、4×2 任务卡、11 页设置窗、快捷参数弹窗、排错窗、日志窗、精雕首页/悬浮条/方案编辑） | `MainForm.cs`、`CadHomeGrid.cs`、`SideRail.cs`、`ThemePalette.cs`、`SettingsForm.cs`、`QuickParamDialog.cs`、`FaultAdvisorForm.cs`、`LogViewerForm.cs`、`JdpaintWorkspaceController.cs` |
 
 > 说明：`CadScanner.cs` / `CadScanner.Part2.cs` 已归位至 `src\Tasks\Common\`，并已同步更新 `build.ps1` 与架构门禁规则 `tools\arch_rules.ps1`。
 

@@ -27,17 +27,17 @@ namespace PureCS.Ui
     }
 
     /// <summary>
-    /// Unified 12-page non-modal settings window shared by CAD (1 general + 8 tasks) and JDPaint (3 pages).
+    /// Unified 11-page non-modal settings window shared by CAD (1 general + 8 tasks) and JDPaint (2 pages).
     /// Mirrored 1:1 from V2 src/ui/settings/ and DESIGN.md:
     /// - Group 1: 通用设置 (1.1 选图反馈与临时变色, 1.2 界面字号, 1.3 界面主题)
     /// - Group 2: 轮廓切割 (2.1 闭合多段线 .. 2.8 净图隔离)
-    /// - Group 3: 精雕 (3.1 设起点并生成刀路, 3.2 真实刀具库, 3.3 精雕模板库)
+    /// - Group 3: 精雕 (3.1 设起点并生成刀路, 3.2 精雕模板库)
     /// Default 1020x640 (min 900x540, FitToWorkArea safe for small screens), scrollable nav & pages, zero hover bounce.
     /// Zero AutoCAD / Infra.Cad dependencies. Compatible with C# 2.0 / .NET 2.0.
     /// </summary>
     public sealed partial class SettingsForm : Form
     {
-        public const int PAGE_COUNT = 12;
+        public const int PAGE_COUNT = 11;
 
         private sealed class NavRowPanel : Panel
         {
@@ -141,8 +141,6 @@ namespace PureCS.Ui
 
         public event EventHandler<SettingsSavedEventArgs> SettingsSaved;
         public event EventHandler RestoreImpurityRequested;
-        public event EventHandler JdpaintRedetectLibraryRequested;
-        public event EventHandler JdpaintChooseLibraryRequested;
         public event EventHandler JdpaintRedetectMethodRequested;
         public event EventHandler JdpaintChooseMethodRequested;
 
@@ -323,8 +321,7 @@ namespace PureCS.Ui
             _pageKeys.Add("overlap");        // 7: 2.7 删除重叠
             _pageKeys.Add("clean_impurity"); // 8: 2.8 净图隔离
             _pageKeys.Add("jdp.hotkey");     // 9: 3.1 设起点并生成刀路
-            _pageKeys.Add("jdp.library");    // 10: 3.2 真实刀具库
-            _pageKeys.Add("jdp.method");     // 11: 3.3 精雕模板库
+            _pageKeys.Add("jdp.method");     // 10: 3.2 精雕模板库
         }
 
         private void BuildShell()
@@ -486,8 +483,7 @@ namespace PureCS.Ui
 
             AddNavEntry(true, "3", "精雕", -1, "");
             AddNavEntry(false, "3.1", "设起点并生成刀路", 9, "精雕 起点 刀路 触发键 快捷键 Alt 路径");
-            AddNavEntry(false, "3.2", "真实刀具库", 10, "精雕 刀具 刀具库 ToolLib 路径");
-            AddNavEntry(false, "3.3", "精雕模板库", 11, "精雕 模板 模板库 Method 方案 路径");
+            AddNavEntry(false, "3.2", "精雕模板库", 10, "精雕 模板 模板库 Method 方案 路径");
 
             LayoutNavEntries();
         }
@@ -671,8 +667,7 @@ namespace PureCS.Ui
                     case 7: BuildPageOverlap(host); break;
                     case 8: BuildPageCleanImpurity(host); break;
                     case 9: BuildPageJdpaintHotkey(host); break;
-                    case 10: BuildPageJdpaintLibrary(host); break;
-                    case 11: BuildPageJdpaintMethod(host); break;
+                    case 10: BuildPageJdpaintMethod(host); break;
                 }
                 _pageBuilt[index] = true;
                 _pageThemeDirty[index] = false;
@@ -818,8 +813,7 @@ namespace PureCS.Ui
                 if (_pageBuilt[7]) SyncPageOverlap();
                 if (_pageBuilt[8]) SyncPageCleanImpurity();
                 if (_pageBuilt[9]) SyncPageJdpaintHotkey();
-                if (_pageBuilt[10]) SyncPageJdpaintLibrary();
-                if (_pageBuilt[11]) SyncPageJdpaintMethod();
+                if (_pageBuilt[10]) SyncPageJdpaintMethod();
                 RefreshAllSwatches();
                 SetValidationError("");
                 ClearDirtyDots();
@@ -847,8 +841,7 @@ namespace PureCS.Ui
             if (_pageBuilt[7]) CollectPageOverlap(outDict);
             if (_pageBuilt[8]) CollectPageCleanImpurity(outDict);
             if (_pageBuilt[9]) CollectPageJdpaintHotkey(outDict);
-            if (_pageBuilt[10]) CollectPageJdpaintLibrary(outDict);
-            if (_pageBuilt[11]) CollectPageJdpaintMethod(outDict);
+            if (_pageBuilt[10]) CollectPageJdpaintMethod(outDict);
             return outDict;
         }
 
@@ -865,10 +858,6 @@ namespace PureCS.Ui
             {
                 _workingSettings["jdpaint_click_enabled"] = true;
                 _workingSettings["jdpaint_trigger_key"] = "Alt";
-            }
-            else if (key == "jdp.library")
-            {
-                _workingSettings["jdpaint_tool_library_path"] = "";
             }
             else if (key == "jdp.method")
             {

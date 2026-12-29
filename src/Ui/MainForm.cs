@@ -95,8 +95,6 @@ namespace PureCS.Ui
         public event EventHandler<LocateHandlesEventArgs> LocateHandlesRequested;
         public event EventHandler<SettingsSavedEventArgs> SettingsSaved;
         public event EventHandler RestoreImpurityRequested;
-        public event EventHandler JdpaintRedetectLibraryRequested;
-        public event EventHandler JdpaintChooseLibraryRequested;
         public event EventHandler JdpaintRedetectMethodRequested;
         public event EventHandler JdpaintChooseMethodRequested;
 
@@ -882,8 +880,6 @@ namespace PureCS.Ui
                 _settingsForm.UpdateCleanImpurityHotkeyStatus(_cleanHotkeyStatusText, _cleanHotkeyStatusLevel);
                 _settingsForm.SettingsSaved += OnSettingsFormSaved;
                 _settingsForm.RestoreImpurityRequested += delegate { EventHandler h = RestoreImpurityRequested; if (h != null) h(this, EventArgs.Empty); };
-                _settingsForm.JdpaintRedetectLibraryRequested += delegate { EventHandler h = JdpaintRedetectLibraryRequested; if (h != null) h(this, EventArgs.Empty); };
-                _settingsForm.JdpaintChooseLibraryRequested += delegate { EventHandler h = JdpaintChooseLibraryRequested; if (h != null) h(this, EventArgs.Empty); };
                 _settingsForm.JdpaintRedetectMethodRequested += delegate { EventHandler h = JdpaintRedetectMethodRequested; if (h != null) h(this, EventArgs.Empty); };
                 _settingsForm.JdpaintChooseMethodRequested += delegate { EventHandler h = JdpaintChooseMethodRequested; if (h != null) h(this, EventArgs.Empty); };
             }

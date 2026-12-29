@@ -60,7 +60,7 @@ CAD插件_PureCS/
       AppStateMachine.cs ...      # L4 应用状态机、设置服务与任务注册表
     Jdpaint/                      # 独立特性域：精雕 5.21（刀库、模板、方案、向导、热键、Win32）
     Ui/
-      *.cs                        # L5 WinForms UI（主窗、4×2 任务卡、12 页设置窗、排错窗、日志窗）
+      *.cs                        # L5 WinForms UI（主窗、4×2 任务卡、11 页设置窗、排错窗、日志窗）
       Jdpaint/                    # L5 精雕首页、悬浮条、方案编辑与工作区控制器
   tests/golden/                   # 冻结的 V2.0 黄金 JSON 对拍基线（14/14 0 差异）
   tools/                          # 门禁、防走样、静态检查、对拍与编译/回归测试集

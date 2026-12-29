@@ -26,35 +26,11 @@ namespace PureCS.Ui
         private Label _jdHotkeyStatusLabel;
         private bool _capturingJdKey = false;
 
-        // Page 10: 3.2 Tool Library
-        private Label _jdToolSummaryLabel;
-        private TextBox _jdToolPathBox;
-        private ListBox _jdToolListBox;
-
-        // Page 11: 3.3 Method Template Library
+        // Page 10: 3.2 Method Template Library
         private Label _jdMethodSummaryLabel;
         private TextBox _jdMethodPathBox;
         private ListBox _jdMethodListBox;
         private string _jdSelectedMethod = "";
-
-        public void SetJdpaintToolLibraryInfo(string path, string summary, IList<string> items)
-        {
-            if (!string.IsNullOrEmpty(path))
-            {
-                _workingSettings["jdpaint_tool_library_path"] = path;
-            }
-            if (!_pageBuilt[10]) return;
-            _jdToolPathBox.Text = path ?? "";
-            _jdToolSummaryLabel.Text = summary ?? "尚未检测到刀具库文件";
-            _jdToolListBox.Items.Clear();
-            if (items != null)
-            {
-                for (int i = 0; i < items.Count; i++)
-                {
-                    _jdToolListBox.Items.Add(items[i]);
-                }
-            }
-        }
 
         public void SetJdpaintMethodLibraryInfo(string path, string summary, IList<string> items, string selectedMethod)
         {
@@ -67,7 +43,7 @@ namespace PureCS.Ui
                 _jdSelectedMethod = selectedMethod;
                 _workingSettings["jdpaint_selected_method"] = selectedMethod;
             }
-            if (!_pageBuilt[11]) return;
+            if (!_pageBuilt[10]) return;
             _jdMethodPathBox.Text = path ?? "";
             _jdMethodSummaryLabel.Text = summary ?? "尚未检测到模板库文件";
             _jdMethodListBox.Items.Clear();
@@ -96,7 +72,7 @@ namespace PureCS.Ui
             CreatePageHeader(
                 host,
                 "3.1 设起点并生成刀路（精雕）",
-                "配置精雕 5.21 同色刀路的触发键 + 左键设起点出刀路参数与执行程序路径。",
+                "配置精雕 5.21 设起点并生成刀路的触发键（支持悬浮窗左键直点）与执行程序路径。",
                 2);
 
             SurfaceCard g1 = CreateGroupPanel(host, "一、触发键 + 左键：设起点并生成刀路", 4, 58, w, 142);
@@ -121,11 +97,11 @@ namespace PureCS.Ui
             Label hkHint = AddLabel(g1, "配合左键点边线 / 节点", L(_jdCaptureKeyBtn.Right) + 10, CARD_BODY_Y + 32, 160, GRID_ROW_H, "muted");
 
             _jdHotkeyStatusLabel = AddLabel(
-                g1, "当前配置：按住 " + GetStr("jdpaint_trigger_key", "Alt") + " + 左键设起点并串联单刀路。",
+                g1, "当前配置：按住 " + GetStr("jdpaint_trigger_key", "Alt") + " + 左键设起点并生成刀路；悬浮窗支持左键直点（免触发键）。",
                 GRID_PAD_X, CARD_BODY_Y + 68, Math.Max(240, w - 36), 22, "muted");
             _jdTriggerKeyCombo.SelectedIndexChanged += delegate
             {
-                _jdHotkeyStatusLabel.Text = "当前配置：按住 " + _jdTriggerKeyCombo.Text + " + 左键设起点并串联单刀路。";
+                _jdHotkeyStatusLabel.Text = "当前配置：按住 " + _jdTriggerKeyCombo.Text + " + 左键设起点并生成刀路；悬浮窗支持左键直点（免触发键）。";
             };
 
             SurfaceCard g2 = CreateGroupPanel(host, "二、精雕程序路径（可选）", 4, 210, w, 92);
@@ -149,7 +125,7 @@ namespace PureCS.Ui
 
             SurfaceCard warn = CreateNoteBanner(
                 host,
-                "在精雕绘图区按住触发键（默认 Alt）+ 左键点图形边线或节点即可出单刀路；请确认精雕模板起刀点设为“轮廓起点”。",
+                "支持“触发键 + 左键”设起点并生成刀路，也可在悬浮窗开启“左键直点（免触发键）”；请确认精雕模板起刀点设为“轮廓起点”。",
                 true, 312, 48);
 
             _pageRelayouts[host] = delegate
@@ -208,7 +184,7 @@ namespace PureCS.Ui
             string tk = GetStr("jdpaint_trigger_key", "Alt");
             if (_jdTriggerKeyCombo.Items.Contains(tk)) _jdTriggerKeyCombo.SelectedItem = tk;
             _jdExePathBox.Text = GetStr("jdpaint_exe_path", "");
-            _jdHotkeyStatusLabel.Text = "当前配置：按住 " + _jdTriggerKeyCombo.Text + " + 左键设起点并串联单刀路。";
+            _jdHotkeyStatusLabel.Text = "当前配置：按住 " + _jdTriggerKeyCombo.Text + " + 左键设起点并生成刀路；悬浮窗支持左键直点（免触发键）。";
         }
 
         private void CollectPageJdpaintHotkey(Dictionary<string, object> dst)
@@ -323,68 +299,13 @@ namespace PureCS.Ui
             };
         }
 
-        // ==================== Page 10: 3.2 真实刀具库 ====================
-        private void BuildPageJdpaintLibrary(Panel host)
-        {
-            BuildJdpaintFileLibraryPage(
-                host,
-                "3.2 真实刀具库（ToolLib.tst）",
-                "精雕刀具库文件保存真实刀具分类与规格；优先使用手动指定路径及最新 VirtualStore 副本。",
-                "一、当前刀具库状态与路径",
-                "等待检测或手动指定 ToolLib.tst",
-                "jdpaint_tool_library_path",
-                "如何找到刀具库？",
-                delegate
-                {
-                    EventHandler h = JdpaintRedetectLibraryRequested;
-                    if (h != null) h(this, EventArgs.Empty);
-                },
-                delegate { ChooseJdpaintToolLibrary(); },
-                "常见位置：JDPaint 5.21 Ultimate\\tool\\ToolLib.tst\n" +
-                "若系统开启了 UAC 文件虚拟化，最新文件通常在：\n" +
-                "%LOCALAPPDATA%\\VirtualStore\\Program Files (x86)\\JDPaint 5.21 Ultimate\\tool\\ToolLib.tst",
-                "如何找到 ToolLib.tst",
-                "二、已加载刀具清单",
-                "未加载时点击“浏览…”手动选择 ToolLib.tst，选择成功后会自动记住路径。",
-                out _jdToolSummaryLabel,
-                out _jdToolPathBox,
-                out _jdToolListBox);
-        }
-
-        private void ChooseJdpaintToolLibrary()
-        {
-            using (OpenFileDialog ofd = new OpenFileDialog())
-            {
-                ofd.Title = "选择精雕刀具库文件 ToolLib.tst";
-                ofd.Filter = "精雕刀具库 (*.tst)|*.tst|所有文件 (*.*)|*.*";
-                if (ofd.ShowDialog(this) == DialogResult.OK)
-                {
-                    _jdToolPathBox.Text = ofd.FileName;
-                    _workingSettings["jdpaint_tool_library_path"] = ofd.FileName;
-                    MarkDirty();
-                    EventHandler h = JdpaintChooseLibraryRequested;
-                    if (h != null) h(this, EventArgs.Empty);
-                }
-            }
-        }
-
-        private void SyncPageJdpaintLibrary()
-        {
-            _jdToolPathBox.Text = GetStr("jdpaint_tool_library_path", "");
-        }
-
-        private void CollectPageJdpaintLibrary(Dictionary<string, object> dst)
-        {
-            dst["jdpaint_tool_library_path"] = _jdToolPathBox.Text.Trim();
-        }
-
-        // ==================== Page 11: 3.3 精雕模板库 ====================
+        // ==================== Page 10: 3.2 精雕模板库 ====================
         private void BuildPageJdpaintMethod(Panel host)
         {
             BuildJdpaintFileLibraryPage(
                 host,
-                "3.3 精雕模板库（Method.mth）",
-                "精雕原生模板文件保存路径工艺模板；自动解析进刀、转速、深度等参数，点选列表设为当前模板。",
+                "3.2 精雕模板库（Method.mth）",
+                "读取精雕原生模板清单，点选设为当前模板。",
                 "一、当前模板库状态与路径",
                 "等待检测或手动指定 Method.mth",
                 "jdpaint_method_library_path",

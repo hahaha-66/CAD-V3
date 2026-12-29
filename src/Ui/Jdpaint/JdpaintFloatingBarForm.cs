@@ -299,7 +299,7 @@ namespace PureCS.Ui.Jdpaint
             _selectorRow.Controls.Add(_nextBtn);
 
             _directClickBtn = new RoundedButton();
-            _directClickBtn.Text = "开启左键直点 (免Alt)";
+            _directClickBtn.Text = FormatDirectClickOffText();
             _directClickBtn.Variant = UiButtonVariant.Secondary;
             _directClickBtn.CornerRadius = S(6);
             _directClickBtn.SetBounds(padX, S(40), contentW, S(28));
@@ -348,6 +348,9 @@ namespace PureCS.Ui.Jdpaint
             MouseWheel += OnBarMouseWheel;
             _bodyPanel.MouseWheel += OnBarMouseWheel;
             _headerPanel.MouseWheel += OnBarMouseWheel;
+            _gripIcon.MouseWheel += OnBarMouseWheel;
+            _titleLabel.MouseWheel += OnBarMouseWheel;
+            _collapsedBadgeLabel.MouseWheel += OnBarMouseWheel;
             _statusBar.MouseWheel += OnBarMouseWheel;
             _statusLabel.MouseWheel += OnBarMouseWheel;
             _triggerLabel.MouseWheel += OnBarMouseWheel;
@@ -536,17 +539,47 @@ namespace PureCS.Ui.Jdpaint
 
         public void SetChoices(IList<string> labels, string selectedTemplate)
         {
-            _choices.Clear();
+            List<string> nextChoices = new List<string>();
             if (labels != null)
             {
                 for (int i = 0; i < labels.Count; i++)
                 {
                     string text = (labels[i] ?? "").Trim();
-                    if (!string.IsNullOrEmpty(text) && !_choices.Contains(text))
+                    if (!string.IsNullOrEmpty(text) && !nextChoices.Contains(text))
                     {
-                        _choices.Add(text);
+                        nextChoices.Add(text);
                     }
                 }
+            }
+
+            string want = (selectedTemplate ?? _selectedTemplate ?? "").Trim();
+            int nextIdx = nextChoices.IndexOf(want);
+            if (nextIdx < 0 && nextChoices.Count > 0) nextIdx = 0;
+            string nextSelected = nextIdx >= 0 ? nextChoices[nextIdx] : "";
+
+            if (nextChoices.Count == _choices.Count &&
+                string.Equals(nextSelected, _selectedTemplate ?? "", StringComparison.Ordinal) &&
+                _templateCombo.SelectedIndex == nextIdx)
+            {
+                bool same = true;
+                for (int i = 0; i < nextChoices.Count; i++)
+                {
+                    if (!string.Equals(nextChoices[i], _choices[i], StringComparison.Ordinal))
+                    {
+                        same = false;
+                        break;
+                    }
+                }
+                if (same)
+                {
+                    return;
+                }
+            }
+
+            _choices.Clear();
+            for (int i = 0; i < nextChoices.Count; i++)
+            {
+                _choices.Add(nextChoices[i]);
             }
 
             _suppressComboEvent = true;
@@ -554,13 +587,10 @@ namespace PureCS.Ui.Jdpaint
             {
                 _templateCombo.Items.Clear();
                 for (int i = 0; i < _choices.Count; i++) _templateCombo.Items.Add(_choices[i]);
-                string want = (selectedTemplate ?? _selectedTemplate ?? "").Trim();
-                int idx = _choices.IndexOf(want);
-                if (idx < 0 && _choices.Count > 0) idx = 0;
-                if (idx >= 0)
+                if (nextIdx >= 0)
                 {
-                    _templateCombo.SelectedIndex = idx;
-                    _selectedTemplate = _choices[idx];
+                    _templateCombo.SelectedIndex = nextIdx;
+                    _selectedTemplate = _choices[nextIdx];
                 }
                 else
                 {
@@ -601,15 +631,18 @@ namespace PureCS.Ui.Jdpaint
             SyncChoiceControlStates();
         }
 
+        private void UpdateChoiceToolTips()
+        {
+            if (_toolTip == null) return;
+            string fullTip = string.IsNullOrEmpty(_selectedTemplate) ? "暂无模板" : _selectedTemplate;
+            _toolTip.SetToolTip(_templateCombo, fullTip);
+            _toolTip.SetToolTip(_collapsedBadgeLabel, fullTip);
+        }
+
         private void SyncChoiceControlStates()
         {
             _collapsedBadgeLabel.Text = ShortenBadge(_selectedTemplate);
-            if (_toolTip != null)
-            {
-                string fullTip = string.IsNullOrEmpty(_selectedTemplate) ? "暂无模板" : _selectedTemplate;
-                _toolTip.SetToolTip(_templateCombo, fullTip);
-                _toolTip.SetToolTip(_collapsedBadgeLabel, fullTip);
-            }
+            UpdateChoiceToolTips();
             bool canStep = _choices.Count > 1;
             _prevBtn.Enabled = canStep;
             _nextBtn.Enabled = canStep;
@@ -635,6 +668,7 @@ namespace PureCS.Ui.Jdpaint
                 _suppressComboEvent = false;
             }
             _collapsedBadgeLabel.Text = ShortenBadge(_selectedTemplate);
+            UpdateChoiceToolTips();
             RaiseTemplateSelected();
             return true;
         }
@@ -661,13 +695,19 @@ namespace PureCS.Ui.Jdpaint
             return _directClickActive && _triggerEnabled && !_triggerPaused && !string.IsNullOrEmpty(_selectedTemplate);
         }
 
+        private string FormatDirectClickOffText()
+        {
+            string key = string.IsNullOrEmpty(_triggerKey) ? StartpointClick.DEFAULT_TRIGGER_KEY : _triggerKey;
+            return "开启左键直点 (免" + key + ")";
+        }
+
         private void UpdateDirectClickButtonState()
         {
             if (_directClickBtn == null || _directClickBtn.IsDisposed) return;
             bool canUse = !string.IsNullOrEmpty(_selectedTemplate) && _triggerEnabled && !_triggerPaused;
             bool active = IsVisualDirectActive();
             _directClickBtn.Enabled = canUse;
-            _directClickBtn.Text = active ? "直点中 · 点此关闭 (Esc)" : "开启左键直点 (免Alt)";
+            _directClickBtn.Text = active ? "直点中 · 点此关闭 (Esc)" : FormatDirectClickOffText();
             _directClickBtn.Variant = active ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
             if (_toolTip != null)
             {

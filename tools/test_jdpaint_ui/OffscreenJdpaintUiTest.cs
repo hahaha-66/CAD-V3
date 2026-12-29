@@ -144,6 +144,10 @@ namespace PureCS.Tests
 
                         bar.SetChoices(ctrl.NativeTemplateLabels, "模板A");
                         AssertEqual("模板A", bar.SelectedTemplate, "Bar initial template A");
+                        // Repeated identical SetChoices must be idempotent
+                        bar.SetChoices(ctrl.NativeTemplateLabels, "模板A");
+                        AssertEqual("模板A", bar.SelectedTemplate, "Bar repeated identical SetChoices keeps A");
+                        AssertEqual(3, bar.Choices.Count, "Bar repeated identical SetChoices keeps count 3");
                         bool stepped = bar.StepChoice(1);
                         AssertTrue(stepped, "Bar StepChoice(+1) succeeded");
                         AssertEqual("模板B", bar.SelectedTemplate, "Bar stepped to B");
@@ -153,6 +157,13 @@ namespace PureCS.Tests
                         bar.SetCollapsed(true);
                         AssertTrue(bar.IsCollapsed, "Bar collapsed");
                         AssertEqual(expColH, bar.Height, "Bar collapsed height");
+                        bar.StepChoice(1);
+                        AssertEqual("模板A", bar.SelectedTemplate, "Collapsed StepChoice updated template to A");
+                        List<Control> badgeHits = new List<Control>();
+                        CollectControlsByText(bar, new string[] { "模板A" }, badgeHits);
+                        AssertTrue(badgeHits.Count >= 1, "Collapsed badge label updated to 模板A after StepChoice");
+                        bar.StepChoice(-1);
+                        AssertEqual("模板C", bar.SelectedTemplate, "Collapsed StepChoice restored template to C");
                         bar.SetCollapsed(false);
                         AssertTrue(!bar.IsCollapsed, "Bar expanded");
                         AssertEqual(expExpH, bar.Height, "Bar expanded height");
@@ -167,13 +178,14 @@ namespace PureCS.Tests
                         AssertEqual(0, legacyApplyBtns.Count, "Floating bar must not contain legacy Apply button");
 
                         List<Button> directBtns = new List<Button>();
-                        CollectStripButtons(bar, new string[] { "开启左键直点 (免Alt)" }, directBtns);
-                        AssertEqual(1, directBtns.Count, "Floating bar contains direct-click toggle button");
+                        CollectStripButtons(bar, new string[] { "开启左键直点 (免Q)" }, directBtns);
+                        AssertEqual(1, directBtns.Count, "Floating bar contains direct-click toggle button following trigger key Q");
                         Button directBtn = directBtns[0];
 
                         int toggleRaised = 0;
                         bar.DirectClickToggleRequested += delegate { toggleRaised++; };
                         bar.SetTriggerStatus(true, false, "Alt");
+                        AssertEqual("开启左键直点 (免Alt)", directBtn.Text, "Direct button text updates to Alt");
                         AssertTrue(directBtn.Enabled, "Direct button enabled when template set and trigger active");
                         Size beforeBtnSize = directBtn.Size;
                         Point beforeBtnLoc = directBtn.Location;
@@ -202,8 +214,17 @@ namespace PureCS.Tests
                         // Dropdown initially closed
                         AssertTrue(!bar.IsTemplateDropDownOpen, "Template dropdown initially closed");
 
+                        // Verify custom trigger key updates direct-click button text dynamically
+                        bar.SetTriggerStatus(true, false, "Ctrl");
+                        AssertEqual("开启左键直点 (免Ctrl)", directBtn.Text, "Direct button text follows custom trigger key Ctrl");
+                        bar.SetDirectClickMode(true);
+                        AssertEqual("直点中 · 点此关闭 (Esc)", directBtn.Text, "Direct button active text unchanged for Ctrl");
+                        bar.SetDirectClickMode(false);
+                        AssertEqual("开启左键直点 (免Ctrl)", directBtn.Text, "Direct button text restored to Ctrl when inactive");
+
                         // Verify paused/disabled disables direct button
                         bar.SetTriggerStatus(true, true, "Alt");
+                        AssertEqual("开启左键直点 (免Alt)", directBtn.Text, "Direct button text follows Alt when paused");
                         AssertTrue(!directBtn.Enabled, "Direct button disabled when trigger paused");
                         bar.SetTriggerStatus(false, false, "Alt");
                         AssertTrue(!directBtn.Enabled, "Direct button disabled when trigger disabled");

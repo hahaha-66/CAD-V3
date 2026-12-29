@@ -276,8 +276,6 @@ namespace PureCS.Ui.Jdpaint
             if (_attachedMainForm == mainForm) return;
             if (_attachedMainForm != null)
             {
-                _attachedMainForm.JdpaintRedetectLibraryRequested -= OnMainRedetectLibrary;
-                _attachedMainForm.JdpaintChooseLibraryRequested -= OnMainChooseLibrary;
                 _attachedMainForm.JdpaintRedetectMethodRequested -= OnMainRedetectMethod;
                 _attachedMainForm.JdpaintChooseMethodRequested -= OnMainChooseMethod;
             }
@@ -333,8 +331,6 @@ namespace PureCS.Ui.Jdpaint
                         }
                     };
                 }
-                _attachedMainForm.JdpaintRedetectLibraryRequested += OnMainRedetectLibrary;
-                _attachedMainForm.JdpaintChooseLibraryRequested += OnMainChooseLibrary;
                 _attachedMainForm.JdpaintRedetectMethodRequested += OnMainRedetectMethod;
                 _attachedMainForm.JdpaintChooseMethodRequested += OnMainChooseMethod;
                 PushLibraryInfoToSettingsForm();
@@ -357,29 +353,6 @@ namespace PureCS.Ui.Jdpaint
                 ApplyClickStartpointSetting(false, false);
             }
             RaiseStateChanged();
-        }
-
-        private void OnMainRedetectLibrary(object sender, EventArgs e)
-        {
-            LoadToolLibrary(null);
-            PushLibraryInfoToSettingsForm();
-            RaiseStateChanged();
-        }
-
-        private void OnMainChooseLibrary(object sender, EventArgs e)
-        {
-            if (_attachedMainForm == null) return;
-            Dictionary<string, object> snap = _attachedMainForm.GetCurrentSettingsSnapshot();
-            object raw;
-            if (snap.TryGetValue("jdpaint_tool_library_path", out raw) && raw != null)
-            {
-                string path = Convert.ToString(raw, CultureInfo.InvariantCulture).Trim();
-                if (!string.IsNullOrEmpty(path))
-                {
-                    SelectToolLibraryPath(path);
-                    PushLibraryInfoToSettingsForm();
-                }
-            }
         }
 
         private void OnMainRedetectMethod(object sender, EventArgs e)
@@ -435,33 +408,6 @@ namespace PureCS.Ui.Jdpaint
                 return;
             }
 
-            List<string> toolItems = new List<string>();
-            string toolPath = "";
-            string toolSummary;
-            if (_library != null)
-            {
-                toolPath = _library.Path;
-                toolSummary = string.Format(
-                    CultureInfo.InvariantCulture,
-                    "已加载真实刀具库：{0} 组 / {1} 把刀",
-                    _library.Groups.Length,
-                    _library.ToolCount);
-                for (int g = 0; g < _library.Groups.Length; g++)
-                {
-                    ToolGroup grp = _library.Groups[g];
-                    for (int t = 0; t < grp.Tools.Length; t++)
-                    {
-                        toolItems.Add(grp.Name + " / " + grp.Tools[t].Name);
-                    }
-                }
-            }
-            else
-            {
-                toolSummary = string.IsNullOrEmpty(_libraryError)
-                    ? "尚未检测到 ToolLib.tst"
-                    : ("未加载：" + _libraryError);
-            }
-            sf.SetJdpaintToolLibraryInfo(toolPath, toolSummary, toolItems);
             sf.SetJdpaintMethodLibraryInfo(_activeMthPath, _methodSummary, _nativeTemplateLabels, _selectedTemplate);
         }
 

@@ -82,15 +82,17 @@ namespace PureCS.Ui.Jdpaint
             }
 
             _floatingPollTicks++;
+            bool onStatusTick = (_floatingPollTicks == 1 || (_floatingPollTicks % STATUS_PROBE_EVERY_TICKS) == 0);
+            bool activeView = _lastJdpaintWindowOpen || Visible;
 
             // Non-intrusive Method.mth timestamp check (mirrors V2 _sync_from_mth_if_changed).
-            if (!_controller.IsBusy)
+            if (!_controller.IsBusy && activeView)
             {
                 _controller.SyncFromMthIfChanged();
             }
 
             // Refresh JDPaint connection indicator roughly every 3.6s (matches V2 3500ms poll).
-            if (_floatingPollTicks == 1 || (_floatingPollTicks % STATUS_PROBE_EVERY_TICKS) == 0)
+            if (onStatusTick)
             {
                 _controller.RefreshJdpaintStatusAsync(false);
             }
@@ -115,6 +117,12 @@ namespace PureCS.Ui.Jdpaint
             if (cached != IntPtr.Zero)
             {
                 HandleJdpaintPresenceProbeResult(true);
+                return;
+            }
+
+            // Throttle window probing to every 3.6s when JDPaint is closed and JDPaint page is hidden.
+            if (!activeView && !onStatusTick)
+            {
                 return;
             }
 
@@ -175,6 +183,11 @@ namespace PureCS.Ui.Jdpaint
             if (!opened || !_controller.FloatingBarEnabled)
             {
                 HideFloatingBar();
+                return;
+            }
+
+            if (_floatingBar != null && !_floatingBar.IsDisposed && _floatingBar.Visible)
+            {
                 return;
             }
 

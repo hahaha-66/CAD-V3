@@ -61,7 +61,7 @@
 - 重写 `OnDeactivate` 实现失焦自动收回，且必须检查 `IsAnyComboDroppedDown`——下拉列表展开期间不得误关弹窗。
 - 任务 5（`layout`）快捷编辑精简为 `layout_material`、`layout_quantity`、`layout_customer` 三项，禁止塞入策略/板宽等低频项。
 
-### 3.3 统一 12 页参数设置窗（`src\Ui\SettingsForm*.cs`）
+### 3.3 统一 11 页参数设置窗（`src\Ui\SettingsForm*.cs`）
 - 左侧纵向分组导航（`1 通用设置`、`2 轮廓切割`、`3 精雕`），内容超出高度时自动滚动。
 - **实时自动保存（强制）**：参数修改后在 `SettingsForm.AutoSave.cs` 实时落盘并显示 `"已自动保存"` 反馈，无需反复点确定；禁止回流冗余导航项。
 

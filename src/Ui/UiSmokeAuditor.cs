@@ -162,7 +162,7 @@ namespace PureCS.Ui
                 AuditControlNotBlank(jd.TriggerBadgeControl, jdpTag, "TriggerBadgeControl", 1, result);
             }
 
-            // 3. SettingsForm all 12 pages
+            // 3. SettingsForm all 11 pages
             main.OpenSettings(0);
             SettingsForm settingsForm = main.SettingsWindow;
             if (settingsForm == null || settingsForm.IsDisposed)
