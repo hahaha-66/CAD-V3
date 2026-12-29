@@ -9,11 +9,11 @@
 <!-- AUTO_BUILD_INFO:BEGIN -->
 | 产物 | 路径 | 体积 | 校验值 |
 | :--- | :--- | ---: | :--- |
-| 单文件便携版主程序 | `dist\CAD插件_V3.0.3_测试版_20261230.exe` | `1,814,528` 字节 | MD5：`eb0e71141950fb9bf690e252cebb0c07`<br>SHA256：`5862C1A0BEB48D6CD2718544959F788C29213EFCE82D146E19CF7140AA572724` |
-| 内嵌 CAD 引擎 DLL | `build\PureCS.Engine.dll` | `995,328` 字节 | MD5：`f324865543a023f6b302db9675975c46`<br>SHA256：`2CE2B98B639E6CC5106FFB95CEC8C576541E6CAF97219B54623AD6DE954BC19D` |
+| 单文件便携版主程序 | `dist\CAD插件_V3.0.3_测试版_20261230.exe` | `1,826,816` 字节 | MD5：`13cbdc040d412301c972ebd60ebea6cb`<br>SHA256：`7203F944A2795BFB1A8A3F6D6FF803BF9AE6D3780D753FFA15E88CE6EEE76CFB` |
+| 内嵌 CAD 引擎 DLL | `build\PureCS.Engine.dll` | `995,328` 字节 | MD5：`39ab52e8b41468ed0dcfefb2b3382d8e`<br>SHA256：`75952893DD26134D8C6EF04C3C4E12588FBE7A6FCF10CD6C61DFFF045BD832B6` |
 
-- 源码规模：192 个 `.cs` 源文件（共 133,810 行），全 `src\` 单文件严格 `≤ 1,200` 行，零超限、零编译警告（`/warn:4 /warnaserror+`）。
-- 构建信息：构建时间（UTC）`2026-12-29T17:28:07Z` · 源码指纹 `4838078cfe3e42a686a716036eaae1ee862c550c4afcf5d6336fa4717f314364`
+- 源码规模：192 个 `.cs` 源文件（共 134,662 行），全 `src\` 单文件严格 `≤ 1,200` 行，零超限、零编译警告（`/warn:4 /warnaserror+`）。
+- 构建信息：构建时间（UTC）`2026-12-29T17:42:49Z` · 源码指纹 `6f1d1d3c5dcf85d847486598a0ff76183ec80620736f34339dda3e3004cef768`
 <!-- AUTO_BUILD_INFO:END -->
 > 注：同号零重编转正后，正式版 EXE 与上表测试版构建指纹字节级一致；代码定位速查见 [CODE_INDEX.md](docs/CODE_INDEX.md)。
 - 目标环境：Windows XP SP3 · AutoCAD 2007 · JDPaint 5.21 · `.NET Framework 2.0`（x86）。
@@ -27,9 +27,9 @@
 
 ## 3. 当前状态与下一步待办
 
-1. **当前版本状态**：`V3.0.3` 处于 **开发联调中 / 未封版**（已完成阶段 1a UI 全矩阵告警 `20 -> 0` 清零、阶段 1b `ThemePalette` 92 语义色键与 `ModernToggleSwitch`/焦点环/键帽基础控件升级，以及阶段 2a/2b `MainForm` + `CadHomeGrid` 全键盘导航与精雕 `BarVisualState` 零闪烁渲染；已完成 `build.ps1` 全量构建）。
+1. **当前版本状态**：`V3.0.3` 全 4 阶段 UI 交互与视觉优化已全部落地（阶段 1a UI 全矩阵告警 `20 -> 0` 清零、阶段 1b `ThemePalette` 92 语义色键与 `ModernToggleSwitch`/焦点环/键帽基础控件升级、阶段 2a/2b `MainForm` + `CadHomeGrid` 全键盘导航与精雕 `BarVisualState` 零闪烁渲染、阶段 3a `ModernCheckBox.ToggleStyle` 胶囊开关与设置窗/侧栏导航键盘流、阶段 3b `JdpaintSchemeEditorForm` 5 Tab `SurfaceCard` 卡片化与键盘流、阶段 4 `LogViewerForm`/`FaultAdvisorForm`/`QuickParamDialog`/`ThemedMessageDialog`/`InlineBanner` 精修），并已完成 `build.ps1` 全量构建；当前仍处于 **开发联调中 / 未封版**。
 2. **下一步待办**：
-   - 继续推进 `V3.0.3` 阶段 3/4 迭代与本机 / Windows XP SP3 全量实测验收；
+   - 完成本机交互实测与 Windows XP SP3 端到端实测验收；
    - 未封版联调期继续同号复用 `V3.0.3`；待实测与验收通过后执行 `tools\release.ps1 -Promote -Archive` 同号零重编转正封版；
    - 纯文档/门禁/测试改动禁止升版本号，验通后走 `tools\static_check.ps1` / `tools\gate.ps1 fast` 核验。
 3. **历史已封版**：`V3.0.0`、`V3.0.1`、`V3.0.2` 均已在 `release_history.json` 封版并完成 GitHub `hahaha-66/CAD-V3` 与 Gitee `hahaha1998/cad-v3` 双端双包上传。

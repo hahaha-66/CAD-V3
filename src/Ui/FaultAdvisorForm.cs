@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace PureCS.Ui
@@ -179,6 +180,7 @@ namespace PureCS.Ui
             _codeBadge.Width = S(148);
             _codeBadge.TextAlign = ContentAlignment.MiddleCenter;
             _codeBadge.Visible = false;
+            _codeBadge.Paint += OnCodeBadgePaint;
 
             _titleLabel = new Label();
             _titleLabel.Dock = DockStyle.Fill;
@@ -277,12 +279,13 @@ namespace PureCS.Ui
             _reasonBox.Height = S(56);
             _reasonBox.ShowShadow = false;
             _reasonBox.CornerRadius = S(8);
-            _reasonBox.Padding = new Padding(S(10), S(6), S(10), S(6));
+            _reasonBox.Padding = new Padding(S(12), S(6), S(10), S(6));
 
             _reasonIcon = new Label();
             _reasonIcon.Dock = DockStyle.Left;
             _reasonIcon.Width = S(30);
             _reasonIcon.TextAlign = ContentAlignment.MiddleCenter;
+            _reasonIcon.Paint += OnReasonIconPaint;
 
             _reasonText = new Label();
             _reasonText.Dock = DockStyle.Fill;
@@ -391,6 +394,8 @@ namespace PureCS.Ui
             {
                 _codeBadge.Text = _advice.ErrorCode;
                 _codeBadge.Visible = true;
+                SyncCodeBadgeWidth();
+                _codeBadge.Invalidate();
             }
             else
             {
@@ -403,7 +408,8 @@ namespace PureCS.Ui
             _ctxLabel.Text = ctxParts.Count > 0 ? string.Join("  ·  ", ctxParts.ToArray()) : "任务异常排查";
 
             _reasonText.Text = string.IsNullOrEmpty(_advice.Reason) ? "任务未成功完成" : _advice.Reason;
-            _reasonIcon.Text = IsInfoSeverity() ? "i" : "!";
+            _reasonIcon.Text = "";
+            _reasonIcon.Invalidate();
 
             if (!string.IsNullOrEmpty(_advice.PrimaryActionLabel))
             {
@@ -481,8 +487,9 @@ namespace PureCS.Ui
             row.ShowShadow = false;
             row.CornerRadius = 7;
             row.UseMutedSurface = true;
+            row.AccentStripeColor = ResolveSeverityColor(_pal);
             row.Margin = new Padding(0, 0, 0, S(5));
-            row.Padding = new Padding(S(10), S(6), S(10), S(6));
+            row.Padding = new Padding(S(12), S(6), S(10), S(6));
             row.Tag = "item_row";
 
             RoundedButton locBtn = null;
@@ -595,6 +602,153 @@ namespace PureCS.Ui
             return s == "info" || s == "accent";
         }
 
+        private Color ResolveSeverityColor(ThemePalette pal)
+        {
+            return IsDangerSeverity() ? pal.Danger : (IsInfoSeverity() ? pal.Accent : pal.Warning);
+        }
+
+        private Color ResolveSeveritySoftColor(ThemePalette pal)
+        {
+            return IsDangerSeverity() ? pal.DangerSoft : (IsInfoSeverity() ? pal.InfoSoft : pal.WarningSoft);
+        }
+
+        private Color ResolveSeverityBorderColor(ThemePalette pal)
+        {
+            return IsDangerSeverity() ? pal.DangerBorder : (IsInfoSeverity() ? pal.InfoBorder : pal.WarningBorder);
+        }
+
+        private void SyncCodeBadgeWidth()
+        {
+            if (string.IsNullOrEmpty(_codeBadge.Text))
+            {
+                return;
+            }
+            Font f = _codeBadge.Font != null ? _codeBadge.Font : ThemePalette.CreateFont("small", 8.5f, FontStyle.Bold, null);
+            Size sz = TextRenderer.MeasureText(_codeBadge.Text, f, new Size(280, 40), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            int targetW = Math.Max(S(88), Math.Min(S(240), sz.Width + S(20)));
+            if (_codeBadge.Width != targetW)
+            {
+                _codeBadge.Width = targetW;
+            }
+        }
+
+        private void OnCodeBadgePaint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            ThemePalette pal = _pal != null ? _pal : ThemePalette.Current;
+            using (SolidBrush bgBr = new SolidBrush(pal.Bg))
+            {
+                g.FillRectangle(bgBr, _codeBadge.ClientRectangle);
+            }
+            if (!_codeBadge.Visible || string.IsNullOrEmpty(_codeBadge.Text))
+            {
+                return;
+            }
+
+            Color sevBar = ResolveSeverityColor(pal);
+            Color sevSoft = ResolveSeveritySoftColor(pal);
+            Color sevBorder = ResolveSeverityBorderColor(pal);
+
+            int badgeH = Math.Min(_codeBadge.Height - S(2), Math.Max(S(20), _codeBadge.Font.Height + S(6)));
+            int badgeY = Math.Max(0, (_codeBadge.Height - badgeH) / 2);
+            Rectangle badgeRect = new Rectangle(0, badgeY, Math.Max(2, _codeBadge.Width - 1), Math.Max(2, badgeH - 1));
+            int radius = Math.Min(S(6), badgeRect.Height / 2);
+
+            SmoothingMode oldSmooth = g.SmoothingMode;
+            PixelOffsetMode oldPixel = g.PixelOffsetMode;
+            UiDrawHelper.ConfigureHighQuality(g);
+            try
+            {
+                UiDrawHelper.FillRoundedRect(g, sevSoft, badgeRect, radius);
+                UiDrawHelper.DrawRoundedRect(g, sevBorder, badgeRect, radius, 1.0f);
+            }
+            finally
+            {
+                g.PixelOffsetMode = oldPixel;
+                g.SmoothingMode = oldSmooth;
+            }
+
+            Rectangle textRect = new Rectangle(badgeRect.X + S(6), badgeRect.Y, Math.Max(4, badgeRect.Width - S(12)), badgeRect.Height);
+            TextRenderer.DrawText(
+                g,
+                _codeBadge.Text,
+                _codeBadge.Font,
+                textRect,
+                sevBar,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+
+        private void OnReasonIconPaint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            ThemePalette pal = _pal != null ? _pal : ThemePalette.Current;
+            using (SolidBrush bgBr = new SolidBrush(pal.CardBg))
+            {
+                g.FillRectangle(bgBr, _reasonIcon.ClientRectangle);
+            }
+
+            Rectangle bounds = _reasonIcon.ClientRectangle;
+            float size = Math.Min(bounds.Width, bounds.Height) - S(4);
+            if (size < 12.0f)
+            {
+                return;
+            }
+
+            float cx = bounds.X + bounds.Width * 0.5f;
+            float cy = bounds.Y + bounds.Height * 0.5f;
+            RectangleF circle = new RectangleF(cx - size * 0.5f, cy - size * 0.5f, size, size);
+
+            Color soft = ResolveSeveritySoftColor(pal);
+            Color border = ResolveSeverityBorderColor(pal);
+            Color accent = ResolveSeverityColor(pal);
+
+            SmoothingMode oldSmooth = g.SmoothingMode;
+            PixelOffsetMode oldPixel = g.PixelOffsetMode;
+            UiDrawHelper.ConfigureHighQuality(g);
+            try
+            {
+                using (SolidBrush fillBr = new SolidBrush(soft))
+                using (Pen ringPen = new Pen(border, 1.2f))
+                {
+                    g.FillEllipse(fillBr, circle);
+                    g.DrawEllipse(ringPen, circle);
+                }
+
+                float stroke = Math.Max(1.8f, size * 0.085f);
+                using (Pen pen = new Pen(accent, stroke))
+                using (SolidBrush dotBr = new SolidBrush(accent))
+                {
+                    pen.StartCap = LineCap.Round;
+                    pen.EndCap = LineCap.Round;
+                    pen.LineJoin = LineJoin.Round;
+
+                    if (IsDangerSeverity())
+                    {
+                        float d = size * 0.17f;
+                        g.DrawLine(pen, cx - d, cy - d, cx + d, cy + d);
+                        g.DrawLine(pen, cx + d, cy - d, cx - d, cy + d);
+                    }
+                    else if (IsInfoSeverity())
+                    {
+                        float idot = Math.Max(2.4f, stroke * 1.15f);
+                        g.FillEllipse(dotBr, cx - idot * 0.5f, cy - size * 0.24f, idot, idot);
+                        g.DrawLine(pen, cx, cy - size * 0.05f, cx, cy + size * 0.22f);
+                    }
+                    else
+                    {
+                        float dot = Math.Max(2.4f, stroke * 1.15f);
+                        g.DrawLine(pen, cx, cy - size * 0.22f, cx, cy + size * 0.06f);
+                        g.FillEllipse(dotBr, cx - dot * 0.5f, cy + size * 0.18f, dot, dot);
+                    }
+                }
+            }
+            finally
+            {
+                g.PixelOffsetMode = oldPixel;
+                g.SmoothingMode = oldSmooth;
+            }
+        }
+
         private void SyncPinVisual()
         {
             _pinButton.Text = _pinned ? "已置顶" : "置顶";
@@ -605,8 +759,17 @@ namespace PureCS.Ui
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
-            if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.Enter)
+            if (e.KeyCode == Keys.Escape)
             {
+                e.SuppressKeyPress = true;
+                Close();
+            }
+            else if (e.KeyCode == Keys.Enter)
+            {
+                if (ActiveControl is ButtonBase)
+                {
+                    return;
+                }
                 e.SuppressKeyPress = true;
                 Close();
             }
@@ -625,15 +788,15 @@ namespace PureCS.Ui
                 SuspendLayout();
                 try
                 {
-                    Color sevBar = IsDangerSeverity() ? _pal.Danger : (IsInfoSeverity() ? _pal.Accent : _pal.Warning);
-                    Color sevSoft = IsDangerSeverity() ? _pal.DangerSoft : (IsInfoSeverity() ? _pal.InfoSoft : _pal.WarningSoft);
+                    Color sevBar = ResolveSeverityColor(_pal);
 
                     BackColor = _pal.Bg;
                     _severityBar.BackColor = sevBar;
                     _headerPanel.BackColor = _pal.Bg;
                     _titleLabel.ForeColor = _pal.Text;
-                    _codeBadge.BackColor = sevSoft;
+                    _codeBadge.BackColor = _pal.Bg;
                     _codeBadge.ForeColor = sevBar;
+                    _codeBadge.Invalidate();
 
                     _ctxStrip.BackColor = _pal.RailBg;
                     _ctxLabel.ForeColor = _pal.TextSecondary;
@@ -647,6 +810,7 @@ namespace PureCS.Ui
                     _reasonBox.ApplyTheme(_pal);
                     _reasonIcon.BackColor = _pal.CardBg;
                     _reasonIcon.ForeColor = sevBar;
+                    _reasonIcon.Invalidate();
                     _reasonText.BackColor = _pal.CardBg;
                     _reasonText.ForeColor = _pal.Text;
 
@@ -695,11 +859,17 @@ namespace PureCS.Ui
 
         private void ApplyItemRowTheme(Control root)
         {
+            Color sevBar = ResolveSeverityColor(_pal);
             for (int i = 0; i < root.Controls.Count; i++)
             {
                 Control c = root.Controls[i];
                 string tag = c.Tag as string;
-                if (tag == "item_row" && c is SurfaceCard) ((SurfaceCard)c).ApplyTheme(_pal);
+                if (tag == "item_row" && c is SurfaceCard)
+                {
+                    SurfaceCard card = (SurfaceCard)c;
+                    card.AccentStripeColor = sevBar;
+                    card.ApplyTheme(_pal);
+                }
                 else if (tag == "item_lbl") c.ForeColor = _pal.Text;
                 else if (tag == "item_sub") c.ForeColor = _pal.TextSecondary;
                 else if (tag == "loc_btn" && c is RoundedButton) ((RoundedButton)c).ApplyTheme(_pal);
@@ -742,6 +912,9 @@ namespace PureCS.Ui
             Font itemSubFont = ThemePalette.CreateFont("small", 8.5f, FontStyle.Regular, null);
             ApplyFontsByTag(_itemsFlow, itemTitleFont, itemSubFont);
             ApplyFontsByTag(_stepsCard, itemTitleFont, itemSubFont);
+            SyncCodeBadgeWidth();
+            _codeBadge.Invalidate();
+            _reasonIcon.Invalidate();
         }
 
         private static void ApplyFontsByTag(Control root, Font boldFont, Font normalFont)

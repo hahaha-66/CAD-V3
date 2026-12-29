@@ -565,13 +565,174 @@ namespace PureCS.Ui
         private ModernCheckBox AddCheckBox(Control parent, string text, bool isChecked, int x, int y, int w, int h)
         {
             ModernCheckBox cb = new ModernCheckBox();
+            cb.ToggleStyle = true;
             cb.Text = text;
             cb.Checked = isChecked;
-            cb.SetBounds(S(x), S(y), S(w), S(h));
             cb.Font = ThemePalette.CreateFont("small", 8.9f, FontStyle.Regular, null);
+            int cbX = S(x);
+            int cbW = S(w);
+            Size track = ModernCheckBox.GetToggleTrackSize(ThemePalette.ActiveFontScale);
+            Size txtSz = TextRenderer.MeasureText(
+                text ?? "",
+                cb.Font,
+                new Size(int.MaxValue, int.MaxValue),
+                TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            int needW = 2 + track.Width + 8 + txtSz.Width + 6;
+            if (cbW < needW)
+            {
+                int maxAvail = (parent != null && parent.Width > cbX + S(GRID_PAD_X))
+                    ? (parent.Width - cbX - S(GRID_PAD_X))
+                    : needW;
+                cbW = Math.Max(cbW, Math.Min(needW, maxAvail));
+            }
+            cb.SetBounds(cbX, S(y), cbW, S(h));
             cb.CheckedChanged += delegate { ScheduleAutoSave(true); };
             parent.Controls.Add(cb);
             return cb;
+        }
+
+        private void EnsureNavEmptyLabel()
+        {
+            if (_navScrollPanel == null || _navScrollPanel.IsDisposed) return;
+            if (_navEmptyLabel != null && !_navEmptyLabel.IsDisposed) return;
+            _navEmptyLabel = new Label();
+            _navEmptyLabel.Text = "未找到匹配的设置项\n按 Esc 清空搜索";
+            _navEmptyLabel.TextAlign = ContentAlignment.MiddleCenter;
+            _navEmptyLabel.AutoEllipsis = false;
+            _navEmptyLabel.Visible = false;
+            ApplyNavEmptyLabelTheme(_pal);
+            _navScrollPanel.Controls.Add(_navEmptyLabel);
+            PositionNavEmptyLabel();
+        }
+
+        private void ApplyNavEmptyLabelTheme(ThemePalette pal)
+        {
+            if (_navEmptyLabel == null || _navEmptyLabel.IsDisposed) return;
+            ThemePalette p = pal != null ? pal : ThemePalette.Current;
+            _navEmptyLabel.BackColor = p.RailBg;
+            _navEmptyLabel.ForeColor = p.Muted;
+            _navEmptyLabel.Font = ThemePalette.CreateFont("small", 8.6f, FontStyle.Regular, null);
+        }
+
+        private void PositionNavEmptyLabel()
+        {
+            if (_navEmptyLabel == null || _navEmptyLabel.IsDisposed || _navScrollPanel == null || _navScrollPanel.IsDisposed) return;
+            int availW = _navScrollPanel.ClientSize.Width > S(40)
+                ? _navScrollPanel.ClientSize.Width
+                : (_navContainer != null ? _navContainer.Width - _navContainer.Padding.Horizontal : S(188));
+            int w = Math.Max(S(136), availW - S(8));
+            _navEmptyLabel.SetBounds(S(4), S(20), w, S(64));
+        }
+
+        private void UpdateNavEmptyState(string trimmedLowerQuery)
+        {
+            int visiblePages = 0;
+            for (int i = 0; i < _navEntries.Count; i++)
+            {
+                if (!_navEntries[i].IsGroup && _navEntries[i].FilteredVisible)
+                {
+                    visiblePages++;
+                }
+            }
+            bool showEmpty = (!string.IsNullOrEmpty(trimmedLowerQuery) && visiblePages == 0);
+            if (showEmpty)
+            {
+                EnsureNavEmptyLabel();
+                if (_navEmptyLabel != null && !_navEmptyLabel.IsDisposed)
+                {
+                    PositionNavEmptyLabel();
+                    _navEmptyLabel.Visible = true;
+                    _navEmptyLabel.BringToFront();
+                }
+            }
+            else if (_navEmptyLabel != null && !_navEmptyLabel.IsDisposed)
+            {
+                _navEmptyLabel.Visible = false;
+            }
+        }
+
+        private void StepVisibleNavPage(int delta)
+        {
+            if (delta == 0) return;
+            List<int> visiblePageIndices = new List<int>();
+            for (int i = 0; i < _navEntries.Count; i++)
+            {
+                NavEntry entry = _navEntries[i];
+                if (entry.PageIndex >= 0 && entry.FilteredVisible)
+                {
+                    visiblePageIndices.Add(entry.PageIndex);
+                }
+            }
+            if (visiblePageIndices.Count == 0) return;
+            int pos = visiblePageIndices.IndexOf(_currentPageIndex);
+            int targetPos;
+            if (pos < 0)
+            {
+                targetPos = delta > 0 ? 0 : (visiblePageIndices.Count - 1);
+            }
+            else
+            {
+                targetPos = pos + (delta > 0 ? 1 : -1);
+                if (targetPos < 0) targetPos = 0;
+                if (targetPos >= visiblePageIndices.Count) targetPos = visiblePageIndices.Count - 1;
+            }
+            int nextPage = visiblePageIndices[targetPos];
+            if (nextPage != _currentPageIndex)
+            {
+                SelectPage(nextPage);
+            }
+        }
+
+        private void HandleFormKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Escape)
+            {
+                ComboBox openCombo = FindDroppedDownCombo(this);
+                if (openCombo != null)
+                {
+                    openCombo.DroppedDown = false;
+                    e.SuppressKeyPress = true;
+                    e.Handled = true;
+                    return;
+                }
+                if (_navSearchBox != null && !_navSearchBox.IsDisposed && _navSearchBox.Focused && _navSearchBox.Text.Length > 0)
+                {
+                    _navSearchBox.Text = "";
+                    e.SuppressKeyPress = true;
+                    e.Handled = true;
+                    return;
+                }
+                e.SuppressKeyPress = true;
+                SaveAndClose();
+            }
+            else if (e.Control && e.KeyCode == Keys.F)
+            {
+                if (_navSearchBox != null && !_navSearchBox.IsDisposed)
+                {
+                    _navSearchBox.Focus();
+                    _navSearchBox.SelectAll();
+                }
+                e.SuppressKeyPress = true;
+                e.Handled = true;
+            }
+            else if (e.Alt && (e.KeyCode == Keys.Up || e.KeyCode == Keys.Down))
+            {
+                StepVisibleNavPage(e.KeyCode == Keys.Down ? 1 : -1);
+                e.SuppressKeyPress = true;
+                e.Handled = true;
+            }
+            else if (e.Control && (e.KeyCode == Keys.D0 || e.KeyCode == Keys.NumPad0))
+            {
+                e.SuppressKeyPress = true;
+                e.Handled = true;
+                SelectPage(0);
+            }
+            else if (e.Control && e.KeyCode == Keys.S)
+            {
+                e.SuppressKeyPress = true;
+                string err;
+                ApplyAndSave(out err);
+            }
         }
 
         private ModernRadioButton AddRadio(Control parent, string text, string tagKey, bool isChecked, int x, int y, int w, int h)

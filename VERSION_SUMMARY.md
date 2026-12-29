@@ -7,7 +7,10 @@
 - **阶段 1a 已完成**：修复 `FaultAdvisorForm` Dock 顺序重叠、`LogViewerForm` 与 `QuickParamDialog` 大字号标签截断，`test_ui_matrix` 168 视图存量告警从 `20 -> 0` 清零。
 - **阶段 1b 已完成**：`ThemePalette` 扩展至 92 语义色键（新增 `FocusRing*`/`KeyCap*`/`Toggle*`），`UiDrawHelper` 新增焦点环/键帽/左侧选中指示条，升级 `RoundedButton`/`ModernInputs`/`SurfaceCard`，新增 `ModernToggleSwitch` 胶囊开关。
 - **阶段 2a/2b 已完成**：`MainForm` + `CadHomeGrid` 补齐 `ProcessCmdKey` 全键盘导航、数字键帽 `1~8`、手风琴左侧引导条与自动焦点流转；`JdpaintHomePanel` 与 `JdpaintFloatingBarForm` 实现 `BarVisualState` 状态快照严格 diff 零闪烁渲染、折叠态状态圆点与键帽提示。
-- **当前状态**：开发联调中 / 未封版，待阶段 3/4 与实测完成后再封版。
+- **阶段 3a 已完成**：`ModernCheckBox.ToggleStyle` 胶囊开关（保留 `CheckBox` 兼容）接入设置窗主开关；`SettingsForm` 左导航增加 3px 高亮竖条、搜索无结果空态及 `Ctrl+F`/`Alt+Up`/`Alt+Down` 键盘导航；`SideRail` 补齐聚焦环与键盘切页。
+- **阶段 3b 已完成**：`JdpaintSchemeEditorForm` 全部 5 Tab 统一 `SurfaceCard` 分组卡片体系与顶部圆角状态胶囊，新增 `Ctrl+S`/`Esc`/`Ctrl+Tab` 键盘流。
+- **阶段 4 已完成**：`LogViewerForm` 胶囊级别筛选与标题行微提粗；`FaultAdvisorForm` 异常项卡片语义色条、圆角代码徽标、纯 GDI+ 矢量圆徽并修复按钮获焦按 `Enter` 误关窗；`QuickParamDialog` 标题分割线、预设实时联动与 3 字段排版卡片；`ThemedMessageDialog` 顶部 2px 语义强调线与默认按钮显式聚焦；`InlineBanner` 左侧 3px 语义强调竖条与关闭按钮悬停细框。
+- **当前状态**：开发联调中 / 未封版，全 4 阶段 UI 交互与视觉优化已落地，待本机交互实测与 WinXP SP3 端到端实测完成后再同号转正封版。
 
 ## V3.0.2（已封版正式版 · 2026-12-29）
 

@@ -52,6 +52,7 @@ namespace PureCS.Ui
         private readonly List<RoundedButton> _presetButtons = new List<RoundedButton>();
 
         // Layout controls (material / quantity / customer only)
+        private SurfaceCard _layoutFieldsCard;
         private ModernComboBox _customerCombo;
         private ModernComboBox _materialCombo;
         private ModernComboBox _quantityCombo;
@@ -139,12 +140,12 @@ namespace PureCS.Ui
             _innerPanel = new Panel();
             _innerPanel.Dock = DockStyle.Fill;
             Win32WindowHelper.EnableDoubleBuffer(_innerPanel);
+            _innerPanel.Paint += OnInnerPanelPaint;
             Controls.Add(_innerPanel);
 
             if (_taskId == "layout")
             {
-                BuildLayoutEditor();
-                ClientSize = new Size(S(344), S(214));
+                ClientSize = BuildLayoutEditor();
             }
             else
             {
@@ -219,6 +220,7 @@ namespace PureCS.Ui
             _singleValueBox = _singleValueHost.InnerTextBox;
             _singleValueBox.Text = currentVal;
             _singleValueBox.Font = ThemePalette.CreateFont("body", 9.5f, FontStyle.Regular, null);
+            _singleValueBox.TextChanged += delegate { SyncPresetButtonStates(false); };
             _singleValueBox.SelectAll();
             _innerPanel.Controls.Add(_singleValueHost);
 
@@ -249,45 +251,82 @@ namespace PureCS.Ui
             return contentRight + S(18);
         }
 
-        private void BuildLayoutEditor()
+        private Size BuildLayoutEditor()
         {
+            Font labelFont = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
+            int lblW = S(50);
+            string[] fieldLabels = new string[] { "材质：", "数量：", "客户：" };
+            for (int i = 0; i < fieldLabels.Length; i++)
+            {
+                int measured = TextRenderer.MeasureText(fieldLabels[i], labelFont).Width + S(6);
+                if (measured > lblW) lblW = measured;
+            }
+
+            int comboH = Math.Max(S(28), labelFont.Height + S(10));
+            int rowGap = S(7);
+            int cardPadX = S(10);
+            int cardPadY = S(8);
+            int comboX = cardPadX + lblW + S(4);
+            int comboW = S(248);
+            int cardW = comboX + comboW + cardPadX;
+            int cardH = cardPadY * 2 + comboH * 3 + rowGap * 2;
+            int outerW = Math.Max(S(344), cardW + S(24) + S(4));
+            int contentW = outerW - S(28) - S(4);
+
             _titleLabel = new Label();
-            _titleLabel.SetBounds(S(14), S(10), S(312), S(22));
+            _titleLabel.SetBounds(S(14), S(10), contentW, S(22));
             _titleLabel.Text = "排版对齐快捷选项（材质 / 数量 / 客户）";
             _titleLabel.Font = ThemePalette.CreateFont("small", 9.0f, FontStyle.Bold, null);
             _titleLabel.TextAlign = ContentAlignment.MiddleLeft;
             _innerPanel.Controls.Add(_titleLabel);
 
-            int y = 40;
+            _layoutFieldsCard = new SurfaceCard();
+            _layoutFieldsCard.ShowShadow = false;
+            _layoutFieldsCard.UseMutedSurface = true;
+            _layoutFieldsCard.CornerRadius = S(8);
+            _layoutFieldsCard.SetBounds(S(12), S(42), outerW - S(28), cardH);
+            _innerPanel.Controls.Add(_layoutFieldsCard);
 
-            _innerPanel.Controls.Add(MakeSmallLabel("材质：", 14, y, 50, 28));
-            _materialCombo = MakeMetaCombo("layout_materials_list", "layout_material", 66, y, 260);
-            _innerPanel.Controls.Add(_materialCombo);
-            y += 36;
+            int innerComboW = Math.Max(S(180), _layoutFieldsCard.Width - comboX - cardPadX);
+            int ry = cardPadY;
 
-            _innerPanel.Controls.Add(MakeSmallLabel("数量：", 14, y, 50, 28));
-            _quantityCombo = MakeMetaCombo("layout_quantities_list", "layout_quantity", 66, y, 260);
-            _innerPanel.Controls.Add(_quantityCombo);
-            y += 36;
+            _layoutFieldsCard.Controls.Add(MakeSmallLabelPx("材质：", cardPadX, ry, lblW, comboH, labelFont));
+            _materialCombo = MakeMetaComboPx("layout_materials_list", "layout_material", comboX, ry, innerComboW, comboH, labelFont);
+            _layoutFieldsCard.Controls.Add(_materialCombo);
+            ry += comboH + rowGap;
 
-            _innerPanel.Controls.Add(MakeSmallLabel("客户：", 14, y, 50, 28));
-            _customerCombo = MakeMetaCombo("layout_customers_list", "layout_customer", 66, y, 260);
-            _innerPanel.Controls.Add(_customerCombo);
-            y += 34;
+            _layoutFieldsCard.Controls.Add(MakeSmallLabelPx("数量：", cardPadX, ry, lblW, comboH, labelFont));
+            _quantityCombo = MakeMetaComboPx("layout_quantities_list", "layout_quantity", comboX, ry, innerComboW, comboH, labelFont);
+            _layoutFieldsCard.Controls.Add(_quantityCombo);
+            ry += comboH + rowGap;
+
+            _layoutFieldsCard.Controls.Add(MakeSmallLabelPx("客户：", cardPadX, ry, lblW, comboH, labelFont));
+            _customerCombo = MakeMetaComboPx("layout_customers_list", "layout_customer", comboX, ry, innerComboW, comboH, labelFont);
+            _layoutFieldsCard.Controls.Add(_customerCombo);
+
+            int y = _layoutFieldsCard.Bottom + S(6);
 
             _errorLabel = new Label();
-            _errorLabel.SetBounds(S(14), S(y), S(312), S(18));
+            _errorLabel.SetBounds(S(14), y, contentW, S(18));
             _errorLabel.Font = ThemePalette.CreateFont("small", 8.5f, FontStyle.Regular, null);
             _errorLabel.Visible = false;
             _innerPanel.Controls.Add(_errorLabel);
-            y += 22;
+            y += S(22);
+
+            Font btnFont = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
+            int okW = Math.Max(S(100), TextRenderer.MeasureText("确定并保存", btnFont).Width + S(20));
+            int cancelW = Math.Max(S(64), TextRenderer.MeasureText("取消", btnFont).Width + S(20));
+            int btnGap = S(8);
+            int cancelX = _layoutFieldsCard.Right - cancelW;
+            int okX = cancelX - btnGap - okW;
+            int btnH = S(30);
 
             _okButton = new RoundedButton();
             _okButton.Text = "确定并保存";
             _okButton.Variant = UiButtonVariant.Primary;
             _okButton.CornerRadius = S(6);
-            _okButton.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null);
-            _okButton.SetBounds(S(154), S(y), S(100), S(30));
+            _okButton.Font = btnFont;
+            _okButton.SetBounds(okX, y, okW, btnH);
             _okButton.Click += delegate { CommitAndClose(); };
             _innerPanel.Controls.Add(_okButton);
 
@@ -296,28 +335,30 @@ namespace PureCS.Ui
             _cancelButton.Variant = UiButtonVariant.Secondary;
             _cancelButton.CornerRadius = S(6);
             _cancelButton.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
-            _cancelButton.SetBounds(S(262), S(y), S(64), S(30));
+            _cancelButton.SetBounds(cancelX, y, cancelW, btnH);
             _cancelButton.Click += delegate { CancelAndClose(); };
             _innerPanel.Controls.Add(_cancelButton);
+
+            return new Size(outerW, _cancelButton.Bottom + S(12) + S(4));
         }
 
-        private Label MakeSmallLabel(string text, int x, int y, int w, int h)
+        private Label MakeSmallLabelPx(string text, int x, int y, int w, int h, Font font)
         {
             Label lbl = new Label();
             lbl.Text = text;
-            lbl.SetBounds(S(x), S(y), S(w), S(h));
+            lbl.SetBounds(x, y, w, h);
             lbl.TextAlign = ContentAlignment.MiddleLeft;
-            lbl.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
+            lbl.Font = font;
             return lbl;
         }
 
-        private ModernComboBox MakeMetaCombo(string listKey, string valueKey, int x, int y, int w)
+        private ModernComboBox MakeMetaComboPx(string listKey, string valueKey, int x, int y, int w, int h, Font font)
         {
             ModernComboBox cb = new ModernComboBox();
             cb.DropDownStyle = ComboBoxStyle.DropDown;
-            cb.ItemHeight = S(22);
-            cb.SetBounds(S(x), S(y), S(w), S(28));
-            cb.Font = ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
+            cb.ItemHeight = Math.Max(S(22), font.Height + S(4));
+            cb.SetBounds(x, y, w, h);
+            cb.Font = font;
             cb.Items.Add(SettingsSchema.LAYOUT_META_NONE_LABEL);
             object rawList;
             if (_sourceSettings.TryGetValue(listKey, out rawList) && rawList is System.Collections.IList)
@@ -543,17 +584,15 @@ namespace PureCS.Ui
                         _errorLabel.ForeColor = _pal.Danger;
                     }
 
-                    ApplyChildColors(_innerPanel);
+                    ApplyChildColors(_innerPanel, _pal.CardBg);
+                    if (_layoutFieldsCard != null)
+                    {
+                        _layoutFieldsCard.ApplyTheme(_pal);
+                        ApplyChildColors(_layoutFieldsCard, _pal.SurfaceAlt);
+                    }
                     if (_singleValueHost != null) _singleValueHost.ApplyTheme(_pal);
 
-                    string curSingle = _singleValueBox != null ? (_singleValueBox.Text ?? "").Trim() : "";
-                    for (int i = 0; i < _presetButtons.Count; i++)
-                    {
-                        RoundedButton b = _presetButtons[i];
-                        bool isCur = ((b.Tag as string) == curSingle);
-                        b.Variant = isCur ? UiButtonVariant.Soft : UiButtonVariant.Secondary;
-                        b.ApplyTheme(_pal);
-                    }
+                    SyncPresetButtonStates(true);
                     if (_okButton != null)
                     {
                         _okButton.Variant = UiButtonVariant.Primary;
@@ -564,6 +603,7 @@ namespace PureCS.Ui
                         _cancelButton.Variant = UiButtonVariant.Secondary;
                         _cancelButton.ApplyTheme(_pal);
                     }
+                    _innerPanel.Invalidate();
                     Invalidate();
                 }
                 finally
@@ -573,20 +613,50 @@ namespace PureCS.Ui
             }
         }
 
-        private void ApplyChildColors(Control parent)
+        private void SyncPresetButtonStates(bool forceApply)
+        {
+            string curSingle = _singleValueBox != null ? (_singleValueBox.Text ?? "").Trim() : "";
+            for (int i = 0; i < _presetButtons.Count; i++)
+            {
+                RoundedButton b = _presetButtons[i];
+                bool isCur = ((b.Tag as string) == curSingle);
+                UiButtonVariant target = isCur ? UiButtonVariant.Soft : UiButtonVariant.Secondary;
+                if (forceApply || b.Variant != target)
+                {
+                    b.Variant = target;
+                    b.ApplyTheme(_pal);
+                }
+            }
+        }
+
+        private void ApplyChildColors(Control parent, Color labelBack)
         {
             for (int i = 0; i < parent.Controls.Count; i++)
             {
                 Control c = parent.Controls[i];
                 if (c is Label && c != _errorLabel && c != _titleLabel)
                 {
-                    c.BackColor = _pal.CardBg;
+                    c.BackColor = labelBack;
                     c.ForeColor = _pal.TextSecondary;
                 }
                 else if (c is ModernComboBox)
                 {
                     ((ModernComboBox)c).ApplyTheme(_pal);
                 }
+            }
+        }
+
+        private void OnInnerPanelPaint(object sender, PaintEventArgs e)
+        {
+            if (_titleLabel == null || _pal == null)
+            {
+                return;
+            }
+            int lineY = _titleLabel.Bottom + S(4);
+            int rightX = Math.Max(S(15), _innerPanel.ClientSize.Width - S(14));
+            using (Pen divPen = new Pen(_pal.Divider, 1.0f))
+            {
+                e.Graphics.DrawLine(divPen, S(14), lineY, rightX, lineY);
             }
         }
 

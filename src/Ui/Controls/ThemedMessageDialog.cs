@@ -244,6 +244,7 @@ namespace PureCS.Ui
         {
             _bodyHost = new Panel();
             Win32WindowHelper.EnableDoubleBuffer(_bodyHost);
+            _bodyHost.Paint += OnBodyHostPaint;
 
             _iconPanel = new Panel();
             Win32WindowHelper.EnableDoubleBuffer(_iconPanel);
@@ -340,10 +341,61 @@ namespace PureCS.Ui
             }
 
             LayoutDialog(titleFont, bodyFont, btnFont);
+            _bodyHost.Invalidate();
             _iconPanel.Invalidate();
+            Invalidate();
             if (IsHandleCreated)
             {
                 Win32WindowHelper.ApplyTitleBarTheme(this, pal.IsDark);
+            }
+        }
+
+        private Color ResolveTopAccentColor(ThemePalette pal)
+        {
+            if (_kind == ThemedMessageKind.Error || (_kind == ThemedMessageKind.Confirm && _destructive))
+            {
+                return pal.Danger;
+            }
+            if (_kind == ThemedMessageKind.Warning)
+            {
+                return pal.Warning;
+            }
+            return pal.BrandBlue;
+        }
+
+        private void DrawTopAccentBar(Graphics g, int width)
+        {
+            if (g == null || width <= 0)
+            {
+                return;
+            }
+            ThemePalette pal = ActivePalette != null ? ActivePalette : ThemePalette.Current;
+            int barH = Math.Max(2, S(2));
+            using (SolidBrush br = new SolidBrush(ResolveTopAccentColor(pal)))
+            {
+                g.FillRectangle(br, 0, 0, width, barH);
+            }
+        }
+
+        private void OnBodyHostPaint(object sender, PaintEventArgs e)
+        {
+            DrawTopAccentBar(e.Graphics, _bodyHost.Width);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            DrawTopAccentBar(e.Graphics, ClientSize.Width);
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            Control defaultBtn = (_destructive && _secondaryBtn != null) ? _secondaryBtn : _primaryBtn;
+            if (defaultBtn != null && defaultBtn.Visible && defaultBtn.Enabled)
+            {
+                ActiveControl = defaultBtn;
+                defaultBtn.Focus();
             }
         }
 

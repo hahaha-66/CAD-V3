@@ -2,13 +2,16 @@
 
 ## [V3.0.3] - 2026-12-29（开发联调中 / 未封版）
 
-### 已完成（阶段 1 视觉底座与阶段 2 键盘导航/精雕零闪烁）
+### 已完成（全 4 阶段 UI 交互与视觉优化已落地）
 - **阶段 1a（UI 全矩阵防撞清零）**：修复 `FaultAdvisorForm` Dock 顺序重叠、`LogViewerForm` 与 `QuickParamDialog` 大字号标签截断，`test_ui_matrix` 168 视图存量告警从 `20 -> 0` 清零。
 - **阶段 1b（设计系统与基础控件升级）**：`ThemePalette` 扩展至 92 语义色键（新增 `FocusRing*`/`KeyCap*`/`Toggle*`）；`UiDrawHelper` 新增双层焦点环、KeyCap 键帽与左侧选中指示条绘制；升级 `RoundedButton`、`ModernInputs`、`SurfaceCard`；新增 `ModernToggleSwitch` 胶囊开关（`src\Ui\Controls\ModernToggleSwitch.cs`）。
 - **阶段 2a/2b（全键盘导航与精雕状态 diff 渲染）**：`MainForm` + `CadHomeGrid` 补齐 `ProcessCmdKey` 全键盘导航、数字键帽 `1~8`、手风琴左侧引导条与自动焦点流转；`JdpaintHomePanel` 与 `JdpaintFloatingBarForm` 实现 `BarVisualState` 状态快照严格 diff 零闪烁渲染、折叠态状态圆点与键帽提示。
+- **阶段 3a（设置窗胶囊开关与导航键盘流）**：`ModernCheckBox.ToggleStyle` 胶囊开关（保留 `CheckBox` 兼容）接入设置窗主开关；`SettingsForm` 左导航新增 3px 高亮竖条、搜索无结果空态及 `Ctrl+F`/`Alt+Up`/`Alt+Down` 键盘导航；`SideRail` 补齐聚焦环与键盘切页。
+- **阶段 3b（精雕方案编辑器卡片化与键盘流）**：`JdpaintSchemeEditorForm` 全部 5 Tab 统一 `SurfaceCard` 分组卡片体系与顶部圆角状态胶囊，新增 `Ctrl+S`/`Esc`/`Ctrl+Tab` 键盘流。
+- **阶段 4（日志/异常/快捷参数/弹窗/提示条精修）**：`LogViewerForm` 胶囊级别筛选与标题行微提粗；`FaultAdvisorForm` 异常项卡片语义色条、圆角代码徽标、纯 GDI+ 矢量圆徽，并修复按钮获焦按 `Enter` 误关窗；`QuickParamDialog` 标题分割线、预设实时联动与 3 字段排版卡片；`ThemedMessageDialog` 顶部 2px 语义强调线与默认按钮显式聚焦；`InlineBanner` 左侧 3px 语义强调竖条与关闭按钮悬停细框。
 
 ### 下一步待办
-- 完成阶段 3/4 迭代与本机 / Windows XP SP3 全量实测验收后再同号转正封版。
+- 完成本机交互实测与 Windows XP SP3 端到端实测验收后再同号转正封版。
 
 ## [V3.0.2] - 2026-12-29（已封版正式版）
 

@@ -92,16 +92,19 @@
   - `1 通用设置`（纯分组标题，下拆 3 项：`1.1 选图反馈`、`1.2 界面字号`、`1.3 界面主题`）；
   - `2.1–2.8 轮廓切割`（闭合多段线、图形内缩、手动切割、水平对齐、排版对齐、标注尺寸、删除重叠、净图隔离）；
   - `3.1 设起点并生成刀路`、`3.2 精雕模板库`。
-- **左导航交互**：无边框平铺列表，顶部搜索框带自绘清空按钮 `SearchClearButton`，输入关键词后**自动隐藏空分组**；`Esc` 优先收起展开的下拉框再关闭窗口；`Ctrl+0` 一键回到 `1 通用设置`。
-- **右侧内容区（T3 布局）**：外置分组小标题 + 1px 细线行式卡片（`SurfaceCard`）；`2.5 排版对齐` 按 **3 分组**呈现（`1. 板材规格与四边留白`、`2. 排件间距、策略、复制特征与输出图层`、`3. 板下显示参数词库`）；`3.2 精雕模板库` 使用无边框自绘 `OwnerDrawFixed` 清单（`DrawMode.OwnerDrawFixed`），自适应深浅主题。
+- **左导航交互**：无边框平铺列表，选中项配 **3px 高亮竖条**（`SideRail` 同步补齐聚焦环与键盘切页）；顶部搜索框带自绘清空按钮 `SearchClearButton`，输入关键词后**自动隐藏空分组**，无匹配时展示**搜索无结果空态**；支持 **`Ctrl+F`（聚焦搜索）/`Alt+Up`/`Alt+Down`（上下切页）** 键盘导航；`Esc` 优先收起展开的下拉框再关闭窗口；`Ctrl+0` 一键回到 `1 通用设置`。
+- **右侧内容区（T3 布局）**：外置分组小标题 + 1px 细线行式卡片（`SurfaceCard`）；主开关接入 `ModernCheckBox.ToggleStyle` 胶囊开关（保留 `CheckBox` 兼容）；`2.5 排版对齐` 按 **3 分组**呈现（`1. 板材规格与四边留白`、`2. 排件间距、策略、复制特征与输出图层`、`3. 板下显示参数词库`）；`3.2 精雕模板库` 使用无边框自绘 `OwnerDrawFixed` 清单（`DrawMode.OwnerDrawFixed`），自适应深浅主题。
 - **实时自动保存与校验**：修改参数后经 `SettingsForm.AutoSave.cs` 实时落盘并提示 `"已自动保存"`；校验失败时**顶部提示条动态测高**（防长文案裁切）并调用 `HighlightErrorInput` **红框高亮、自动滚位并聚焦出错控件**；点击 `"恢复本页默认"` 弹出二次确认对话框。
+- **精雕方案编辑器（`JdpaintSchemeEditorForm*.cs`）**：全部 5 Tab 统一 `SurfaceCard` 分组卡片体系与顶部圆角状态胶囊，支持 `Ctrl+S`（保存）、`Esc`（取消/关闭）、`Ctrl+Tab`（切 Tab）键盘流。
 
-### 3.5 独立运行日志窗与异常排查窗（`LogViewerForm.cs` & `FaultAdvisorForm.cs`）
-- **运行日志窗（`LogViewerForm.cs`）**：T3 无接缝终端视图，画布底色与主窗体 `bg` 一致，顶部紧凑单行工具栏 + 细分割线，去除多余边框嵌套。
-- **异常排查窗（`FaultAdvisorForm.cs`）**：统一使用 **「异常排查」** 称谓（默认标题 `"任务异常排查"`），窗口顶部绘制 **2px 严重度细线色条**（危险/警告/信息），原因卡片左侧配 `AccentStripeColor` 强调条，技术细节默认折叠且不直接暴露英文黑话。
+### 3.5 独立运行日志窗、异常排查窗与轻量弹窗/提示条
+- **运行日志窗（`LogViewerForm.cs`）**：T3 无接缝终端视图，画布底色与主窗体 `bg` 一致，顶部紧凑单行工具栏 + 细分割线，配备**胶囊级别筛选**与**标题行微提粗**，去除多余边框嵌套。
+- **异常排查窗（`FaultAdvisorForm.cs`）**：统一使用 **「异常排查」** 称谓（默认标题 `"任务异常排查"`），窗口顶部绘制 **2px 严重度细线色条**（危险/警告/信息），异常项卡片配语义色条、圆角代码徽标与纯 GDI+ 矢量圆徽；修复按钮获焦按 `Enter` 误关窗问题；技术细节默认折叠且不直接暴露英文黑话。
+- **快捷参数弹窗（`QuickParamDialog.cs`）**：标题分割线、预设实时联动与 3 字段排版卡片，兼容保留并保护展开下拉框。
+- **主题弹窗与内联提示条（`ThemedMessageDialog.cs` & `InlineBanner.cs`）**：`ThemedMessageDialog` 顶部绘制 2px 语义强调线并显式聚焦默认按钮；`InlineBanner` 左侧绘制 3px 语义强调竖条，关闭按钮悬停显示细框。
 
 ### 3.6 字体、间距栅格、矢量图标与现代基础控件
 - 字体回退链：`Microsoft YaHei UI` → `Microsoft YaHei` → `SimHei` → `SimSun`（WinXP 安全回退）。
 - 间距统一采用 4px 倍数（`4 / 8 / 12 / 16`），保证小屏与 `xlarge` 字号下均无拥挤与裁切。
 - 图标统一使用 `src\Ui\VectorIcons.cs` 的 24×24 虚拟栅格 GDI+ 矢量路径，换肤原地改色，零图片依赖、零缺字方框。
-- **双层焦点环、键帽与胶囊开关**：`UiDrawHelper.cs` 提供 AntdUI / PowerToys 风格双层焦点环、KeyCap 键帽徽标与左侧选中指示条绘制原语；`RoundedButton.cs`、`ModernInputs.cs`、`SurfaceCard.cs` 统一接入该焦点与引导规范；新增 `ModernToggleSwitch.cs` 无边框胶囊开关控件（基于 `Toggle*` 语义色键与双缓冲静态绘制，零定时器动画）。
+- **双层焦点环、键帽与胶囊开关**：`UiDrawHelper.cs` 提供 AntdUI / PowerToys 风格双层焦点环、KeyCap 键帽徽标与左侧选中指示条绘制原语；`RoundedButton.cs`、`ModernInputs.cs`、`SurfaceCard.cs` 统一接入该焦点与引导规范；提供 `ModernToggleSwitch.cs` 无边框胶囊开关控件及 `ModernCheckBox.ToggleStyle` 胶囊开关模式（保留 `CheckBox` 兼容，基于 `Toggle*` 语义色键与双缓冲静态绘制，零定时器动画）。

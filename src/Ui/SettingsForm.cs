@@ -63,6 +63,8 @@ namespace PureCS.Ui
                 UiDrawHelper.ConfigureHighQuality(e.Graphics);
                 Rectangle pill = new Rectangle(0, 1, Width - 1, Math.Max(2, Height - 3));
                 UiDrawHelper.FillRoundedRect(e.Graphics, Selected ? pal.RailActBg : pal.RailHover, pill, CornerRadius);
+                if (Selected) { UiDrawHelper.DrawActiveLeftIndicator(e.Graphics, pill, pal.BrandBlue); }
+                else if (Selectable && Hovered) { UiDrawHelper.DrawRoundedRect(e.Graphics, pal.Divider, pill, CornerRadius, 1.0f); }
             }
         }
 
@@ -157,6 +159,7 @@ namespace PureCS.Ui
         private TextBox _navSearchBox;
         private SearchClearButton _navSearchClearBtn;
         private Panel _navScrollPanel;
+        private Label _navEmptyLabel;
         private Panel _navDivider;
         private Panel _pageStackPanel;
         private Panel _footerDivider;
@@ -531,6 +534,7 @@ namespace PureCS.Ui
                 y += e.RowPanel.Height + S(e.IsGroup ? 2 : 1);
             }
             _navScrollPanel.AutoScrollMinSize = new Size(0, totalH);
+            PositionNavEmptyLabel();
         }
 
         private void FilterNavItems(string query)
@@ -576,6 +580,7 @@ namespace PureCS.Ui
                 _navEntries[i].RowPanel.Visible = _navEntries[i].FilteredVisible;
             }
             _navScrollPanel.AutoScrollPosition = Point.Empty;
+            UpdateNavEmptyState(q);
             LayoutNavEntries();
         }
 
@@ -924,31 +929,7 @@ namespace PureCS.Ui
 
         private void OnFormKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.Escape)
-            {
-                ComboBox openCombo = FindDroppedDownCombo(this);
-                if (openCombo != null)
-                {
-                    openCombo.DroppedDown = false;
-                    e.SuppressKeyPress = true;
-                    e.Handled = true;
-                    return;
-                }
-                e.SuppressKeyPress = true;
-                SaveAndClose();
-            }
-            else if (e.Control && (e.KeyCode == Keys.D0 || e.KeyCode == Keys.NumPad0))
-            {
-                e.SuppressKeyPress = true;
-                e.Handled = true;
-                SelectPage(0);
-            }
-            else if (e.Control && e.KeyCode == Keys.S)
-            {
-                e.SuppressKeyPress = true;
-                string err;
-                ApplyAndSave(out err);
-            }
+            HandleFormKeyDown(e);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -1035,6 +1016,7 @@ namespace PureCS.Ui
                         _navSearchClearBtn.Invalidate();
                     }
                     _navScrollPanel.BackColor = _pal.RailBg;
+                    ApplyNavEmptyLabelTheme(_pal);
                     _navDivider.BackColor = _pal.Divider;
                     _pageStackPanel.BackColor = _pal.Bg;
                     _autosaveWrap.BackColor = _pal.HeadBg;

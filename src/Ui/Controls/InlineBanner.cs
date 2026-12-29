@@ -207,13 +207,16 @@ namespace PureCS.Ui
             int padBottom = Padding.Bottom;
             int padX = Padding.Left + Padding.Right;
             int innerPadX = S(10);
+            int stripeW = Math.Max(3, S(3));
+            int leftPad = stripeW + S(9);
+            int rightPad = innerPadX;
             int iconSize = S(16);
             int iconGap = S(8);
             int closeW = _closeButtonVisible ? S(22) : 0;
             int closeGap = _closeButtonVisible ? S(6) : 0;
 
             int cardW = Math.Max(S(120), availableWidth - padX - 1);
-            int textW = Math.Max(S(60), cardW - innerPadX * 2 - iconSize - iconGap - closeW - closeGap);
+            int textW = Math.Max(S(60), cardW - leftPad - rightPad - iconSize - iconGap - closeW - closeGap);
 
             Font f = _textFont != null ? _textFont : ThemePalette.CreateFont("small", 8.8f, FontStyle.Regular, null);
             Size measured = _bannerText.Length > 0
@@ -259,12 +262,14 @@ namespace PureCS.Ui
             _cardRect = new Rectangle(left, top, cardW, cardH);
 
             int innerPadX = S(10);
+            int stripeW = Math.Max(3, S(3));
+            int leftPad = stripeW + S(9);
             int iconSize = S(16);
             int iconGap = S(8);
             int closeSize = _closeButtonVisible ? S(20) : 0;
             int closeGap = _closeButtonVisible ? S(6) : 0;
 
-            int iconX = _cardRect.X + innerPadX;
+            int iconX = _cardRect.X + leftPad;
             int iconY = _cardRect.Y + Math.Max(S(6), (_cardRect.Height - iconSize) / 2);
             _iconRect = new Rectangle(iconX, iconY, iconSize, iconSize);
 
@@ -418,8 +423,32 @@ namespace PureCS.Ui
                 Color accent;
                 ResolveLevelColors(pal, out bg, out border, out accent);
 
-                UiDrawHelper.FillRoundedRect(g, bg, _cardRect, S(6));
-                UiDrawHelper.DrawRoundedRect(g, border, _cardRect, S(6), 1.0f);
+                int radius = S(6);
+                int stripeW = Math.Max(3, S(3));
+                using (GraphicsPath cardPath = UiDrawHelper.CreateRoundedRectPath(_cardRect, radius))
+                {
+                    using (SolidBrush bgBr = new SolidBrush(bg))
+                    {
+                        g.FillPath(bgBr, cardPath);
+                    }
+                    GraphicsState clipState = g.Save();
+                    try
+                    {
+                        g.SetClip(cardPath, CombineMode.Intersect);
+                        using (SolidBrush stripeBr = new SolidBrush(accent))
+                        {
+                            g.FillRectangle(stripeBr, _cardRect.X, _cardRect.Y, stripeW, _cardRect.Height);
+                        }
+                    }
+                    finally
+                    {
+                        g.Restore(clipState);
+                    }
+                    using (Pen bdPen = new Pen(border, 1.0f))
+                    {
+                        g.DrawPath(bdPen, cardPath);
+                    }
+                }
 
                 DrawLevelGlyph(g, _iconRect, _level, accent);
 
@@ -517,7 +546,11 @@ namespace PureCS.Ui
                 Color hl = pressed
                     ? UiDrawHelper.MixColor(pal.CardPress, accent, 0.22f)
                     : UiDrawHelper.MixColor(pal.CardHover, accent, 0.12f);
+                Color bd = pressed
+                    ? UiDrawHelper.MixColor(pal.CardPressBorder, accent, 0.35f)
+                    : UiDrawHelper.MixColor(pal.BorderStrong, accent, 0.25f);
                 UiDrawHelper.FillRoundedRect(g, hl, rect, 4);
+                UiDrawHelper.DrawRoundedRect(g, bd, rect, 4, 1.0f);
             }
 
             float cx = rect.X + rect.Width * 0.5f;

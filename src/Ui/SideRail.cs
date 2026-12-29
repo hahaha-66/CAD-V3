@@ -91,10 +91,11 @@ namespace PureCS.Ui
                 ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.UserPaint |
                 ControlStyles.OptimizedDoubleBuffer |
-                ControlStyles.ResizeRedraw,
+                ControlStyles.ResizeRedraw |
+                ControlStyles.Selectable,
                 true);
             DoubleBuffered = true;
-            TabStop = false;
+            TabStop = true;
             Width = S(DEFAULT_WIDTH);
             MinimumSize = new Size(S(DEFAULT_WIDTH), S(280));
             Dock = DockStyle.Left;
@@ -481,6 +482,57 @@ namespace PureCS.Ui
             }
         }
 
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            Invalidate();
+        }
+
+        protected override bool IsInputKey(Keys keyData)
+        {
+            Keys code = keyData & Keys.KeyCode;
+            if (code == Keys.Up || code == Keys.Down)
+            {
+                return true;
+            }
+            return base.IsInputKey(keyData);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (!Focused) return;
+            if (e.KeyCode != Keys.Up && e.KeyCode != Keys.Down) return;
+
+            List<RailItem> pageItems = new List<RailItem>();
+            int curIdx = -1;
+            for (int i = 0; i < _items.Count; i++)
+            {
+                if (_items[i].IsPage && !_items[i].Bounds.IsEmpty)
+                {
+                    if (_items[i].Key == _activePage) curIdx = pageItems.Count;
+                    pageItems.Add(_items[i]);
+                }
+            }
+            if (pageItems.Count == 0) return;
+
+            int nextIdx = curIdx < 0 ? 0 : curIdx + (e.KeyCode == Keys.Down ? 1 : -1);
+            if (nextIdx < 0) nextIdx = 0;
+            if (nextIdx >= pageItems.Count) nextIdx = pageItems.Count - 1;
+            if (pageItems[nextIdx].Key != _activePage)
+            {
+                ActivateItem(pageItems[nextIdx]);
+            }
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
@@ -560,6 +612,10 @@ namespace PureCS.Ui
                 int barH = Math.Max(S(16), cardRect.Height - S(28));
                 Rectangle indRect = new Rectangle(cardRect.X + 1, cardRect.Y + (cardRect.Height - barH) / 2, barW, barH);
                 UiDrawHelper.FillRoundedRect(g, pal.Accent, indRect, S(2));
+                if (Focused && ShowFocusCues)
+                {
+                    UiDrawHelper.DrawFocusRing(g, cardRect, radius, pal);
+                }
             }
 
             float cx = cardRect.X + cardRect.Width * 0.5f;

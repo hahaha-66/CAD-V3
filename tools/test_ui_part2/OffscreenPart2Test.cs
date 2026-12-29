@@ -38,6 +38,7 @@ namespace PureCS.UiPart2Test
                 TestSettingsForm13PagesAndRoundTrip();
                 TestMainFormIntegration(tempSettings);
                 TestStage2aCadHomeGridKeyboardAndVisuals(tempSettings);
+                TestStage3aSettingsAndModernCheckBox();
                 TestUiSmokeAuditorNegativeCases();
                 Console.WriteLine("ALL OFFSCREEN TESTS PASSED: " + _passed + " assertions.");
                 return 0;
@@ -288,6 +289,8 @@ namespace PureCS.UiPart2Test
                 form.SelectPageByKey("overlap");
                 CheckBox ovCheck = FindCheckBoxByTextContains(form, "安全确认弹窗");
                 Assert(ovCheck != null, "Overlap page has confirmation checkbox");
+                ModernCheckBox ovModern = ovCheck as ModernCheckBox;
+                Assert(ovModern != null && ovModern.ToggleStyle, "Overlap checkbox is ModernCheckBox with ToggleStyle enabled");
                 bool oldChecked = ovCheck.Checked;
                 ovCheck.Checked = !oldChecked;
                 Assert(autoSaveEvents > prevCount, "Toggling overlap checkbox triggers immediate auto-save");
@@ -576,6 +579,143 @@ namespace PureCS.UiPart2Test
             {
                 ThemePalette.SetActiveMode(prevMode);
                 ThemePalette.SetActiveFontScale(prevScale);
+            }
+        }
+
+        private static void TestStage3aSettingsAndModernCheckBox()
+        {
+            string prevMode = ThemePalette.ActiveMode;
+            string prevScale = ThemePalette.ActiveFontScale;
+            try
+            {
+                // 1. ModernCheckBox ToggleStyle rendering across Light/Dark x 3 font scales (both Checked states)
+                string[] modes = new string[] { ThemePalette.MODE_LIGHT, ThemePalette.MODE_DARK };
+                string[] scales = new string[]
+                {
+                    ThemePalette.FONT_SCALE_STANDARD,
+                    ThemePalette.FONT_SCALE_LARGE,
+                    ThemePalette.FONT_SCALE_XLARGE
+                };
+                for (int mi = 0; mi < modes.Length; mi++)
+                {
+                    ThemePalette pal = ThemePalette.SetActiveMode(modes[mi]);
+                    for (int si = 0; si < scales.Length; si++)
+                    {
+                        ThemePalette.SetActiveFontScale(scales[si]);
+                        using (Form host = new Form())
+                        using (ModernCheckBox cb = new ModernCheckBox())
+                        {
+                            host.BackColor = pal.CardBg;
+                            host.Size = new Size(320, 60);
+                            host.ShowInTaskbar = false;
+                            cb.ToggleStyle = true;
+                            cb.Text = "开启测试开关";
+                            cb.Font = ThemePalette.CreateFont("small", 8.9f, FontStyle.Regular, null);
+                            cb.Bounds = new Rectangle(8, 12, 260, 26);
+                            cb.ApplyTheme(pal);
+                            host.Controls.Add(cb);
+
+                            cb.Checked = true;
+                            using (Bitmap bmp = new Bitmap(cb.Width, cb.Height))
+                            {
+                                cb.DrawToBitmap(bmp, new Rectangle(0, 0, bmp.Width, bmp.Height));
+                                Assert(HasNonUniformPixels(bmp), "ModernCheckBox ToggleStyle ON non-blank " + modes[mi] + "/" + scales[si]);
+                            }
+                            cb.Checked = false;
+                            using (Bitmap bmp = new Bitmap(cb.Width, cb.Height))
+                            {
+                                cb.DrawToBitmap(bmp, new Rectangle(0, 0, bmp.Width, bmp.Height));
+                                Assert(HasNonUniformPixels(bmp), "ModernCheckBox ToggleStyle OFF non-blank " + modes[mi] + "/" + scales[si]);
+                            }
+                        }
+                    }
+                }
+
+                // 2. SettingsForm search empty state & recovery of all 13 pages
+                using (SettingsForm form = new SettingsForm(SettingsSchema.DefaultGuiSettings()))
+                {
+                    form.StartPosition = FormStartPosition.Manual;
+                    form.Location = new Point(40, 40);
+                    form.Show();
+                    Application.DoEvents();
+
+                    TextBox searchBox = FindNavSearchTextBox(form);
+                    Assert(searchBox != null, "SettingsForm nav search TextBox located");
+
+                    searchBox.Text = "__nonexistent_xyz_999__";
+                    Application.DoEvents();
+                    Label emptyLbl = FindLabelByTextContains(form, "未找到匹配的设置项");
+                    Assert(emptyLbl != null && emptyLbl.Visible, "SettingsForm empty state label visible for unmatched query");
+                    Assert(CountVisibleNavPageRows(form) == 0, "Zero nav page rows visible for unmatched query");
+
+                    searchBox.Text = "";
+                    Application.DoEvents();
+                    Assert(emptyLbl == null || !emptyLbl.Visible, "Empty state label hidden after clearing search");
+                    Assert(CountVisibleNavPageRows(form) == 13, "All 13 nav page rows restored after clearing search");
+                    form.AllowRealClose();
+                    form.Close();
+                }
+
+                Console.WriteLine("  [OK] Stage 3a ModernCheckBox ToggleStyle 6-mode render & SettingsForm search empty/restore");
+            }
+            finally
+            {
+                ThemePalette.SetActiveMode(prevMode);
+                ThemePalette.SetActiveFontScale(prevScale);
+            }
+        }
+
+        private static bool HasNonUniformPixels(Bitmap bmp)
+        {
+            if (bmp == null || bmp.Width == 0 || bmp.Height == 0) return false;
+            int first = bmp.GetPixel(0, 0).ToArgb();
+            for (int y = 0; y < bmp.Height; y++)
+            {
+                for (int x = 0; x < bmp.Width; x++)
+                {
+                    if (bmp.GetPixel(x, y).ToArgb() != first) return true;
+                }
+            }
+            return false;
+        }
+
+        private static TextBox FindNavSearchTextBox(Control root)
+        {
+            if (root == null) return null;
+            for (int i = 0; i < root.Controls.Count; i++)
+            {
+                Control c = root.Controls[i];
+                ModernTextBoxHost host = c as ModernTextBoxHost;
+                if (host != null && host.Dock == DockStyle.Top)
+                {
+                    return host.InnerTextBox;
+                }
+                TextBox found = FindNavSearchTextBox(c);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        private static int CountVisibleNavPageRows(Control root)
+        {
+            int count = 0;
+            CountVisibleNavPageRowsRec(root, ref count);
+            return count;
+        }
+
+        private static void CountVisibleNavPageRowsRec(Control root, ref int count)
+        {
+            if (root == null) return;
+            for (int i = 0; i < root.Controls.Count; i++)
+            {
+                Control c = root.Controls[i];
+                if (c.GetType().Name == "NavRowPanel" && c.Visible)
+                {
+                    bool hasSelectableCursor = (c.Cursor == Cursors.Hand);
+                    if (hasSelectableCursor) count++;
+                    continue;
+                }
+                CountVisibleNavPageRowsRec(c, ref count);
             }
         }
 

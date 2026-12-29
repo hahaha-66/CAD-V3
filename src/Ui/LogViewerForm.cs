@@ -341,6 +341,7 @@ namespace PureCS.Ui
             {
                 string lk = levels[i];
                 RoundedButton lb = MakeActionButton(levelNames[i], 48, 26, UiButtonVariant.SegInactive);
+                lb.CornerRadius = Math.Max(S(10), lb.Height / 2);
                 lb.Location = new Point(S(lx), 0);
                 lb.Click += delegate { SetLevelFilter(lk); };
                 _levelButtons[lk] = lb;
@@ -620,10 +621,13 @@ namespace PureCS.Ui
         {
             string tag = ClassifyLogTag(line);
             Color fg = ColorForTag(tag);
+            bool isHeader = (tag == "header");
             _logBox.SelectionStart = _logBox.TextLength;
             _logBox.SelectionLength = 0;
+            if (isHeader) _logBox.SelectionFont = ThemePalette.CreateSizedFont(_logFontPt, FontStyle.Bold);
             _logBox.SelectionColor = fg;
             _logBox.AppendText(line + Environment.NewLine);
+            if (isHeader) _logBox.SelectionFont = ThemePalette.CreateSizedFont(_logFontPt, FontStyle.Regular);
             _logBox.SelectionColor = _pal.LogFg;
         }
 

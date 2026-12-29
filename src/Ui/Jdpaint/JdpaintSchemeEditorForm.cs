@@ -39,7 +39,10 @@ namespace PureCS.Ui.Jdpaint
         private RoundedButton _deleteBtn;
         private RoundedButton _defaultBtn;
         private RoundedButton _syncBtn;
+        private SurfaceCard _statusBannerCard;
         private Label _statusBanner;
+        private int _statusTone = 0; // 0=neutral, 1=success, 2=error
+        private readonly List<SurfaceCard> _pageCards = new List<SurfaceCard>();
 
         private ModernTabControl _tabs;
         private TabPage _pageContour;
@@ -49,6 +52,7 @@ namespace PureCS.Ui.Jdpaint
         private TabPage _pageVerify;
 
         // Page 1: Contour
+        private SurfaceCard _contourCard;
         private ModernComboBox _radiusCompCombo;
         private TextBox _surfaceHeightBox;
         private TextBox _machiningDepthBox;
@@ -56,6 +60,8 @@ namespace PureCS.Ui.Jdpaint
         private TextBox _allowanceBox;
 
         // Page 2: Tool
+        private SurfaceCard _toolSelectCard;
+        private SurfaceCard _toolStrategyCard;
         private ModernComboBox _toolGroupCombo;
         private ModernComboBox _toolNameCombo;
         private RoundedButton _applyToolDefaultsBtn;
@@ -66,6 +72,7 @@ namespace PureCS.Ui.Jdpaint
         private ModernComboBox _machiningOrderCombo;
 
         // Page 3: Cutting
+        private SurfaceCard _cuttingCard;
         private TextBox _spindleSpeedBox;
         private TextBox _feedSpeedBox;
         private TextBox _cutDepthBox;
@@ -75,6 +82,8 @@ namespace PureCS.Ui.Jdpaint
         private ModernComboBox _rampingModeCombo;
 
         // Page 4: Path
+        private SurfaceCard _pathCompCard;
+        private SurfaceCard _pathApproachCard;
         private ModernComboBox _pathRadiusCompCombo;
         private ModernCheckBox _defineCompCheck;
         private TextBox _compValueBox;
@@ -109,6 +118,7 @@ namespace PureCS.Ui.Jdpaint
             AppIconHelper.Apply(this);
             AutoScaleMode = AutoScaleMode.None;
             ShowInTaskbar = false;
+            KeyPreview = true;
             Win32WindowHelper.FitToWorkArea(this, null, 780, 560, 740, 500);
             Win32WindowHelper.EnableDoubleBuffer(this);
 
@@ -147,6 +157,51 @@ namespace PureCS.Ui.Jdpaint
                 return;
             }
             base.OnFormClosing(e);
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == (Keys.Control | Keys.S))
+            {
+                OnSaveSchemeClicked(this, EventArgs.Empty);
+                return true;
+            }
+            if (keyData == Keys.Escape)
+            {
+                if (HasDroppedDownCombo(this))
+                {
+                    return base.ProcessCmdKey(ref msg, keyData);
+                }
+                Close();
+                return true;
+            }
+            if (_tabs != null && _tabs.TabPages.Count > 1)
+            {
+                if (keyData == (Keys.Control | Keys.Tab))
+                {
+                    _tabs.SelectedIndex = (_tabs.SelectedIndex + 1) % _tabs.TabPages.Count;
+                    return true;
+                }
+                if (keyData == (Keys.Control | Keys.Shift | Keys.Tab))
+                {
+                    int count = _tabs.TabPages.Count;
+                    _tabs.SelectedIndex = (_tabs.SelectedIndex - 1 + count) % count;
+                    return true;
+                }
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        private static bool HasDroppedDownCombo(Control root)
+        {
+            if (root == null || root.IsDisposed) return false;
+            ComboBox cb = root as ComboBox;
+            if (cb != null && cb.DroppedDown) return true;
+            for (int i = 0; i < root.Controls.Count; i++)
+            {
+                if (HasDroppedDownCombo(root.Controls[i])) return true;
+            }
+            return false;
         }
 
         // ==================== Scheme Sync & Binding ====================
@@ -683,7 +738,37 @@ namespace PureCS.Ui.Jdpaint
         private void SetBanner(string text, bool isError)
         {
             _statusBanner.Text = text ?? "";
-            _statusBanner.ForeColor = isError ? _pal.Danger : _pal.Success;
+            _statusTone = isError ? 2 : 1;
+            ApplyStatusBannerTone();
+        }
+
+        private void ApplyStatusBannerTone()
+        {
+            if (_statusBannerCard == null || _statusBannerCard.IsDisposed || _statusBanner == null || _statusBanner.IsDisposed)
+            {
+                return;
+            }
+            ThemePalette pal = _pal != null ? _pal : ThemePalette.Current;
+            if (_statusTone == 2)
+            {
+                _statusBannerCard.BackColorOverride = pal.DangerSoft;
+                _statusBannerCard.BorderColorOverride = pal.DangerBorder;
+                _statusBanner.ForeColor = pal.Danger;
+            }
+            else if (_statusTone == 1)
+            {
+                _statusBannerCard.BackColorOverride = pal.SuccessSoft;
+                _statusBannerCard.BorderColorOverride = pal.SuccessBorder;
+                _statusBanner.ForeColor = pal.Success;
+            }
+            else
+            {
+                _statusBannerCard.BackColorOverride = pal.SurfaceAlt;
+                _statusBannerCard.BorderColorOverride = pal.CardBorder;
+                _statusBanner.ForeColor = pal.Muted;
+            }
+            _statusBannerCard.ApplyTheme(pal);
+            _statusBanner.BackColor = _statusBannerCard.BackColor;
         }
 
         private void RaiseSchemesUpdated()
@@ -712,7 +797,6 @@ namespace PureCS.Ui.Jdpaint
                     BackColor = _pal.Bg;
                     _topBar.BackColor = _pal.HeadBg;
                     _footerBar.BackColor = _pal.StatusBg;
-                    _statusBanner.ForeColor = _pal.Muted;
                     _tabs.ApplyTheme(_pal);
 
                     StyleChildControls(_topBar, fontChanged);
@@ -725,7 +809,16 @@ namespace PureCS.Ui.Jdpaint
                         StyleChildControls(pages[i], fontChanged);
                     }
 
-                    _verifyCard.ApplyTheme(_pal);
+                    for (int i = 0; i < _pageCards.Count; i++)
+                    {
+                        SurfaceCard card = _pageCards[i];
+                        if (card != null && !card.IsDisposed)
+                        {
+                            card.ApplyTheme(_pal);
+                        }
+                    }
+
+                    ApplyStatusBannerTone();
                     _verifyBox.BackColor = _pal.CardBg;
                     _verifyBox.ForeColor = _pal.LogFg;
 
@@ -737,7 +830,7 @@ namespace PureCS.Ui.Jdpaint
                         _verifyBox.Font = ThemePalette.CreateFont("body", 9.0f, FontStyle.Regular, null);
                         LayoutTopBar();
                     }
-                    LayoutVerifyPage();
+                    LayoutAllPageCards();
                     Win32WindowHelper.ApplyTitleBarTheme(this, _pal.IsDark);
                 }
                 finally
@@ -751,17 +844,26 @@ namespace PureCS.Ui.Jdpaint
         {
             Font bodyFont = fontChanged ? ThemePalette.CreateFont("body", 9.0f, FontStyle.Regular, null) : null;
             Font titleFont = fontChanged ? ThemePalette.CreateFont("body", 10.0f, FontStyle.Bold, null) : null;
+            Font sectionFont = fontChanged ? ThemePalette.CreateFont("small", 8.8f, FontStyle.Bold, null) : null;
             Font btnFont = fontChanged ? ThemePalette.CreateFont("small", 8.6f, FontStyle.Bold, null) : null;
 
             for (int i = 0; i < container.Controls.Count; i++)
             {
                 Control c = container.Controls[i];
+                if (c == _statusBannerCard) continue;
                 if (c is Label)
                 {
                     if (c == _statusBanner) continue;
                     string tag = c.Tag as string;
-                    c.ForeColor = (tag == "muted") ? _pal.Muted : _pal.Text;
-                    if (fontChanged) c.Font = (tag == "title") ? titleFont : bodyFont;
+                    if (tag == "muted") c.ForeColor = _pal.Muted;
+                    else if (tag == "section") c.ForeColor = _pal.Accent;
+                    else c.ForeColor = _pal.Text;
+                    if (fontChanged)
+                    {
+                        if (tag == "title") c.Font = titleFont;
+                        else if (tag == "section") c.Font = sectionFont;
+                        else c.Font = bodyFont;
+                    }
                 }
                 else if (c is RoundedButton)
                 {
@@ -799,7 +901,9 @@ namespace PureCS.Ui.Jdpaint
                 }
                 else if (c is SurfaceCard)
                 {
-                    ((SurfaceCard)c).ApplyTheme(_pal);
+                    SurfaceCard card = (SurfaceCard)c;
+                    card.ApplyTheme(_pal);
+                    StyleChildControls(card, fontChanged);
                 }
             }
         }

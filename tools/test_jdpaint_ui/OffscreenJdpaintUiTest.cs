@@ -276,6 +276,51 @@ namespace PureCS.Tests
                         editor.RefreshVerifyPreview();
                         editor.ApplyTheme(ThemePalette.Dark);
                         editor.ApplyTheme(ThemePalette.Light);
+
+                        // Stage 3b assertions: all 5 wizard tabs use SurfaceCard containers and render across 6 theme/font combos
+                        AssertTrue(editor.KeyPreview, "Scheme editor enables KeyPreview for shortcuts");
+                        for (int ti = 0; ti < editor.WizardTabs.TabPages.Count; ti++)
+                        {
+                            TabPage tp = editor.WizardTabs.TabPages[ti];
+                            int cardCount = CountSurfaceCards(tp);
+                            AssertTrue(cardCount >= 1, "Scheme editor tab " + ti + " (" + tp.Text + ") contains at least one SurfaceCard");
+                        }
+
+                        string edOrigMode = ThemePalette.ActiveMode;
+                        string edOrigScale = ThemePalette.ActiveFontScale;
+                        editor.StartPosition = FormStartPosition.Manual;
+                        editor.Location = new Point(-3200, -3200);
+                        try
+                        {
+                            string[] edModes = new string[] { ThemePalette.MODE_LIGHT, ThemePalette.MODE_DARK };
+                            string[] edTiers = new string[] { ThemePalette.FONT_SCALE_STANDARD, ThemePalette.FONT_SCALE_LARGE, ThemePalette.FONT_SCALE_XLARGE };
+                            editor.Show();
+                            Application.DoEvents();
+                            for (int mi = 0; mi < edModes.Length; mi++)
+                            {
+                                ThemePalette pal = ThemePalette.SetActiveMode(edModes[mi]);
+                                for (int fi = 0; fi < edTiers.Length; fi++)
+                                {
+                                    ThemePalette.SetActiveFontScale(edTiers[fi]);
+                                    editor.ApplyTheme(pal);
+                                    for (int ti = 0; ti < editor.WizardTabs.TabPages.Count; ti++)
+                                    {
+                                        editor.WizardTabs.SelectedIndex = ti;
+                                        Application.DoEvents();
+                                        TabPage tp = editor.WizardTabs.TabPages[ti];
+                                        AssertBitmapNonBlank(tp, "SchemeEditorTab" + ti + "@" + edModes[mi] + "/" + edTiers[fi]);
+                                    }
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            editor.Hide();
+                            ThemePalette.SetActiveMode(edOrigMode);
+                            ThemePalette.SetActiveFontScale(edOrigScale);
+                            editor.ApplyTheme(ThemePalette.Current);
+                        }
+
                         editor.AllowRealClose();
                     }
 
@@ -579,6 +624,11 @@ namespace PureCS.Tests
                 Console.WriteLine("PASS: OffscreenJdpaintUiTest completed (" + _passed + " assertions passed).");
                 return 0;
             }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("FAIL: " + ex.GetType().Name + ": " + ex.Message);
+                return 1;
+            }
             finally
             {
                 ToolLibraryReader.SettingsFolderOverride = null;
@@ -658,6 +708,25 @@ namespace PureCS.Tests
                     CollectComboBoxes(child, results);
                 }
             }
+        }
+
+        private static int CountSurfaceCards(Control root)
+        {
+            if (root == null) return 0;
+            int count = 0;
+            for (int i = 0; i < root.Controls.Count; i++)
+            {
+                Control child = root.Controls[i];
+                if (child is SurfaceCard)
+                {
+                    count++;
+                }
+                if (child.Controls.Count > 0)
+                {
+                    count += CountSurfaceCards(child);
+                }
+            }
+            return count;
         }
 
         private static void AssertBitmapNonBlank(Control ctrl, string scopeTag)

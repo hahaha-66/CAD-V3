@@ -34,6 +34,7 @@ namespace PureCS.Ui
     {
         private ThemePalette _pal;
         private bool _hovered;
+        private bool _toggleStyle = false;
 
         public ModernCheckBox()
         {
@@ -44,6 +45,33 @@ namespace PureCS.Ui
             AutoSize = false;
             Height = 24;
             Cursor = Cursors.Hand;
+        }
+
+        public bool ToggleStyle
+        {
+            get { return _toggleStyle; }
+            set
+            {
+                if (_toggleStyle != value)
+                {
+                    _toggleStyle = value;
+                    Invalidate();
+                }
+            }
+        }
+
+        public static Size GetToggleTrackSize(string fontScale)
+        {
+            string norm = ThemePalette.NormalizeFontScale(fontScale);
+            if (norm == ThemePalette.FONT_SCALE_STANDARD)
+            {
+                return new Size(32, 18);
+            }
+            if (norm == ThemePalette.FONT_SCALE_XLARGE)
+            {
+                return new Size(38, 21);
+            }
+            return new Size(36, 20);
         }
 
         public void ApplyTheme(ThemePalette pal)
@@ -69,9 +97,78 @@ namespace PureCS.Ui
             UiDrawHelper.ConfigureHighQuality(g);
             try
             {
+                bool isChecked = (CheckState != CheckState.Unchecked);
+                if (_toggleStyle)
+                {
+                    Size trackSize = GetToggleTrackSize(ThemePalette.ActiveFontScale);
+                    int trackW = Math.Min(trackSize.Width, Math.Max(16, Width - 6));
+                    int trackH = Math.Min(trackSize.Height, Math.Max(12, Height - 4));
+                    Rectangle trackRect = new Rectangle(2, (Height - trackH) / 2, trackW, trackH);
+                    int radius = trackH / 2;
+
+                    Color trackBg;
+                    Color trackBorder;
+                    if (!Enabled)
+                    {
+                        trackBg = pal.SurfaceAlt;
+                        trackBorder = pal.Divider;
+                    }
+                    else if (isChecked)
+                    {
+                        trackBg = _hovered
+                            ? UiDrawHelper.MixColor(pal.BrandBlue, pal.IsDark ? Color.White : Color.Black, 0.12f)
+                            : pal.BrandBlue;
+                        trackBorder = Color.Empty;
+                    }
+                    else
+                    {
+                        trackBg = _hovered
+                            ? UiDrawHelper.MixColor(pal.ToggleOffBg, pal.BorderStrong, 0.35f)
+                            : pal.ToggleOffBg;
+                        trackBorder = _hovered ? pal.BorderStrong : pal.ToggleOffBorder;
+                    }
+
+                    UiDrawHelper.FillRoundedRect(g, trackBg, trackRect, radius);
+                    if (!trackBorder.IsEmpty && trackBorder.A > 0)
+                    {
+                        UiDrawHelper.DrawRoundedRect(g, trackBorder, trackRect, radius, 1.0f);
+                    }
+                    if (Focused && ShowFocusCues && Enabled)
+                    {
+                        UiDrawHelper.DrawFocusRing(g, trackRect, radius, pal);
+                    }
+
+                    int pad = 2;
+                    int knobDia = Math.Max(6, trackH - pad * 2);
+                    int knobX;
+                    if (CheckState == CheckState.Indeterminate)
+                    {
+                        knobX = trackRect.X + (trackRect.Width - knobDia) / 2;
+                    }
+                    else
+                    {
+                        knobX = isChecked ? (trackRect.Right - pad - knobDia) : (trackRect.X + pad);
+                    }
+                    Rectangle knobRect = new Rectangle(knobX, trackRect.Y + pad, knobDia, knobDia);
+                    Color knobFill = Enabled ? pal.ToggleKnob : UiDrawHelper.MixColor(pal.ToggleKnob, pal.SurfaceAlt, 0.45f);
+                    Color knobBorder = Enabled
+                        ? Color.FromArgb(pal.IsDark ? 64 : 42, 0, 0, 0)
+                        : pal.Divider;
+                    using (SolidBrush kb = new SolidBrush(knobFill))
+                    using (Pen kp = new Pen(knobBorder, 1.0f))
+                    {
+                        g.FillEllipse(kb, knobRect);
+                        g.DrawEllipse(kp, knobRect);
+                    }
+
+                    int textX = trackRect.Right + 8;
+                    Rectangle toggleTxtRect = new Rectangle(textX, 0, Math.Max(4, Width - textX - 2), Height);
+                    TextRenderer.DrawText(g, Text ?? "", Font, toggleTxtRect, Enabled ? pal.Text : pal.Hint, ModernInputDraw.LeftFlags);
+                    return;
+                }
+
                 int boxSize = 15;
                 Rectangle boxRect = new Rectangle(1, (Height - boxSize) / 2, boxSize, boxSize);
-                bool isChecked = (CheckState != CheckState.Unchecked);
                 Color fill = !Enabled ? pal.SurfaceAlt : (isChecked ? pal.Accent : pal.InputBg);
                 Color border = !Enabled ? pal.Divider : (isChecked || _hovered || Focused ? pal.Accent : pal.BorderStrong);
 

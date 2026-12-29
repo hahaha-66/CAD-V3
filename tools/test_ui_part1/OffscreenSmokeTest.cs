@@ -260,6 +260,9 @@ namespace PureCS.UiSmokeTest
                 // 9. Stage 1b controls & palette extensions
                 RunStage1bControlsSmokeTests();
 
+                // 10. Stage 4 polish assertions (FaultAdvisorForm / LogViewerForm / InlineBanner / ThemedMessageDialog / QuickParamDialog)
+                RunStage4SmokeTests();
+
                 // Reset default theme & font scale
                 ThemePalette.SetActiveMode(ThemePalette.MODE_LIGHT);
                 ThemePalette.SetActiveFontScale(ThemePalette.DEFAULT_FONT_SCALE);
@@ -639,6 +642,208 @@ namespace PureCS.UiSmokeTest
                 {
                     tabs.DrawToBitmap(bmp, new Rectangle(0, 0, tabs.Width, tabs.Height));
                     Check(HasNonUniformPixels(bmp), "ModernTabControl pill bar renders");
+                }
+            }
+        }
+
+        private static void CollectTaggedCards(Control root, string tag, List<SurfaceCard> list)
+        {
+            for (int i = 0; i < root.Controls.Count; i++)
+            {
+                Control c = root.Controls[i];
+                if (c is SurfaceCard && (c.Tag as string) == tag)
+                {
+                    list.Add((SurfaceCard)c);
+                }
+                if (c.HasChildren)
+                {
+                    CollectTaggedCards(c, tag, list);
+                }
+            }
+        }
+
+        private static void RunStage4SmokeTests()
+        {
+            string[] modes = new string[] { ThemePalette.MODE_LIGHT, ThemePalette.MODE_DARK };
+            string[] scales = new string[]
+            {
+                ThemePalette.FONT_SCALE_STANDARD,
+                ThemePalette.FONT_SCALE_LARGE,
+                ThemePalette.FONT_SCALE_XLARGE
+            };
+            string[] severities = new string[] { "danger", "warning", "info" };
+
+            // FaultAdvisorForm: 3 severities x Light/Dark x 3 font scales
+            for (int si = 0; si < severities.Length; si++)
+            {
+                string sev = severities[si];
+                FaultAdvice adv = new FaultAdvice();
+                adv.Title = "阶段4诊断-" + sev;
+                adv.Severity = sev;
+                adv.ErrorCode = "ERR_" + sev.ToUpperInvariant();
+                adv.DrawingName = "stage4.dwg";
+                adv.TaskName = "排版对齐";
+                adv.Reason = "模拟严重度 " + sev + " 的原因说明文本。";
+                adv.TechnicalDetail = "handle=A1B2; severity=" + sev;
+                adv.Steps.Add("检查异常图元状态。");
+                adv.Items.Add(new FaultAdviceItem("异常项 #1", "详情说明", "修复建议", new string[] { "A1B2" }));
+                adv.Items.Add(new FaultAdviceItem("异常项 #2", "详情说明二", "修复建议二", new string[] { "C3D4" }));
+                adv.PrimaryActionLabel = "打开设置";
+
+                using (FaultAdvisorForm advForm = new FaultAdvisorForm(adv))
+                {
+                    for (int mi = 0; mi < modes.Length; mi++)
+                    {
+                        ThemePalette pal = ThemePalette.SetActiveMode(modes[mi]);
+                        for (int fi = 0; fi < scales.Length; fi++)
+                        {
+                            ThemePalette.SetActiveFontScale(scales[fi]);
+                            advForm.ApplyTheme(pal);
+                            advForm.RefreshFonts();
+                            string tag = sev + "/" + modes[mi] + "/" + scales[fi];
+                            List<SurfaceCard> itemCards = new List<SurfaceCard>();
+                            CollectTaggedCards(advForm, "item_row", itemCards);
+                            Check(itemCards.Count == 2, "FaultAdvisorForm has 2 item cards " + tag);
+                            for (int ci = 0; ci < itemCards.Count; ci++)
+                            {
+                                Color stripe = itemCards[ci].AccentStripeColor;
+                                Check(!stripe.IsEmpty && stripe.A > 0, "FaultAdvisorForm item card AccentStripeColor set " + tag + " #" + ci);
+                            }
+                            using (Bitmap bmp = new Bitmap(Math.Max(1, advForm.Width), Math.Max(1, advForm.Height)))
+                            {
+                                advForm.DrawToBitmap(bmp, new Rectangle(0, 0, bmp.Width, bmp.Height));
+                                Check(HasNonUniformPixels(bmp), "FaultAdvisorForm renders non-uniform " + tag);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // LogViewerForm: Light/Dark x 3 font scales
+            using (LogViewerForm logForm = new LogViewerForm("CAD插件 " + VersionInfo.VERSION))
+            {
+                logForm.AppendLine("===== [阶段4测试] 开始 =====");
+                logForm.AppendLine("常规日志行");
+                logForm.AppendLine("[WARN] 警告日志行");
+                logForm.AppendLine("[ERROR] 错误日志行");
+                logForm.FlushPendingNow();
+                for (int mi = 0; mi < modes.Length; mi++)
+                {
+                    ThemePalette pal = ThemePalette.SetActiveMode(modes[mi]);
+                    for (int fi = 0; fi < scales.Length; fi++)
+                    {
+                        ThemePalette.SetActiveFontScale(scales[fi]);
+                        logForm.ApplyTheme(pal);
+                        logForm.RefreshFonts();
+                        string tag = modes[mi] + "/" + scales[fi];
+                        using (Bitmap bmp = new Bitmap(Math.Max(1, logForm.Width), Math.Max(1, logForm.Height)))
+                        {
+                            logForm.DrawToBitmap(bmp, new Rectangle(0, 0, bmp.Width, bmp.Height));
+                            Check(HasNonUniformPixels(bmp), "LogViewerForm renders non-uniform " + tag);
+                        }
+                    }
+                }
+                logForm.AllowRealClose();
+            }
+
+            // InlineBanner: left accent stripe & clearance across Light/Dark x 3 font scales
+            using (InlineBanner banner = new InlineBanner())
+            {
+                banner.Size = new Size(640, 44);
+                for (int mi = 0; mi < modes.Length; mi++)
+                {
+                    ThemePalette pal = ThemePalette.SetActiveMode(modes[mi]);
+                    for (int fi = 0; fi < scales.Length; fi++)
+                    {
+                        ThemePalette.SetActiveFontScale(scales[fi]);
+                        banner.ApplyTheme(pal);
+                        banner.ShowMessage(InlineBannerLevel.Warning, "左侧强调竖条与间距验证文案。");
+                        string tag = modes[mi] + "/" + scales[fi];
+                        Rectangle cardR = banner.CardBounds;
+                        Rectangle iconR = banner.IconBounds;
+                        Rectangle textR = banner.TextBounds;
+                        Rectangle closeR = banner.CloseButtonBounds;
+                        Check(RectInside(iconR, cardR) && RectInside(textR, cardR) && RectInside(closeR, cardR),
+                            "InlineBanner stage4 bounds inside CardBounds " + tag);
+                        Check(iconR.Left >= cardR.Left + 3 + 8,
+                            "InlineBanner stage4 icon clears left accent stripe " + tag);
+                        Check(!iconR.IntersectsWith(textR) && !textR.IntersectsWith(closeR) && !iconR.IntersectsWith(closeR),
+                            "InlineBanner stage4 non-overlap " + tag);
+                        using (Bitmap bmp = new Bitmap(banner.Width, banner.Height))
+                        {
+                            banner.DrawToBitmap(bmp, new Rectangle(0, 0, bmp.Width, bmp.Height));
+                            Check(HasNonUniformPixels(bmp), "InlineBanner stage4 renders " + tag);
+                            int sy = cardR.Top + cardR.Height / 2;
+                            Color stripePx = bmp.GetPixel(cardR.Left + 1, sy);
+                            Color cardPx = bmp.GetPixel(iconR.Left - 3, sy);
+                            Check(stripePx.ToArgb() != cardPx.ToArgb(),
+                                "InlineBanner stage4 left stripe distinct from fill " + tag);
+                        }
+                    }
+                }
+            }
+
+            // ThemedMessageDialog: top 2px accent bar + geometry across Light/Dark x 3 font scales
+            ThemedMessageKind[] dlgKinds = new ThemedMessageKind[]
+            {
+                ThemedMessageKind.Error,
+                ThemedMessageKind.Warning,
+                ThemedMessageKind.Info,
+                ThemedMessageKind.Confirm
+            };
+            for (int mi = 0; mi < modes.Length; mi++)
+            {
+                ThemePalette pal = ThemePalette.SetActiveMode(modes[mi]);
+                for (int fi = 0; fi < scales.Length; fi++)
+                {
+                    ThemePalette.SetActiveFontScale(scales[fi]);
+                    for (int ki = 0; ki < dlgKinds.Length; ki++)
+                    {
+                        ThemedMessageKind k = dlgKinds[ki];
+                        bool destructive = (k == ThemedMessageKind.Confirm);
+                        Color expectedAccent = (k == ThemedMessageKind.Error || destructive)
+                            ? pal.Danger
+                            : (k == ThemedMessageKind.Warning ? pal.Warning : pal.BrandBlue);
+                        string tag = k + "/" + modes[mi] + "/" + scales[fi];
+                        using (ThemedMessageDialog dlg = ThemedMessageDialog.CreateForPreview(
+                            k, "阶段4弹窗-" + k, "验证顶部语义强调条与布局完整性。", "确定", destructive ? "取消" : null, destructive))
+                        {
+                            dlg.ApplyTheme(pal);
+                            VerifyDialogLayout(dlg, "stage4/" + tag);
+                            using (Bitmap bodyBmp = new Bitmap(Math.Max(1, dlg.BodyHost.Width), Math.Max(1, dlg.BodyHost.Height)))
+                            {
+                                dlg.BodyHost.DrawToBitmap(bodyBmp, new Rectangle(0, 0, bodyBmp.Width, bodyBmp.Height));
+                                Color topPx = bodyBmp.GetPixel(bodyBmp.Width / 2, 1);
+                                Check(topPx.ToArgb() == expectedAccent.ToArgb(),
+                                    "ThemedMessageDialog stage4 top accent color " + tag);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // QuickParamDialog: inset / cut / layout across Light/Dark x 3 font scales
+            Dictionary<string, object> qSettings = SettingsSchema.DefaultGuiSettings();
+            string[] qTasks = new string[] { "inset", "cut", "layout" };
+            for (int mi = 0; mi < modes.Length; mi++)
+            {
+                ThemePalette pal = ThemePalette.SetActiveMode(modes[mi]);
+                for (int fi = 0; fi < scales.Length; fi++)
+                {
+                    ThemePalette.SetActiveFontScale(scales[fi]);
+                    for (int ti = 0; ti < qTasks.Length; ti++)
+                    {
+                        using (QuickParamDialog qd = new QuickParamDialog(qTasks[ti], qSettings, Rectangle.Empty))
+                        {
+                            qd.ApplyTheme(pal);
+                            Check(qd.AutoScaleMode == AutoScaleMode.None, "QuickParamDialog AutoScaleMode.None " + qTasks[ti] + "/" + modes[mi] + "/" + scales[fi]);
+                            using (Bitmap bmp = new Bitmap(Math.Max(1, qd.Width), Math.Max(1, qd.Height)))
+                            {
+                                qd.DrawToBitmap(bmp, new Rectangle(0, 0, bmp.Width, bmp.Height));
+                                Check(HasNonUniformPixels(bmp), "QuickParamDialog renders " + qTasks[ti] + "/" + modes[mi] + "/" + scales[fi]);
+                            }
+                        }
+                    }
                 }
             }
         }
