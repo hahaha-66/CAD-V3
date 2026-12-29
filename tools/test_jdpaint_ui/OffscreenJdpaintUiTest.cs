@@ -310,11 +310,18 @@ namespace PureCS.Tests
                         narrowHome.PerformLayout();
                         string[] expectedBtnTexts = new string[]
                         {
-                            "模板悬浮窗", "核对精雕", "方案编辑", "暂停触发", "刷新模板", "精雕设置"
+                            "模板悬浮窗", "暂停触发", "刷新模板", "精雕设置"
                         };
                         List<Button> panelButtons = new List<Button>();
                         CollectStripButtons(narrowHome, expectedBtnTexts, panelButtons);
-                        AssertEqual(expectedBtnTexts.Length, panelButtons.Count, "Found all 6 narrow action/utility buttons");
+                        AssertEqual(expectedBtnTexts.Length, panelButtons.Count, "Found all 4 narrow action/utility buttons");
+                        string[] removedTexts = new string[]
+                        {
+                            "核对精雕", "方案编辑", "加工深度", "半径补偿"
+                        };
+                        List<Control> removedHits = new List<Control>();
+                        CollectControlsByText(narrowHome, removedTexts, removedHits);
+                        AssertEqual(0, removedHits.Count, "Removed home panel controls must not exist");
                         for (int i = 0; i < panelButtons.Count; i++)
                         {
                             Button b = panelButtons[i];
@@ -435,6 +442,27 @@ namespace PureCS.Tests
                 if (child.Controls.Count > 0)
                 {
                     CollectStripButtons(child, targetTexts, results);
+                }
+            }
+        }
+
+        private static void CollectControlsByText(Control root, string[] targetTexts, List<Control> results)
+        {
+            if (root == null) return;
+            for (int i = 0; i < root.Controls.Count; i++)
+            {
+                Control child = root.Controls[i];
+                for (int t = 0; t < targetTexts.Length; t++)
+                {
+                    if (child.Text == targetTexts[t] && !results.Contains(child))
+                    {
+                        results.Add(child);
+                        break;
+                    }
+                }
+                if (child.Controls.Count > 0)
+                {
+                    CollectControlsByText(child, targetTexts, results);
                 }
             }
         }

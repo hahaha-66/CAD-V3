@@ -23,9 +23,9 @@ namespace PureCS.Ui.Jdpaint
     /// <summary>
     /// Narrow-bar near-sighted-friendly JDPaint 5.21 home workspace panel.
     /// Layout:
-    /// - Top card: connection dot + [<] template combo [>] + primary [设起点并生成刀路 (Alt+左键)]
-    /// - Mid zone: 2x2 high-contrast safety-critical numeric dashboard
-    /// - Lower zone: 3 compact process summary rows + 2x2 action buttons + 2 utility buttons
+    /// - Top card: connection dot + [&lt;] template combo [&gt;] + primary [设起点并生成刀路 (Alt+左键)]
+    /// - Action row (1x2): [模板悬浮窗] | [暂停触发]
+    /// - Utility row (1x2): [刷新模板] | [精雕设置]
     /// - Transient busy/error run bar hidden while idle
     /// Compatible with Windows XP and C# 2.0 / .NET 2.0.
     /// </summary>
@@ -68,22 +68,9 @@ namespace PureCS.Ui.Jdpaint
         private RoundedButton _nextTplBtn;
         private RoundedButton _generateBtn;
 
-        // 2x2 safety dashboard
-        private Panel _dashHost;
-        private SurfaceCard[] _dashCards = new SurfaceCard[4];
-        private Label[] _dashTitles = new Label[4];
-        private Label[] _dashValues = new Label[4];
-
-        // 3 compact summary rows
-        private SurfaceCard _summaryCard;
-        private Label[] _sumLabels = new Label[3];
-        private Label[] _sumValues = new Label[3];
-
-        // 2x2 action buttons + 2 bottom utility buttons
+        // 1x2 action buttons + 1x2 bottom utility buttons
         private Panel _actionsHost;
         private RoundedButton _floatingBtn;
-        private RoundedButton _calibrateBtn;
-        private RoundedButton _schemeEditorBtn;
         private RoundedButton _hotkeyToggleBtn;
         private Panel _utilHost;
         private RoundedButton _refreshTplBtn;
@@ -114,7 +101,6 @@ namespace PureCS.Ui.Jdpaint
 
             BuildLayout();
             SyncFromController();
-            UpdateDashboardFromPreview(_controller.LastPreview);
             ApplyTheme(_pal);
 
             _controller.StateChanged += OnControllerSyncEvent;
@@ -122,7 +108,6 @@ namespace PureCS.Ui.Jdpaint
             _controller.BusyChanged += OnControllerSyncEvent;
             _controller.RunStatusChanged += OnControllerRunStatusChanged;
             _controller.ConnectionStatusChanged += OnControllerConnectionChanged;
-            _controller.PreviewUpdated += OnControllerPreviewUpdated;
             ThemePalette.ThemeChanged += OnGlobalThemeChanged;
             ThemePalette.FontScaleChanged += OnGlobalFontScaleChanged;
         }
@@ -262,50 +247,12 @@ namespace PureCS.Ui.Jdpaint
             _topCard.Controls.Add(_selectorRow);
             _topCard.Controls.Add(_generateBtn);
 
-            // 2. 2x2 Safety-critical numeric dashboard
-            _dashHost = new Panel();
-            Win32WindowHelper.EnableDoubleBuffer(_dashHost);
-            string[] metricTitles = new string[] { "加工深度", "当前刀具", "切削直径", "转速/进给" };
-            for (int i = 0; i < 4; i++)
-            {
-                SurfaceCard card = new SurfaceCard();
-                card.CornerRadius = S(8);
-                card.ShowShadow = false;
-                Label t = MakeLabel(metricTitles[i], ContentAlignment.MiddleCenter, _pal.Muted, _pal.CardBg);
-                Label v = MakeLabel("--", ContentAlignment.MiddleCenter, (i % 2 == 0) ? _pal.Accent : _pal.AuxAccent, _pal.CardBg);
-                v.AutoEllipsis = true;
-                card.Controls.Add(v);
-                card.Controls.Add(t);
-                _dashCards[i] = card;
-                _dashTitles[i] = t;
-                _dashValues[i] = v;
-                _dashHost.Controls.Add(card);
-            }
-
-            // 3. Compact 3-row key process summary
-            _summaryCard = new SurfaceCard();
-            _summaryCard.CornerRadius = S(8);
-            _summaryCard.ShowShadow = false;
-            string[] sumKeys = new string[] { "半径补偿", "走刀方向", "表面高度/余量" };
-            for (int i = 0; i < 3; i++)
-            {
-                Label k = MakeLabel(sumKeys[i], ContentAlignment.MiddleLeft, _pal.Muted, _pal.CardBg);
-                Label v = MakeLabel("--", ContentAlignment.MiddleRight, _pal.Text, _pal.CardBg);
-                v.AutoEllipsis = true;
-                _sumLabels[i] = k;
-                _sumValues[i] = v;
-                _summaryCard.Controls.Add(k);
-                _summaryCard.Controls.Add(v);
-            }
-
-            // 4. 2x2 large action buttons + 2 bottom utility buttons
+            // 2. 1x2 action buttons + 1x2 bottom utility buttons
             _actionsHost = new Panel();
             Win32WindowHelper.EnableDoubleBuffer(_actionsHost);
             _floatingBtn = MakeBtn("模板悬浮窗", UiButtonVariant.Soft, delegate { ToggleFloatingBar(true); });
-            _calibrateBtn = MakeBtn("核对精雕", UiButtonVariant.Soft, delegate { _controller.CalibrateNativeTemplate(); });
-            _schemeEditorBtn = MakeBtn("方案编辑", UiButtonVariant.Secondary, delegate { OpenSchemeEditor(); });
             _hotkeyToggleBtn = MakeBtn("暂停触发", UiButtonVariant.Secondary, delegate { _controller.ToggleHotkeyPause(); });
-            _actionsHost.Controls.AddRange(new Control[] { _floatingBtn, _calibrateBtn, _schemeEditorBtn, _hotkeyToggleBtn });
+            _actionsHost.Controls.AddRange(new Control[] { _floatingBtn, _hotkeyToggleBtn });
 
             _utilHost = new Panel();
             Win32WindowHelper.EnableDoubleBuffer(_utilHost);
@@ -315,7 +262,7 @@ namespace PureCS.Ui.Jdpaint
             _utilHost.Controls.Add(_settingsBtn);
 
             _contentHost.Controls.AddRange(new Control[] {
-                _topCard, _dashHost, _summaryCard, _actionsHost, _utilHost
+                _topCard, _actionsHost, _utilHost
             });
 
             Controls.Add(_scrollHost);
@@ -402,19 +349,11 @@ namespace PureCS.Ui.Jdpaint
             int genH = S(GetTierPx(34, 37, 40));
             int topCardH = S(6) + statusH + S(4) + selH + S(5) + genH + S(6);
 
-            int tileH = S(GetTierPx(45, 50, 56));
-            int tileGap = S(5);
-            int dashH = tileH * 2 + tileGap;
-
-            int sumRowH = S(GetTierPx(19, 20, 22));
-            int sumCardH = S(4) * 2 + sumRowH * 3;
-
             int actH = S(GetTierPx(29, 31, 34));
             int actGap = S(5);
-            int actionsH = actH * 2 + actGap;
 
             int utilH = S(GetTierPx(27, 29, 32));
-            int totalH = pad * 2 + topCardH + gap + dashH + gap + sumCardH + gap + actionsH + S(4) + utilH;
+            int totalH = pad * 2 + topCardH + gap + actH + S(4) + utilH;
 
             if (totalH > _scrollHost.ClientSize.Height && !_scrollHost.VerticalScroll.Visible)
             {
@@ -455,46 +394,15 @@ namespace PureCS.Ui.Jdpaint
                 _generateBtn.SetBounds(cx, cy, cw, genH);
                 y += topCardH + gap;
 
-                // 2. 2x2 Safety Dashboard
-                _dashHost.SetBounds(pad, y, innerW, dashH);
-                int halfW = (innerW - tileGap) / 2;
-                for (int i = 0; i < 4; i++)
-                {
-                    int c = i % 2;
-                    int r = i / 2;
-                    int tw = (c == 1) ? (innerW - halfW - tileGap) : halfW;
-                    _dashCards[i].SetBounds(c * (halfW + tileGap), r * (tileH + tileGap), tw, tileH);
-                    int titleH = S(GetTierPx(15, 17, 19));
-                    _dashTitles[i].SetBounds(S(6), S(4), tw - S(12), titleH);
-                    _dashValues[i].SetBounds(S(6), S(4) + titleH, tw - S(12), tileH - titleH - S(6));
-                }
-                y += dashH + gap;
-
-                // 3. 3-row key summary
-                _summaryCard.SetBounds(pad, y, innerW, sumCardH);
-                int sy = S(4);
-                int lblW = S(GetTierPx(84, 92, 106));
-                int sx = S(9);
-                int sw = innerW - sx * 2;
-                for (int i = 0; i < 3; i++)
-                {
-                    _sumLabels[i].SetBounds(sx, sy, lblW, sumRowH);
-                    _sumValues[i].SetBounds(sx + lblW + S(4), sy, Math.Max(S(50), sw - lblW - S(4)), sumRowH);
-                    sy += sumRowH;
-                }
-                y += sumCardH + gap;
-
-                // 4. 2x2 action buttons
-                _actionsHost.SetBounds(pad, y, innerW, actionsH);
+                // 2. 1x2 action buttons
+                _actionsHost.SetBounds(pad, y, innerW, actH);
                 int abw = (innerW - actGap) / 2;
                 int abwRight = innerW - abw - actGap;
                 _floatingBtn.SetBounds(0, 0, abw, actH);
-                _calibrateBtn.SetBounds(abw + actGap, 0, abwRight, actH);
-                _schemeEditorBtn.SetBounds(0, actH + actGap, abw, actH);
-                _hotkeyToggleBtn.SetBounds(abw + actGap, actH + actGap, abwRight, actH);
-                y += actionsH + S(4);
+                _hotkeyToggleBtn.SetBounds(abw + actGap, 0, abwRight, actH);
+                y += actH + S(4);
 
-                // 5. 2 bottom utility buttons
+                // 3. 1x2 bottom utility buttons
                 _utilHost.SetBounds(pad, y, innerW, utilH);
                 _refreshTplBtn.SetBounds(0, 0, abw, utilH);
                 _settingsBtn.SetBounds(abw + actGap, 0, abwRight, utilH);
@@ -614,8 +522,6 @@ namespace PureCS.Ui.Jdpaint
             _tplCombo.Enabled = idle && labels.Count > 0;
             _hotkeyToggleBtn.Enabled = idle;
             _refreshTplBtn.Enabled = idle;
-            _calibrateBtn.Enabled = idle;
-            _schemeEditorBtn.Enabled = idle;
             _cancelBtn.Visible = _controller.IsBusy;
 
             _runStatusLabel.Text = _controller.RunStatusText;
@@ -629,94 +535,6 @@ namespace PureCS.Ui.Jdpaint
             bool show = isBusy || level == JdpaintWorkspaceController.STATUS_DANGER || level == JdpaintWorkspaceController.STATUS_WARNING;
             if (_runBar.Visible != show) _runBar.Visible = show;
             if (_runBarDivider.Visible != show) _runBarDivider.Visible = show;
-        }
-
-        private static string LookupMetric(Dictionary<string, string> kv, params string[] keys)
-        {
-            for (int i = 0; i < keys.Length; i++)
-            {
-                string val;
-                if (kv.TryGetValue(keys[i], out val) && !string.IsNullOrEmpty(val))
-                {
-                    return val.Trim();
-                }
-            }
-            return "";
-        }
-
-        private static string CompactNumber(string raw)
-        {
-            string s = (raw ?? "").Trim();
-            string[] units = new string[] { "r/min", "转/分", "rpm", "mm/s", "mm/min", "mm" };
-            for (int i = 0; i < units.Length; i++)
-            {
-                if (s.EndsWith(units[i], StringComparison.OrdinalIgnoreCase))
-                {
-                    s = s.Substring(0, s.Length - units[i].Length).Trim();
-                    break;
-                }
-            }
-            if (s.EndsWith(".00", StringComparison.Ordinal)) s = s.Substring(0, s.Length - 3);
-            else if (s.EndsWith(".0", StringComparison.Ordinal)) s = s.Substring(0, s.Length - 2);
-            return s;
-        }
-
-        private void UpdateDashboardFromPreview(JdpaintTemplatePreviewSnapshot snap)
-        {
-            Dictionary<string, string> kv = new Dictionary<string, string>(StringComparer.Ordinal);
-            if (snap != null && snap.Groups != null)
-            {
-                for (int g = 0; g < snap.Groups.Count; g++)
-                {
-                    TemplateDetailGroup grp = snap.Groups[g];
-                    if (grp == null || grp.Rows == null) continue;
-                    for (int r = 0; r < grp.Rows.Length; r++)
-                    {
-                        string k = (grp.Rows[r].Key ?? "").Trim();
-                        string v = (grp.Rows[r].Value ?? "").Trim();
-                        if (k.Length > 0 && !kv.ContainsKey(k)) kv[k] = v;
-                    }
-                }
-            }
-
-            string depth = LookupMetric(kv, "加工深度");
-            string tool = LookupMetric(kv, "刀具名称", "刀具", "刀型", "名义直径");
-            string cutDia = LookupMetric(kv, "切削直径", "名义直径");
-            string rpm = CompactNumber(LookupMetric(kv, "主轴转速"));
-            string feed = CompactNumber(LookupMetric(kv, "进给速度"));
-
-            string rpmFeed = "--";
-            if (rpm.Length > 0 && feed.Length > 0) rpmFeed = rpm + "/" + feed;
-            else if (rpm.Length > 0) rpmFeed = rpm;
-            else if (feed.Length > 0) rpmFeed = feed;
-
-            SetDashTile(0, depth.Length > 0 ? depth : "--");
-            SetDashTile(1, tool.Length > 0 ? tool : "--");
-            SetDashTile(2, cutDia.Length > 0 ? cutDia : "--");
-            SetDashTile(3, rpmFeed);
-
-            string comp = LookupMetric(kv, "半径补偿", "补偿方式", "补偿值");
-            string dir = LookupMetric(kv, "走刀方向", "铣削方式");
-            string topZ = LookupMetric(kv, "表面高度", "顶部高度");
-            string margin = LookupMetric(kv, "底面余量", "侧壁余量", "加工余量");
-            string zSummary = "--";
-            if (topZ.Length > 0 && margin.Length > 0) zSummary = topZ + " / " + margin;
-            else if (topZ.Length > 0) zSummary = topZ;
-            else if (margin.Length > 0) zSummary = margin;
-
-            _sumValues[0].Text = comp.Length > 0 ? comp : "--";
-            _sumValues[1].Text = dir.Length > 0 ? dir : "--";
-            _sumValues[2].Text = zSummary;
-            for (int i = 0; i < 3; i++)
-            {
-                _toolTip.SetToolTip(_sumValues[i], _sumLabels[i].Text + "：" + _sumValues[i].Text);
-            }
-        }
-
-        private void SetDashTile(int idx, string text)
-        {
-            _dashValues[idx].Text = text;
-            _toolTip.SetToolTip(_dashValues[idx], _dashTitles[idx].Text + "：" + text);
         }
 
         private void ApplyRunStatusColor(string level)
@@ -768,11 +586,6 @@ namespace PureCS.Ui.Jdpaint
             });
         }
 
-        private void OnControllerPreviewUpdated(object sender, EventArgs e)
-        {
-            if (!IsDisposed) InvokeUiSafe(delegate { UpdateDashboardFromPreview(_controller.LastPreview); });
-        }
-
         public void ApplyTheme(ThemePalette palette)
         {
             if (IsDisposed) return;
@@ -789,7 +602,6 @@ namespace PureCS.Ui.Jdpaint
                     BackColor = _pal.Bg;
                     _scrollHost.BackColor = _pal.Bg;
                     _contentHost.BackColor = _pal.Bg;
-                    _dashHost.BackColor = _pal.Bg;
                     _actionsHost.BackColor = _pal.Bg;
                     _utilHost.BackColor = _pal.Bg;
 
@@ -809,28 +621,8 @@ namespace PureCS.Ui.Jdpaint
                     _tplCombo.ApplyTheme(_pal);
                     _generateBtn.ApplyTheme(_pal);
 
-                    for (int i = 0; i < 4; i++)
-                    {
-                        _dashCards[i].ApplyTheme(_pal);
-                        _dashTitles[i].BackColor = _pal.CardBg;
-                        _dashTitles[i].ForeColor = _pal.Muted;
-                        _dashValues[i].BackColor = _pal.CardBg;
-                        _dashValues[i].ForeColor = (i % 2 == 0) ? _pal.Accent : _pal.AuxAccent;
-                    }
-
-                    _summaryCard.ApplyTheme(_pal);
-                    for (int i = 0; i < 3; i++)
-                    {
-                        _sumLabels[i].BackColor = _pal.CardBg;
-                        _sumLabels[i].ForeColor = _pal.Muted;
-                        _sumValues[i].BackColor = _pal.CardBg;
-                        _sumValues[i].ForeColor = _pal.Text;
-                    }
-
                     _floatingBtn.Variant = _controller.FloatingBarEnabled ? UiButtonVariant.Primary : UiButtonVariant.Secondary;
                     _floatingBtn.ApplyTheme(_pal);
-                    _calibrateBtn.ApplyTheme(_pal);
-                    _schemeEditorBtn.ApplyTheme(_pal);
                     _hotkeyToggleBtn.Variant = _controller.IsHotkeyPaused ? UiButtonVariant.Soft : UiButtonVariant.Secondary;
                     _hotkeyToggleBtn.ApplyTheme(_pal);
                     _refreshTplBtn.ApplyTheme(_pal);
@@ -847,28 +639,13 @@ namespace PureCS.Ui.Jdpaint
                         Font smallBold = ThemePalette.CreateSizedFont(GetTierPt(8.2f, 8.8f, 9.5f), FontStyle.Bold);
                         Font smallReg = ThemePalette.CreateSizedFont(GetTierPt(8.2f, 8.8f, 9.5f), FontStyle.Regular);
                         Font genFont = ThemePalette.CreateSizedFont(GetTierPt(9.6f, 10.4f, 11.4f), FontStyle.Bold);
-                        Font dashTitleFont = ThemePalette.CreateSizedFont(GetTierPt(8.2f, 8.8f, 9.5f), FontStyle.Regular);
-                        Font dashValFont = ThemePalette.CreateSizedFont(GetTierPt(13.0f, 14.0f, 15.0f), FontStyle.Bold);
-                        Font dashValCompact = ThemePalette.CreateSizedFont(GetTierPt(11.5f, 12.6f, 13.8f), FontStyle.Bold);
 
                         _connTextFont = smallBold;
                         _connTextBox.Invalidate();
                         _tplCombo.Font = smallBold;
                         _tplCombo.ItemHeight = S(GetTierPx(22, 24, 26));
                         _generateBtn.Font = genFont;
-                        for (int i = 0; i < 4; i++)
-                        {
-                            _dashTitles[i].Font = dashTitleFont;
-                            _dashValues[i].Font = (i == 3) ? dashValCompact : dashValFont;
-                        }
-                        for (int i = 0; i < 3; i++)
-                        {
-                            _sumLabels[i].Font = smallReg;
-                            _sumValues[i].Font = smallBold;
-                        }
                         _floatingBtn.Font = smallBold;
-                        _calibrateBtn.Font = smallBold;
-                        _schemeEditorBtn.Font = smallBold;
                         _hotkeyToggleBtn.Font = smallBold;
                         _refreshTplBtn.Font = smallReg;
                         _settingsBtn.Font = smallReg;
@@ -906,7 +683,6 @@ namespace PureCS.Ui.Jdpaint
                 _controller.BusyChanged -= OnControllerSyncEvent;
                 _controller.RunStatusChanged -= OnControllerRunStatusChanged;
                 _controller.ConnectionStatusChanged -= OnControllerConnectionChanged;
-                _controller.PreviewUpdated -= OnControllerPreviewUpdated;
                 ThemePalette.ThemeChanged -= OnGlobalThemeChanged;
                 ThemePalette.FontScaleChanged -= OnGlobalFontScaleChanged;
 

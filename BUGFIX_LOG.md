@@ -18,6 +18,13 @@
 
 ## 修复记录（按时间倒序）
 
+### [2026-12-29] V3.0.1（开发联调中 / 未封版） — 修复 `static_check.ps1` Check 4 未封版校验误扫 `VERSION_SUMMARY.md` 历史封版段落
+- **所属任务/模块**：离线静态门禁（`tools/static_check.ps1`）。
+- **问题现象**：升号至未封版 `V3.0.1` 并在 `VERSION_SUMMARY.md` 顶部新增 `## V3.0.1（开发联调中 / 未封版）` 段落后，执行 `tools\gate.ps1 verify` 仍在 Check 4 报 `VERSION_SUMMARY.md header incorrectly marks unsealed V3.0.1 as '已封版正式版'`。
+- **根本原因**：`tools/static_check.ps1` Check 4 读取 `VERSION_SUMMARY.md` 前 25 行做全文包含判断，当顶部最新未封版段落较短时，前 25 行会跨入下方历史段落 `## V3.0.0（已封版正式版）` 触发误报。
+- **修改文件**：`tools/static_check.ps1`（对 `VERSION_SUMMARY.md` 仅截取首个 `## V\d` 段落至下一个 `## V\d` 标题前再做未封版标记校验）。
+- **验证方式**：`powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\gate.ps1 verify`（Check 4 通过且全套离线门禁退出码 0）。
+
 ### [2026-12-29] V3.0.0（开发联调中 / 未封版） — 修复精雕 5.21 首次点击设起点误命中假 `Ena=1` 导致起刀点落在左上角默认角点
 - **所属任务/模块**：精雕点击设起点（`src/Jdpaint/StartpointClick.Part2.cs`）。
 - **问题现象**：全新打开精雕 5.21 后，启用生成刀路（左键直点/点击设起点）点击第 1 个图形时，起刀点大概率落在左上角默认角点；第 2 次及以后恢复正常。

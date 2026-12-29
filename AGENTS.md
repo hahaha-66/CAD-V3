@@ -1,6 +1,6 @@
-# CAD插件 PureCS（V3.0.0）— AI 协作与开发规范（AGENTS.md）
+# CAD插件 PureCS（V3.0.1）— AI 协作与开发规范（AGENTS.md）
 
-> 当前版本：**V3.0.0（已封版正式版）**。
+> 当前版本：**V3.0.1（开发联调中 / 未封版）**。
 > 接手本项目请先阅读本文件、[`PRODUCT_SPEC_AND_BOUNDARIES.md`](PRODUCT_SPEC_AND_BOUNDARIES.md)、[`PARITY_CONTRACT.md`](PARITY_CONTRACT.md) 与 [`DESIGN.md`](DESIGN.md)；代码导航见 [`START_HERE_FOR_AI.md`](START_HERE_FOR_AI.md)，架构说明见 [`README_ARCHITECTURE.md`](README_ARCHITECTURE.md)，版本速览见 [`VERSION_SUMMARY.md`](VERSION_SUMMARY.md)。
 
 ## 1. 环境与兼容性硬约束

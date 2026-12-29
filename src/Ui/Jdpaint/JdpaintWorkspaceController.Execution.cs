@@ -404,7 +404,7 @@ namespace PureCS.Ui.Jdpaint
                 _activeMthPath = res.HitPath;
                 ApplyNativeChoices(res.Choices);
                 UpdateMethodStatus();
-                RebuildPreview();
+                InvalidateOrRebuildPreview();
                 if (!forceWindowProbe)
                 {
                     if (!auto)

@@ -380,6 +380,18 @@ if (-not $SkipCopyFreshness) {
                 $docPath = Join-Path $root $docName
                 if (-not (Test-Path -LiteralPath $docPath)) { continue }
                 $lines = @(Get-Content -LiteralPath $docPath -Encoding UTF8 -TotalCount 25)
+                if ($docName -eq "VERSION_SUMMARY.md") {
+                    $sectionLines = New-Object System.Collections.ArrayList
+                    $seenHeading = $false
+                    foreach ($ln in $lines) {
+                        if ($ln -match '^##\s+V\d') {
+                            if ($seenHeading) { break }
+                            $seenHeading = $true
+                        }
+                        [void]$sectionLines.Add($ln)
+                    }
+                    $lines = @($sectionLines.ToArray())
+                }
                 $head = ($lines -join "`n")
                 if ($head.Contains($sealedLabel)) {
                     Add-CheckError ("[Check 4 Unsealed] " + $docName + " header incorrectly marks unsealed " + $curVer + " as '" + $sealedLabel + "'")

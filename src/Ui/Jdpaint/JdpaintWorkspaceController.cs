@@ -214,7 +214,19 @@ namespace PureCS.Ui.Jdpaint
         public string WindowTitle { get { return _windowTitle; } }
         public int? SelectionCount { get { return _selectionCount; } }
         public string LastRunOutcome { get { return _lastRunOutcome; } }
-        public JdpaintTemplatePreviewSnapshot LastPreview { get { return _lastPreview; } }
+        public JdpaintTemplatePreviewSnapshot LastPreview
+        {
+            get
+            {
+                JdpaintTemplatePreviewSnapshot snap = _lastPreview;
+                if (snap == null)
+                {
+                    RebuildPreview();
+                    snap = _lastPreview;
+                }
+                return snap;
+            }
+        }
 
         public List<Scheme> Schemes
         {
@@ -339,7 +351,7 @@ namespace PureCS.Ui.Jdpaint
             LoadSchemes();
             LoadCachedNativeTemplates();
             UpdateMethodStatus();
-            RebuildPreview();
+            InvalidateOrRebuildPreview();
             if (startMonitors)
             {
                 ApplyClickStartpointSetting(false, false);
@@ -375,7 +387,7 @@ namespace PureCS.Ui.Jdpaint
             ClearMthParseCache();
             LoadCachedNativeTemplates();
             UpdateMethodStatus();
-            RebuildPreview();
+            InvalidateOrRebuildPreview();
             PushLibraryInfoToSettingsForm();
             RaiseStateChanged();
         }
@@ -551,6 +563,12 @@ namespace PureCS.Ui.Jdpaint
             if (h != null) h(this, EventArgs.Empty);
         }
 
+        private void InvalidateOrRebuildPreview()
+        {
+            if (PreviewUpdated != null) RebuildPreview();
+            else _lastPreview = null;
+        }
+
         // ==================== Schemes CRUD ====================
         public void LoadSchemes()
         {
@@ -635,7 +653,7 @@ namespace PureCS.Ui.Jdpaint
             _activeSchemeName = scheme.Name;
             _schemeStatusText = "已保存方案“" + scheme.Name + "”。";
             EmitLog("保存精雕方案：" + scheme.Name);
-            RebuildPreview();
+            InvalidateOrRebuildPreview();
             RaiseSchemesChanged();
             RaiseStateChanged();
             return scheme;
@@ -653,7 +671,7 @@ namespace PureCS.Ui.Jdpaint
             }
             _schemeStatusText = "方案“" + target + "”已删除。";
             EmitLog("删除精雕方案：" + target);
-            RebuildPreview();
+            InvalidateOrRebuildPreview();
             RaiseSchemesChanged();
             RaiseStateChanged();
         }
@@ -696,7 +714,7 @@ namespace PureCS.Ui.Jdpaint
                 if (_directClickMode) SetDirectClickMode(false, "template_empty");
             }
             if (persist) SaveTemplateConfigIfChanged();
-            RebuildPreview();
+            InvalidateOrRebuildPreview();
             RaiseTemplatesChanged();
             RaiseStateChanged();
         }
@@ -771,7 +789,7 @@ namespace PureCS.Ui.Jdpaint
             ClearMthParseCache();
             LoadCachedNativeTemplates();
             UpdateMethodStatus();
-            RebuildPreview();
+            InvalidateOrRebuildPreview();
             RaiseStateChanged();
             return true;
         }
@@ -960,7 +978,7 @@ namespace PureCS.Ui.Jdpaint
                 EmitLog("切换精雕模板：" + clean + "（已设为当前默认模板）");
                 SetRunStatus("当前已使用精雕模板“" + clean + "”。点击“设起点并生成刀路”或按住触发键 + 左键点击图形直接生成。", STATUS_SUCCESS);
             }
-            RebuildPreview();
+            InvalidateOrRebuildPreview();
             RaiseTemplatesChanged();
             RaiseStateChanged();
         }
@@ -999,7 +1017,7 @@ namespace PureCS.Ui.Jdpaint
             {
                 ApplyNativeChoices(res.Choices);
                 UpdateMethodStatus();
-                RebuildPreview();
+                InvalidateOrRebuildPreview();
                 RaiseStateChanged();
                 return true;
             }
