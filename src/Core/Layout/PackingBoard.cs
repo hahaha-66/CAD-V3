@@ -513,6 +513,195 @@ namespace PureCS.Core.Layout
             return false;
         }
 
+        private static bool HasExplicitCurve(IList<ScanContour> members)
+        {
+            if (members == null)
+            {
+                return false;
+            }
+            for (int i = 0; i < members.Count; i++)
+            {
+                ScanContour member = members[i];
+                if (member == null)
+                {
+                    continue;
+                }
+                string etype = member.EType;
+                if (etype == "AcDbArc" ||
+                    etype == "AcDbSpline" ||
+                    etype == "AcDbEllipse")
+                {
+                    return true;
+                }
+                List<double> bulges = member.Bulges;
+                if (bulges != null)
+                {
+                    for (int bi = 0; bi < bulges.Count; bi++)
+                    {
+                        if (Math.Abs(bulges[bi]) >
+                            DeviationAndRotation.GEOM_BULGE_TOL)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static bool HasSmoothDiscreteCurve(
+            IList<ScanContour> members,
+            Dictionary<string, List<Point2D>> vertices)
+        {
+            if (members == null || vertices == null)
+            {
+                return false;
+            }
+            const double dupDistSq = 1.0e-12;
+            const double minTurnRad = 0.5 * Math.PI / 180.0;
+            const double maxTurnRad = 35.0 * Math.PI / 180.0;
+            for (int mi = 0; mi < members.Count; mi++)
+            {
+                ScanContour member = members[mi];
+                if (member == null || string.IsNullOrEmpty(member.Handle))
+                {
+                    continue;
+                }
+                List<Point2D> rawPts;
+                if (!vertices.TryGetValue(member.Handle, out rawPts) ||
+                    rawPts == null ||
+                    rawPts.Count < 6)
+                {
+                    continue;
+                }
+                List<Point2D> pts = new List<Point2D>(rawPts.Count);
+                for (int pi = 0; pi < rawPts.Count; pi++)
+                {
+                    Point2D cur = rawPts[pi];
+                    if (pts.Count > 0)
+                    {
+                        Point2D prev = pts[pts.Count - 1];
+                        double ddx = cur.X - prev.X;
+                        double ddy = cur.Y - prev.Y;
+                        if (ddx * ddx + ddy * ddy <= dupDistSq)
+                        {
+                            continue;
+                        }
+                    }
+                    pts.Add(cur);
+                }
+                bool isClosed = member.Closed;
+                while (pts.Count > 1)
+                {
+                    Point2D first = pts[0];
+                    Point2D last = pts[pts.Count - 1];
+                    double ddx = last.X - first.X;
+                    double ddy = last.Y - first.Y;
+                    if (ddx * ddx + ddy * ddy <= dupDistSq)
+                    {
+                        isClosed = true;
+                        pts.RemoveAt(pts.Count - 1);
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+                int n = pts.Count;
+                if (n < 6)
+                {
+                    continue;
+                }
+                int startIdx = isClosed ? 0 : 1;
+                int endIdx = isClosed ? n + 2 : n - 1;
+                int runSign = 0;
+                int runLen = 0;
+                for (int i = startIdx; i < endIdx; i++)
+                {
+                    Point2D pPrev = pts[(i + n - 1) % n];
+                    Point2D pCurr = pts[i % n];
+                    Point2D pNext = pts[(i + 1) % n];
+                    double e1x = pCurr.X - pPrev.X;
+                    double e1y = pCurr.Y - pPrev.Y;
+                    double e2x = pNext.X - pCurr.X;
+                    double e2y = pNext.Y - pCurr.Y;
+                    if (e1x * e1x + e1y * e1y <= dupDistSq ||
+                        e2x * e2x + e2y * e2y <= dupDistSq)
+                    {
+                        runSign = 0;
+                        runLen = 0;
+                        continue;
+                    }
+                    double cross = e1x * e2y - e1y * e2x;
+                    double dot = e1x * e2x + e1y * e2y;
+                    double turn = Math.Atan2(cross, dot);
+                    double absTurn = Math.Abs(turn);
+                    if (absTurn >= minTurnRad && absTurn <= maxTurnRad)
+                    {
+                        int sign = turn > 0.0 ? 1 : -1;
+                        if (sign == runSign)
+                        {
+                            runLen += 1;
+                        }
+                        else
+                        {
+                            runSign = sign;
+                            runLen = 1;
+                        }
+                        if (runLen >= 3)
+                        {
+                            return true;
+                        }
+                    }
+                    else
+                    {
+                        runSign = 0;
+                        runLen = 0;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static bool IsExactRectShape(
+            LayoutPiece piece,
+            PieceProfile baseProf)
+        {
+            return !baseProf.IsNonrect &&
+                !baseProf.HasMulti &&
+                baseProf.ProfileArea.HasValue &&
+                Math.Abs(
+                    baseProf.ProfileArea.Value -
+                    piece.Width * piece.Height) <=
+                Math.Max(
+                    1.0,
+                    piece.Width * piece.Height * 0.01);
+        }
+
+        private static bool IsCurvedOrBowedPiece(
+            LayoutPiece piece,
+            Dictionary<string, List<Point2D>> vertices)
+        {
+            List<ScanContour> members = piece.Members ??
+                new List<ScanContour>();
+            if (HasExplicitCurve(members))
+            {
+                return true;
+            }
+            if (HasSmoothDiscreteCurve(members, vertices))
+            {
+                return true;
+            }
+            PieceProfile baseProf = piece.Profile ?? new PieceProfile();
+            if (IsExactRectShape(piece, baseProf) &&
+                Math.Abs(piece.ArcBendBefore) >
+                    DeviationAndRotation.ARC_BEND_EPS)
+            {
+                return true;
+            }
+            return false;
+        }
+
         // V2 Source: src/core/layout/packing_board.py:224-325 (_compact_orientations)
         public static List<LayoutPiece> _compact_orientations(
             LayoutPiece piece,
@@ -559,18 +748,12 @@ namespace PureCS.Core.Layout
                 (members[0].EType == "AcDbCircle");
             PieceProfile baseProf =
                 piece.Profile ?? new PieceProfile();
+            bool hasExplicitCurve = HasExplicitCurve(members);
             bool isExactRect =
-                !baseProf.IsNonrect &&
-                !baseProf.HasMulti &&
+                IsExactRectShape(piece, baseProf) &&
+                !hasExplicitCurve &&
                 Math.Abs(piece.ArcBendBefore) <=
-                    DeviationAndRotation.ARC_BEND_EPS &&
-                baseProf.ProfileArea.HasValue &&
-                Math.Abs(
-                    baseProf.ProfileArea.Value -
-                    piece.Width * piece.Height) <=
-                Math.Max(
-                    1.0,
-                    piece.Width * piece.Height * 0.01);
+                    DeviationAndRotation.ARC_BEND_EPS;
             Dictionary<string, bool> seenSigs =
                 new Dictionary<string, bool>();
             seenSigs[_piece_geom_signature(piece)] = true;
@@ -582,16 +765,38 @@ namespace PureCS.Core.Layout
             {
                 deltas.Add(Math.PI * 0.5);
             }
+            else if (!IsCurvedOrBowedPiece(piece, vertices))
+            {
+                deltas.Add(Math.PI);
+                deltas.Add(Math.PI * 0.5);
+                deltas.Add(Math.PI * 1.5);
+            }
             BBox baseBox = piece.RotatedBBox;
+            bool rot90Fits = true;
             for (int deltaIndex = 0;
                 deltaIndex < deltas.Count;
                 deltaIndex++)
             {
                 double delta = deltas[deltaIndex];
+                if (Math.Abs(delta - Math.PI * 1.5) < 1.0e-9 &&
+                    !rot90Fits)
+                {
+                    continue;
+                }
                 double angle = baseAngle + delta;
                 BBox box = new BBox();
                 bool hasBox = false;
                 if (HasBox(baseBox) &&
+                    Math.Abs(delta - Math.PI) < 1.0e-9)
+                {
+                    box = new BBox(
+                        2.0 * pivot.X - baseBox.X1,
+                        2.0 * pivot.Y - baseBox.Y1,
+                        2.0 * pivot.X - baseBox.X0,
+                        2.0 * pivot.Y - baseBox.Y0);
+                    hasBox = true;
+                }
+                else if (HasBox(baseBox) &&
                     Math.Abs(delta - Math.PI * 0.5) < 1.0e-9)
                 {
                     box = new BBox(
@@ -599,6 +804,16 @@ namespace PureCS.Core.Layout
                         pivot.Y + (baseBox.X0 - pivot.X),
                         pivot.X - (baseBox.Y0 - pivot.Y),
                         pivot.Y + (baseBox.X1 - pivot.X));
+                    hasBox = true;
+                }
+                else if (HasBox(baseBox) &&
+                    Math.Abs(delta - Math.PI * 1.5) < 1.0e-9)
+                {
+                    box = new BBox(
+                        pivot.X + (baseBox.Y0 - pivot.Y),
+                        pivot.Y - (baseBox.X1 - pivot.X),
+                        pivot.X + (baseBox.Y1 - pivot.Y),
+                        pivot.Y - (baseBox.X0 - pivot.X));
                     hasBox = true;
                 }
                 else
@@ -624,6 +839,11 @@ namespace PureCS.Core.Layout
                     width <= OptionsAndPieces.EPS ||
                     height <= OptionsAndPieces.EPS)
                 {
+                    if (Math.Abs(delta - Math.PI * 0.5) <
+                        1.0e-9)
+                    {
+                        rot90Fits = false;
+                    }
                     continue;
                 }
                 LayoutPiece variant =

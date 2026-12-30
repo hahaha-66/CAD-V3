@@ -36,6 +36,9 @@ namespace PureCS.Tools.LayoutPart2Unit
                 TestFitRotationOversizeHeightPrefersTiltLeftFacingBeforeHorizontal();
                 TestFitRotationVeryTallPieceFallsBackToClockwise90Upward();
                 TestFitRotationExtremeDiagonalPieceFallsBackToHighTilt();
+                TestCompactOrientationsAllowsStraightLShapeButLocksBulgeArc();
+                TestCompactOrientationsLocksThickLShapeOnlyIfCurvedNotStraight();
+                TestCompactModeRotatesLShapeToNestLongArcsAndKeepsArcsLeftFacing();
             }
             catch (Exception ex)
             {
@@ -831,6 +834,362 @@ namespace PureCS.Tools.LayoutPart2Unit
                     fit.Reason, foldDeg, fit.Width, fit.Height);
             }
             Check("fit_rotation_extreme_diagonal_piece_falls_back_to_high_tilt", ok, detail);
+        }
+
+        private static AlignGroup MakeStraightLGroup(
+            string label,
+            string handle,
+            double x0,
+            double y0,
+            double sizeW,
+            double sizeH,
+            double armThick,
+            Dictionary<string, List<Point2D>> vertices)
+        {
+            List<Point2D> pts = new List<Point2D>();
+            // "┌" shape: vertical arm at left, horizontal arm at top
+            pts.Add(new Point2D(x0, y0));
+            pts.Add(new Point2D(x0 + armThick, y0));
+            pts.Add(new Point2D(x0 + armThick, y0 + sizeH - armThick));
+            pts.Add(new Point2D(x0 + sizeW, y0 + sizeH - armThick));
+            pts.Add(new Point2D(x0 + sizeW, y0 + sizeH));
+            pts.Add(new Point2D(x0, y0 + sizeH));
+            vertices[handle] = pts;
+
+            ScanContour c = new ScanContour();
+            c.Handle = handle;
+            c.EType = "AcDbPolyline";
+            c.Layer = "0";
+            c.Closed = true;
+            c.Flags = 1;
+            c.Area = armThick * sizeH + (sizeW - armThick) * armThick;
+            c.Length = 2.0 * (sizeW + sizeH);
+            c.LL = new Point2D(x0, y0);
+            c.UR = new Point2D(x0 + sizeW, y0 + sizeH);
+            c.Bulges = new List<double>(new double[] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 });
+
+            AlignGroup g = new AlignGroup();
+            g.Label = label;
+            g.BBox = new BBox(x0, y0, x0 + sizeW, y0 + sizeH);
+            g.Members = new List<ScanContour>();
+            g.Members.Add(c);
+            g.Anchor = c;
+
+            ScanText t = new ScanText();
+            t.Handle = "T_" + handle;
+            t.EType = "AcDbText";
+            t.Label = label;
+            t.Raw = label;
+            t.Text = label;
+            t.Height = 30.0;
+            t.Width = 60.0;
+            t.Insert = new Point2D(x0 + 5.0, y0 + 10.0);
+            t.LL = new Point2D(x0 + 5.0, y0 + 10.0);
+            t.UR = new Point2D(x0 + 65.0, y0 + 40.0);
+            g.Text = t;
+            return g;
+        }
+
+        private static AlignGroup MakeBulgeArcRectGroup(
+            string label,
+            string handle,
+            double x0,
+            double y0,
+            double w,
+            double h,
+            double bulge,
+            Dictionary<string, List<Point2D>> vertices)
+        {
+            AlignGroup g = MakeRectGroup(label, handle, x0, y0, w, h, vertices);
+            g.Members[0].Bulges = new List<double>(new double[] { 0.0, 0.0, bulge, 0.0 });
+            return g;
+        }
+
+        private static AlignGroup MakeEntityTypeGroup(
+            string label,
+            string handle,
+            string eType,
+            double x0,
+            double y0,
+            double w,
+            double h,
+            Dictionary<string, List<Point2D>> vertices)
+        {
+            AlignGroup g = MakeRectGroup(label, handle, x0, y0, w, h, vertices);
+            g.Members[0].EType = eType;
+            g.Members[0].Bulges = new List<double>();
+            return g;
+        }
+
+        private static AlignGroup MakeLongLeftArcGroup(
+            string label,
+            string handle,
+            double x0,
+            double y0,
+            double stripW,
+            double h,
+            double bowX,
+            bool attachBulge,
+            Dictionary<string, List<Point2D>> vertices)
+        {
+            int segs = 12;
+            List<Point2D> pts = new List<Point2D>();
+            double minX = double.PositiveInfinity;
+            double minY = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity;
+            double maxY = double.NegativeInfinity;
+            for (int i = 0; i <= segs; i++)
+            {
+                double t = (double)i / (double)segs;
+                double x = x0 + stripW + bowX * Math.Sin(Math.PI * t);
+                double y = y0 + h * t;
+                pts.Add(new Point2D(x, y));
+                if (x < minX) minX = x;
+                if (y < minY) minY = y;
+                if (x > maxX) maxX = x;
+                if (y > maxY) maxY = y;
+            }
+            for (int i = segs; i >= 0; i--)
+            {
+                double t = (double)i / (double)segs;
+                double x = x0 + bowX * Math.Sin(Math.PI * t);
+                double y = y0 + h * t;
+                pts.Add(new Point2D(x, y));
+                if (x < minX) minX = x;
+                if (y < minY) minY = y;
+                if (x > maxX) maxX = x;
+                if (y > maxY) maxY = y;
+            }
+            vertices[handle] = pts;
+
+            List<double> bulges = new List<double>();
+            if (attachBulge)
+            {
+                for (int i = 0; i < pts.Count; i++)
+                {
+                    bulges.Add(i == 0 ? 0.05 : 0.0);
+                }
+            }
+
+            ScanContour c = new ScanContour();
+            c.Handle = handle;
+            c.EType = "AcDbPolyline";
+            c.Layer = "0";
+            c.Closed = true;
+            c.Flags = 1;
+            c.Area = stripW * h;
+            c.Length = 2.0 * (stripW + h);
+            c.LL = new Point2D(minX, minY);
+            c.UR = new Point2D(maxX, maxY);
+            c.Bulges = bulges;
+
+            AlignGroup g = new AlignGroup();
+            g.Label = label;
+            g.BBox = new BBox(minX, minY, maxX, maxY);
+            g.Members = new List<ScanContour>();
+            g.Members.Add(c);
+            g.Anchor = c;
+
+            ScanText labelText = new ScanText();
+            labelText.Handle = "T_" + handle;
+            labelText.EType = "AcDbText";
+            labelText.Label = label;
+            labelText.Raw = label;
+            labelText.Text = label;
+            labelText.Height = 40.0;
+            labelText.Width = 80.0;
+            labelText.Insert = new Point2D(minX + 10.0, minY + 10.0);
+            labelText.LL = new Point2D(minX + 10.0, minY + 10.0);
+            labelText.UR = new Point2D(minX + 90.0, minY + 50.0);
+            g.Text = labelText;
+            return g;
+        }
+
+        private static bool HasVariantAtAngle(List<LayoutPiece> variants, double targetAngle)
+        {
+            for (int i = 0; i < variants.Count; i++)
+            {
+                if (Near(NormalizedAngleDeltaRad(variants[i].RotationAngle, targetAngle), 0.0, 1.0e-6))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static void TestCompactOrientationsAllowsStraightLShapeButLocksBulgeArc()
+        {
+            LayoutOptions opts = MakeOpts(1220.0, 2400.0, 15.0, OptionsAndPieces.PACK_MODE_COMPACT);
+            Dictionary<string, List<Point2D>> verts = new Dictionary<string, List<Point2D>>();
+            List<AlignGroup> groups = new List<AlignGroup>();
+            groups.Add(MakeStraightLGroup("L1", "HL1", 0.0, 0.0, 600.5, 600.5, 45.0, verts));
+            groups.Add(MakeBulgeArcRectGroup("BG1", "HBG1", 800.0, 0.0, 200.0, 500.0, 0.15, verts));
+            groups.Add(MakeEntityTypeGroup("AR1", "HAR1", "AcDbArc", 1200.0, 0.0, 200.0, 500.0, verts));
+            groups.Add(MakeEntityTypeGroup("SP1", "HSP1", "AcDbSpline", 1600.0, 0.0, 200.0, 500.0, verts));
+            List<string> selected = new List<string>(new string[] { "HL1", "HBG1", "HAR1", "HSP1" });
+            LayoutCollected col = OptionsAndPieces.collect_selected_pieces(
+                groups, selected, verts, opts.InnerW, opts.InnerH,
+                OptionsAndPieces.DEFAULT_LABEL_HEIGHT, null);
+            bool ok = false;
+            string detail = "pieces=" + col.Pieces.Count.ToString(Inv);
+            if (col.Pieces.Count == 4)
+            {
+                Dictionary<string, LayoutPiece> byLabel = new Dictionary<string, LayoutPiece>();
+                for (int i = 0; i < col.Pieces.Count; i++)
+                {
+                    LayoutPiece p = col.Pieces[i];
+                    p.Profile = ProfileAndFrontier._piece_profile(
+                        p, verts, OptionsAndPieces.PROFILE_STEP, false);
+                    byLabel[p.Label] = p;
+                }
+                LayoutPiece lPiece = byLabel["L1"];
+                LayoutPiece bulgePiece = byLabel["BG1"];
+                LayoutPiece arcPiece = byLabel["AR1"];
+                LayoutPiece splinePiece = byLabel["SP1"];
+
+                List<LayoutPiece> lVars = PackingBoard._compact_orientations(
+                    lPiece, verts, opts, OptionsAndPieces.PROFILE_STEP,
+                    new Dictionary<string, List<LayoutPiece>>());
+                List<LayoutPiece> bulgeVars = PackingBoard._compact_orientations(
+                    bulgePiece, verts, opts, OptionsAndPieces.PROFILE_STEP,
+                    new Dictionary<string, List<LayoutPiece>>());
+                List<LayoutPiece> arcVars = PackingBoard._compact_orientations(
+                    arcPiece, verts, opts, OptionsAndPieces.PROFILE_STEP,
+                    new Dictionary<string, List<LayoutPiece>>());
+                List<LayoutPiece> splineVars = PackingBoard._compact_orientations(
+                    splinePiece, verts, opts, OptionsAndPieces.PROFILE_STEP,
+                    new Dictionary<string, List<LayoutPiece>>());
+
+                bool lOk = lVars.Count == 4 &&
+                    HasVariantAtAngle(lVars, lPiece.RotationAngle) &&
+                    HasVariantAtAngle(lVars, lPiece.RotationAngle + Math.PI) &&
+                    HasVariantAtAngle(lVars, lPiece.RotationAngle + Math.PI * 0.5) &&
+                    HasVariantAtAngle(lVars, lPiece.RotationAngle + Math.PI * 1.5);
+                bool bulgeOk = bulgeVars.Count == 1 &&
+                    Near(NormalizedAngleDeltaRad(bulgeVars[0].RotationAngle, bulgePiece.RotationAngle), 0.0, 1.0e-6);
+                bool arcOk = arcVars.Count == 1 &&
+                    Near(NormalizedAngleDeltaRad(arcVars[0].RotationAngle, arcPiece.RotationAngle), 0.0, 1.0e-6);
+                bool splineOk = splineVars.Count == 1 &&
+                    Near(NormalizedAngleDeltaRad(splineVars[0].RotationAngle, splinePiece.RotationAngle), 0.0, 1.0e-6);
+                ok = lOk && bulgeOk && arcOk && splineOk;
+                detail = string.Format(Inv,
+                    "L1={0} BG1={1} AR1={2} SP1={3}",
+                    lVars.Count, bulgeVars.Count, arcVars.Count, splineVars.Count);
+            }
+            Check("compact_orientations_allows_straight_l_shape_but_locks_bulge_arc", ok, detail);
+        }
+
+        private static void TestCompactOrientationsLocksThickLShapeOnlyIfCurvedNotStraight()
+        {
+            LayoutOptions opts = MakeOpts(1220.0, 2400.0, 15.0, OptionsAndPieces.PACK_MODE_COMPACT);
+            Dictionary<string, List<Point2D>> verts = new Dictionary<string, List<Point2D>>();
+            List<AlignGroup> groups = new List<AlignGroup>();
+            groups.Add(MakeStraightLGroup("TL1", "HTL1", 0.0, 0.0, 400.0, 400.0, 100.0, verts));
+            List<string> selected = new List<string>(new string[] { "HTL1" });
+            LayoutCollected col = OptionsAndPieces.collect_selected_pieces(
+                groups, selected, verts, opts.InnerW, opts.InnerH,
+                OptionsAndPieces.DEFAULT_LABEL_HEIGHT, null);
+            bool ok = false;
+            string detail = "pieces=" + col.Pieces.Count.ToString(Inv);
+            if (col.Pieces.Count == 1)
+            {
+                LayoutPiece p = col.Pieces[0];
+                p.Profile = ProfileAndFrontier._piece_profile(
+                    p, verts, OptionsAndPieces.PROFILE_STEP, false);
+                double rawBend = OptionsAndPieces._bend_score_at(
+                    p.Members, verts, p.RotationPoint, 0.0);
+                List<LayoutPiece> vars = PackingBoard._compact_orientations(
+                    p, verts, opts, OptionsAndPieces.PROFILE_STEP,
+                    new Dictionary<string, List<LayoutPiece>>());
+                bool hasHighRawBend = Math.Abs(rawBend) > DeviationAndRotation.ARC_BEND_EPS;
+                ok = hasHighRawBend &&
+                    vars.Count == 4 &&
+                    HasVariantAtAngle(vars, p.RotationAngle) &&
+                    HasVariantAtAngle(vars, p.RotationAngle + Math.PI) &&
+                    HasVariantAtAngle(vars, p.RotationAngle + Math.PI * 0.5) &&
+                    HasVariantAtAngle(vars, p.RotationAngle + Math.PI * 1.5);
+                detail = string.Format(Inv,
+                    "variants={0} rawBend={1:F4} arcBendBefore={2:F4} isNonrect={3}",
+                    vars.Count,
+                    rawBend,
+                    p.ArcBendBefore,
+                    p.Profile != null && p.Profile.IsNonrect);
+            }
+            Check("compact_orientations_locks_thick_l_shape_only_if_curved_not_straight", ok, detail);
+        }
+
+        private static void TestCompactModeRotatesLShapeToNestLongArcsAndKeepsArcsLeftFacing()
+        {
+            LayoutOptions opts = MakeOpts(1220.0, 2400.0, 15.0, OptionsAndPieces.PACK_MODE_COMPACT);
+            Dictionary<string, List<Point2D>> verts = new Dictionary<string, List<Point2D>>();
+            List<AlignGroup> groups = new List<AlignGroup>();
+            List<string> selected = new List<string>();
+            groups.Add(MakeStraightLGroup("L1", "HL1", 0.0, 0.0, 600.5, 600.5, 45.0, verts));
+            selected.Add("HL1");
+            double[] heights = new double[] { 2100.0, 2000.0, 1900.0, 1800.0 };
+            for (int i = 0; i < heights.Length; i++)
+            {
+                string hnd = "HA" + (i + 1).ToString(Inv);
+                string lbl = "A" + (i + 1).ToString(Inv);
+                groups.Add(MakeLongLeftArcGroup(lbl, hnd, 800.0 + i * 300.0, 0.0, 100.0, heights[i], -50.0, (i % 2 == 0), verts));
+                selected.Add(hnd);
+            }
+            LayoutCollected col = OptionsAndPieces.collect_selected_pieces(
+                groups, selected, verts, opts.InnerW, opts.InnerH,
+                OptionsAndPieces.DEFAULT_LABEL_HEIGHT, null);
+            Dictionary<string, double> baseAngles = new Dictionary<string, double>();
+            for (int i = 0; i < col.Pieces.Count; i++)
+            {
+                baseAngles[col.Pieces[i].Label] = col.Pieces[i].RotationAngle;
+            }
+            BBox drawBox = new BBox(0.0, 0.0, 2400.0, 2200.0);
+            PackBoardsResult res = PackingStrategy._pack_boards(
+                col.Pieces, drawBox, opts, verts, null, true);
+
+            bool singleBoard = res.Boards.Count == 1 && res.Items.Count == 5;
+            bool arcsLeftOk = true;
+            double maxArcDeltaDeg = 0.0;
+            double maxArcScore = double.NegativeInfinity;
+            double lDeltaDeg = 0.0;
+            double usedW = 0.0;
+            if (res.Boards.Count >= 1)
+            {
+                double innerX0 = res.Boards[0].InnerBox.X0;
+                double maxX1 = innerX0;
+                for (int i = 0; i < res.Boards[0].Items.Count; i++)
+                {
+                    BoardItem item = res.Boards[0].Items[i];
+                    if (item.ShapeTarget.X1 > maxX1)
+                    {
+                        maxX1 = item.ShapeTarget.X1;
+                    }
+                    double dDeg = Math.Abs(
+                        NormalizedAngleDeltaRad(item.RotationAngle, baseAngles[item.Label])) * 180.0 / Math.PI;
+                    if (item.Label == "L1")
+                    {
+                        lDeltaDeg = dDeg;
+                    }
+                    else
+                    {
+                        double score = OptionsAndPieces._bend_score_at(
+                            item.Members, verts, item.RotationPoint, item.RotationAngle);
+                        if (dDeg > maxArcDeltaDeg) maxArcDeltaDeg = dDeg;
+                        if (score > maxArcScore) maxArcScore = score;
+                        if (dDeg > 1.0 || score > DeviationAndRotation.ARC_BEND_EPS)
+                        {
+                            arcsLeftOk = false;
+                        }
+                    }
+                }
+                usedW = maxX1 - innerX0;
+            }
+            bool lRotated = lDeltaDeg > 1.0;
+            bool savedWidth = usedW > 0.0 && usedW < 900.0;
+            bool ok = singleBoard && arcsLeftOk && lRotated && savedWidth;
+            Check("compact_mode_rotates_l_shape_to_nest_long_arcs_and_keeps_arcs_left_facing", ok,
+                string.Format(Inv,
+                    "boards={0} items={1} usedW={2:F1} lDeltaDeg={3:F1} maxArcDeltaDeg={4:F1} maxArcScore={5:F4}",
+                    res.Boards.Count, res.Items.Count, usedW, lDeltaDeg, maxArcDeltaDeg, maxArcScore));
         }
     }
 }
