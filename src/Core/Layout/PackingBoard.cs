@@ -678,7 +678,7 @@ namespace PureCS.Core.Layout
                     piece.Width * piece.Height * 0.01);
         }
 
-        private static bool IsCurvedOrBowedPiece(
+        internal static bool IsCurvedOrBowedPiece(
             LayoutPiece piece,
             Dictionary<string, List<Point2D>> vertices)
         {
@@ -770,6 +770,13 @@ namespace PureCS.Core.Layout
                 deltas.Add(Math.PI);
                 deltas.Add(Math.PI * 0.5);
                 deltas.Add(Math.PI * 1.5);
+                List<double> obbDeltas =
+                    CompactLayoutHeuristics.ComputeStraightObbDeltas(
+                        piece, vertices, innerW, innerH);
+                for (int oi = 0; oi < obbDeltas.Count; oi++)
+                {
+                    deltas.Add(obbDeltas[oi]);
+                }
             }
             BBox baseBox = piece.RotatedBBox;
             bool rot90Fits = true;
@@ -897,11 +904,39 @@ namespace PureCS.Core.Layout
             int bandCount,
             IList<KernelBand> kernel)
         {
+            return _init_board(
+                boardNumber,
+                left,
+                boardTop,
+                options,
+                bandCount,
+                kernel,
+                OptionsAndPieces.PROFILE_STEP);
+        }
+
+        // V2 Source: src/core/layout/packing_board.py:328-385 (_init_board)
+        public static BoardState _init_board(
+            int boardNumber,
+            double left,
+            double boardTop,
+            LayoutOptions options,
+            int bandCount,
+            IList<KernelBand> kernel,
+            double step)
+        {
+            double effectiveStep = step > ProfileAndFrontier.EPS
+                ? step
+                : OptionsAndPieces.PROFILE_STEP;
             double bottom = boardTop - options.BoardH;
+            double safetyCap =
+                effectiveStep < OptionsAndPieces.PROFILE_STEP - ProfileAndFrontier.EPS
+                    ? ProfileAndFrontier.COMPACT_PROFILE_SAFETY
+                    : ProfileAndFrontier.PROFILE_SAFETY;
             double clearance =
                 ProfileAndFrontier._profile_clearance(
                     options.PieceGap,
-                    options.ExtraSafetyMm);
+                    options.ExtraSafetyMm,
+                    safetyCap);
             BoardState board = new BoardStatePart2();
             board.Index = boardNumber;
             board.Box = new BBox(
@@ -937,7 +972,7 @@ namespace PureCS.Core.Layout
             board.PianSourceKey = null;
             board.FailedHandles = new Dictionary<string, bool>();
             board.InnerW = options.InnerW;
-            board.Step = OptionsAndPieces.PROFILE_STEP;
+            board.Step = effectiveStep;
             board.StepBands = new List<int>();
             board.StepBandSet = new Dictionary<int, bool>();
             board.FailedGeomSigs = new Dictionary<string, bool>();
@@ -946,8 +981,7 @@ namespace PureCS.Core.Layout
             board.MinLegalCache = new MinLegalCache();
             board.MaxFreeSpan = options.InnerW;
             board.TotalFreeLen = options.InnerW * bandCount;
-            board.FreeArea = options.InnerW * bandCount *
-                OptionsAndPieces.PROFILE_STEP;
+            board.FreeArea = options.InnerW * bandCount * effectiveStep;
             board.LiveUsedWidth = 0.0;
             board.HasPockets = false;
             board.PocketBandCount = 0;

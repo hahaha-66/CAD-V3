@@ -218,6 +218,10 @@ namespace PureCS.Core.Layout
                         continue;
                     }
                     bool placedOnThisBoard = false;
+                    LayoutPiece boardBestVar = null;
+                    PlacementSpot boardBestSpot = null;
+                    SpotScore boardBestScore = null;
+                    double boardBestWaste = 0.0;
                     for (int variantIndex = 0;
                         variantIndex < variants.Count;
                         variantIndex++)
@@ -225,7 +229,7 @@ namespace PureCS.Core.Layout
                         LayoutPiece variant = variants[variantIndex];
                         PlacementSpot spot =
                             PlacementAndDilation._place_on_board(
-                                board, variant, options, 0.0);
+                                board, variant, options, 0.0, true);
                         if (spot == null)
                         {
                             continue;
@@ -234,20 +238,42 @@ namespace PureCS.Core.Layout
                         SpotScore variantScore =
                             PackingBoard._variant_spot_score(
                                 board, variant, spot);
-                        CompactScore score = new CompactScore(
-                            boardIndex, variantScore);
                         if (firstHitIdx.HasValue)
                         {
                             if (variantScore.DeltaUsed <= 0.0 &&
-                                (zeroScore == null ||
-                                 score.CompareTo(zeroScore) < 0))
+                                TailRepackOps.IsBetterVariantScore(
+                                    board, variant, spot, variantScore,
+                                    ref boardBestWaste, boardBestScore))
+                            {
+                                boardBestScore = variantScore;
+                                boardBestVar = variant;
+                                boardBestSpot = spot;
+                            }
+                        }
+                        else if (TailRepackOps.IsBetterVariantScore(
+                            board, variant, spot, variantScore,
+                            ref boardBestWaste, boardBestScore))
+                        {
+                            boardBestScore = variantScore;
+                            boardBestVar = variant;
+                            boardBestSpot = spot;
+                        }
+                    }
+                    if (boardBestVar != null)
+                    {
+                        CompactScore score = new CompactScore(
+                            boardIndex, boardBestScore);
+                        if (firstHitIdx.HasValue)
+                        {
+                            if (zeroScore == null ||
+                                score.CompareTo(zeroScore) < 0)
                             {
                                 zeroScore = score;
                                 zeroChoice = new SpotChoice(
                                     board,
-                                    variant,
-                                    spot.X,
-                                    spot.BaseBand);
+                                    boardBestVar,
+                                    boardBestSpot.X,
+                                    boardBestSpot.BaseBand);
                             }
                         }
                         else if (bestScore == null ||
@@ -256,9 +282,9 @@ namespace PureCS.Core.Layout
                             bestScore = score;
                             bestChoice = new SpotChoice(
                                 board,
-                                variant,
-                                spot.X,
-                                spot.BaseBand);
+                                boardBestVar,
+                                boardBestSpot.X,
+                                boardBestSpot.BaseBand);
                         }
                     }
                     if (!placedOnThisBoard && useFailedCache)
@@ -353,10 +379,12 @@ namespace PureCS.Core.Layout
                         boardTop,
                         options,
                         bandCount,
-                        kernel);
+                        kernel,
+                        step);
                     LayoutPiece bestVar = null;
                     PlacementSpot bestSpot = null;
                     SpotScore bestKey = null;
+                    double bestNewWaste = 0.0;
                     for (int variantIndex = 0;
                         variantIndex < variants.Count;
                         variantIndex++)
@@ -364,7 +392,7 @@ namespace PureCS.Core.Layout
                         LayoutPiece variant = variants[variantIndex];
                         PlacementSpot spot =
                             PlacementAndDilation._place_on_board(
-                                board, variant, options, 0.0);
+                                board, variant, options, 0.0, true);
                         if (spot == null)
                         {
                             continue;
@@ -372,8 +400,9 @@ namespace PureCS.Core.Layout
                         SpotScore key =
                             PackingBoard._variant_spot_score(
                                 board, variant, spot);
-                        if (bestKey == null ||
-                            key.CompareTo(bestKey) < 0)
+                        if (TailRepackOps.IsBetterVariantScore(
+                            board, variant, spot, key,
+                            ref bestNewWaste, bestKey))
                         {
                             bestKey = key;
                             bestVar = variant;
@@ -427,451 +456,29 @@ namespace PureCS.Core.Layout
                 pieceIdx += 1;
             }
 
-            Comparison<LayoutPiece>[] tailAltOrders =
-                new Comparison<LayoutPiece>[]
-                {
-                    CompareTailAlt1,
-                    CompareTailAlt2,
-                    CompareTailAlt3
-                };
-            while (boards.Count >= 2)
-            {
-                if (CancelRequested())
-                {
-                    break;
-                }
-                BoardState lastBoard = boards[boards.Count - 1];
-                double lastUsed = lastBoard.LiveUsedWidth.HasValue
-                    ? lastBoard.LiveUsedWidth.Value
-                    : 0.0;
-                if (lastUsed > innerW * 0.75)
-                {
-                    break;
-                }
-                BoardState prevBoard = boards[boards.Count - 2];
-                if (PackingBoard.BoardHasPianItems(
-                        prevBoard, options) ||
-                    PackingBoard.BoardHasPianItems(
-                        lastBoard, options) ||
-                    LayoutPart2.GetRepeatCount(prevBoard) > 1 ||
-                    LayoutPart2.GetRepeatCount(lastBoard) > 1)
-                {
-                    break;
-                }
-                List<LayoutPiece> tailPieces =
-                    new List<LayoutPiece>();
-                if (prevBoard.Items != null)
-                {
-                    for (int index = 0;
-                        index < prevBoard.Items.Count;
-                        index++)
-                    {
-                        tailPieces.Add(prevBoard.Items[index]);
-                    }
-                }
-                if (lastBoard.Items != null)
-                {
-                    for (int index = 0;
-                        index < lastBoard.Items.Count;
-                        index++)
-                    {
-                        tailPieces.Add(lastBoard.Items[index]);
-                    }
-                }
-                BoardState mergedBoard = null;
-                for (int orderIndex = 0;
-                    orderIndex < tailAltOrders.Length;
-                    orderIndex++)
-                {
-                    PackingBoard._maybe_yield_gil(yieldState);
-                    if (CancelRequested())
-                    {
-                        break;
-                    }
-                    BoardState tailBoard = PackingBoard._init_board(
-                        startIndex + boards.Count - 1,
-                        prevBoard.Box.X0,
-                        boardTop,
-                        options,
-                        bandCount,
-                        kernel);
-                    bool ok = true;
-                    List<LayoutPiece> sortedTail =
-                        StableSort(
-                            tailPieces,
-                            tailAltOrders[orderIndex]);
-                    for (int pieceIndex = 0;
-                        pieceIndex < sortedTail.Count;
-                        pieceIndex++)
-                    {
-                        LayoutPiece tailPiece =
-                            sortedTail[pieceIndex];
-                        if (!PackingBoard._board_accepts_piece(
-                                tailBoard, tailPiece, options))
-                        {
-                            ok = false;
-                            break;
-                        }
-                        List<LayoutPiece> variants =
-                            PackingBoard._compact_orientations(
-                                tailPiece,
-                                vertices,
-                                options,
-                                step,
-                                variantCache);
-                        double minThick = double.MaxValue;
-                        double minArea = double.MaxValue;
-                        for (int index = 0;
-                            index < variants.Count;
-                            index++)
-                        {
-                            double thick =
-                                MaxBandThickness(variants[index]);
-                            double area =
-                                ProfileArea(variants[index]);
-                            if (thick < minThick)
-                            {
-                                minThick = thick;
-                            }
-                            if (area < minArea)
-                            {
-                                minArea = area;
-                            }
-                        }
-                        if (variants.Count == 0)
-                        {
-                            minThick = 0.0;
-                            minArea = 0.0;
-                        }
-                        double maxFree =
-                            tailBoard.MaxFreeSpan.HasValue
-                            ? tailBoard.MaxFreeSpan.Value
-                            : 0.0;
-                        double freeArea =
-                            tailBoard.FreeArea.HasValue
-                            ? tailBoard.FreeArea.Value
-                            : 0.0;
-                        if (maxFree + OptionsAndPieces.EPS <
-                                minThick ||
-                            freeArea + OptionsAndPieces.EPS <
-                                minArea)
-                        {
-                            ok = false;
-                            break;
-                        }
-                        LayoutPiece bestV = null;
-                        PlacementSpot bestS = null;
-                        SpotScore bestVS = null;
-                        for (int variantIndex = 0;
-                            variantIndex < variants.Count;
-                            variantIndex++)
-                        {
-                            LayoutPiece variant =
-                                variants[variantIndex];
-                            PlacementSpot spot =
-                                PlacementAndDilation._place_on_board(
-                                    tailBoard,
-                                    variant,
-                                    options,
-                                    0.0);
-                            if (spot == null)
-                            {
-                                continue;
-                            }
-                            SpotScore vs =
-                                PackingBoard._variant_spot_score(
-                                    tailBoard, variant, spot);
-                            if (bestVS == null ||
-                                vs.CompareTo(bestVS) < 0)
-                            {
-                                bestVS = vs;
-                                bestS = spot;
-                                bestV = variant;
-                            }
-                        }
-                        if (bestV == null)
-                        {
-                            ok = false;
-                            break;
-                        }
-                        PackingBoard._append_board_item(
-                            tailBoard,
-                            bestV,
-                            bestS.X,
-                            bestS.BaseBand,
-                            step,
-                            options);
-                    }
-                    if (ok)
-                    {
-                        mergedBoard = tailBoard;
-                        break;
-                    }
-                }
-                if (mergedBoard != null)
-                {
-                    boards[boards.Count - 2] = mergedBoard;
-                    boards.RemoveAt(boards.Count - 1);
-                }
-                else
-                {
-                    break;
-                }
-            }
-
-            if (boards.Count >= 3)
-            {
-                BoardState lastBoard = boards[boards.Count - 1];
-                double lastUsed = lastBoard.LiveUsedWidth.HasValue
-                    ? lastBoard.LiveUsedWidth.Value
-                    : 0.0;
-                bool anyBlocked = false;
-                for (int index = boards.Count - 3;
-                    index < boards.Count;
-                    index++)
-                {
-                    if (PackingBoard.BoardHasPianItems(
-                            boards[index], options) ||
-                        LayoutPart2.GetRepeatCount(boards[index]) > 1)
-                    {
-                        anyBlocked = true;
-                        break;
-                    }
-                }
-                if (lastUsed < innerW * 0.65 && !anyBlocked)
-                {
-                    List<LayoutPiece> tail3 =
-                        new List<LayoutPiece>();
-                    for (int boardIndex = boards.Count - 3;
-                        boardIndex < boards.Count;
-                        boardIndex++)
-                    {
-                        BoardState board = boards[boardIndex];
-                        if (board.Items == null)
-                        {
-                            continue;
-                        }
-                        for (int itemIndex = 0;
-                            itemIndex < board.Items.Count;
-                            itemIndex++)
-                        {
-                            tail3.Add(board.Items[itemIndex]);
-                        }
-                    }
-                    for (int orderIndex = 0;
-                        orderIndex < tailAltOrders.Length;
-                        orderIndex++)
-                    {
-                        PackingBoard._maybe_yield_gil(yieldState);
-                        if (CancelRequested())
-                        {
-                            break;
-                        }
-                        List<BoardState> repacked =
-                            new List<BoardState>();
-                        bool ok3 = true;
-                        List<LayoutPiece> sortedTail3 =
-                            StableSort(
-                                tail3,
-                                tailAltOrders[orderIndex]);
-                        for (int pieceIndex = 0;
-                            pieceIndex < sortedTail3.Count;
-                            pieceIndex++)
-                        {
-                            LayoutPiece tailPiece =
-                                sortedTail3[pieceIndex];
-                            List<LayoutPiece> variants =
-                                PackingBoard._compact_orientations(
-                                    tailPiece,
-                                    vertices,
-                                    options,
-                                    step,
-                                    variantCache);
-                            double minThick = double.MaxValue;
-                            double minArea = double.MaxValue;
-                            for (int index = 0;
-                                index < variants.Count;
-                                index++)
-                            {
-                                double thick =
-                                    MaxBandThickness(variants[index]);
-                                double area =
-                                    ProfileArea(variants[index]);
-                                if (thick < minThick)
-                                {
-                                    minThick = thick;
-                                }
-                                if (area < minArea)
-                                {
-                                    minArea = area;
-                                }
-                            }
-                            if (variants.Count == 0)
-                            {
-                                minThick = 0.0;
-                                minArea = 0.0;
-                            }
-                            SpotChoice placed = null;
-                            for (int repackIndex = 0;
-                                repackIndex < repacked.Count;
-                                repackIndex++)
-                            {
-                                BoardState rb =
-                                    repacked[repackIndex];
-                                if (!PackingBoard._board_accepts_piece(
-                                        rb, tailPiece, options))
-                                {
-                                    continue;
-                                }
-                                double rbMaxFree =
-                                    rb.MaxFreeSpan.HasValue
-                                    ? rb.MaxFreeSpan.Value
-                                    : 0.0;
-                                double rbFreeArea =
-                                    rb.FreeArea.HasValue
-                                    ? rb.FreeArea.Value
-                                    : 0.0;
-                                if (rbMaxFree +
-                                        OptionsAndPieces.EPS <
-                                        minThick ||
-                                    rbFreeArea +
-                                        OptionsAndPieces.EPS <
-                                        minArea)
-                                {
-                                    continue;
-                                }
-                                LayoutPiece bestV = null;
-                                PlacementSpot bestS = null;
-                                SpotScore bestVS = null;
-                                for (int variantIndex = 0;
-                                    variantIndex < variants.Count;
-                                    variantIndex++)
-                                {
-                                    LayoutPiece variant =
-                                        variants[variantIndex];
-                                    PlacementSpot spot =
-                                        PlacementAndDilation._place_on_board(
-                                            rb,
-                                            variant,
-                                            options,
-                                            0.0);
-                                    if (spot == null)
-                                    {
-                                        continue;
-                                    }
-                                    SpotScore vs =
-                                        PackingBoard._variant_spot_score(
-                                            rb, variant, spot);
-                                    if (bestVS == null ||
-                                        vs.CompareTo(bestVS) < 0)
-                                    {
-                                        bestVS = vs;
-                                        bestS = spot;
-                                        bestV = variant;
-                                    }
-                                }
-                                if (bestV != null)
-                                {
-                                    placed = new SpotChoice(
-                                        rb,
-                                        bestV,
-                                        bestS.X,
-                                        bestS.BaseBand);
-                                    break;
-                                }
-                            }
-                            if (placed == null)
-                            {
-                                if (repacked.Count >= 2)
-                                {
-                                    ok3 = false;
-                                    break;
-                                }
-                                int bnum =
-                                    startIndex + boards.Count - 3 +
-                                    repacked.Count + 1;
-                                double bleft = originLeft +
-                                    (bnum - 1) *
-                                    (options.BoardW + options.BoardGap);
-                                BoardState nb =
-                                    PackingBoard._init_board(
-                                        bnum,
-                                        bleft,
-                                        boardTop,
-                                        options,
-                                        bandCount,
-                                        kernel);
-                                LayoutPiece bestV = null;
-                                PlacementSpot bestS = null;
-                                SpotScore bestVS = null;
-                                for (int variantIndex = 0;
-                                    variantIndex < variants.Count;
-                                    variantIndex++)
-                                {
-                                    LayoutPiece variant =
-                                        variants[variantIndex];
-                                    PlacementSpot spot =
-                                        PlacementAndDilation._place_on_board(
-                                            nb,
-                                            variant,
-                                            options,
-                                            0.0);
-                                    if (spot == null)
-                                    {
-                                        continue;
-                                    }
-                                    SpotScore vs =
-                                        PackingBoard._variant_spot_score(
-                                            nb, variant, spot);
-                                    if (bestVS == null ||
-                                        vs.CompareTo(bestVS) < 0)
-                                    {
-                                        bestVS = vs;
-                                        bestS = spot;
-                                        bestV = variant;
-                                    }
-                                }
-                                if (bestV == null)
-                                {
-                                    ok3 = false;
-                                    break;
-                                }
-                                PackingBoard._append_board_item(
-                                    nb,
-                                    bestV,
-                                    bestS.X,
-                                    bestS.BaseBand,
-                                    step,
-                                    options);
-                                repacked.Add(nb);
-                            }
-                            else
-                            {
-                                PackingBoard._append_board_item(
-                                    placed.Board,
-                                    placed.Variant,
-                                    placed.X,
-                                    placed.BaseBand,
-                                    step,
-                                    options);
-                            }
-                        }
-                        if (ok3 && repacked.Count <= 2)
-                        {
-                            boards.RemoveAt(boards.Count - 1);
-                            boards.RemoveAt(boards.Count - 1);
-                            boards.RemoveAt(boards.Count - 1);
-                            for (int index = 0;
-                                index < repacked.Count;
-                                index++)
-                            {
-                                boards.Add(repacked[index]);
-                            }
-                            break;
-                        }
-                    }
-                }
-            }
+            TailRepackOps.TryCompressTailTwoToOne(
+                boards,
+                options,
+                bandCount,
+                kernel,
+                step,
+                vertices,
+                yieldState,
+                progressCb,
+                variantCache,
+                0.75,
+                true);
+            TailRepackOps.TryCompressTailThreeToTwo(
+                boards,
+                options,
+                bandCount,
+                kernel,
+                step,
+                vertices,
+                yieldState,
+                progressCb,
+                variantCache,
+                0.65);
             return boards;
         }
 
@@ -1020,7 +627,7 @@ namespace PureCS.Core.Layout
         }
 
         // V2 Source: src/core/layout/packing_strategy.py:114-117 (variant profile minima)
-        private static double MaxBandThickness(LayoutPiece variant)
+        internal static double MaxBandThickness(LayoutPiece variant)
         {
             PieceProfile profile = variant.Profile;
             return profile != null &&
@@ -1030,7 +637,7 @@ namespace PureCS.Core.Layout
         }
 
         // V2 Source: src/core/layout/packing_strategy.py:116-117 (variant profile minima)
-        private static double ProfileArea(LayoutPiece variant)
+        internal static double ProfileArea(LayoutPiece variant)
         {
             PieceProfile profile = variant.Profile;
             return profile != null &&
@@ -1118,13 +725,13 @@ namespace PureCS.Core.Layout
         }
 
         // V2 Source: src/cancel_state.py:24-25 (requested)
-        private static bool CancelRequested()
+        internal static bool CancelRequested()
         {
             return LayoutCancelBridge.IsCancelRequested();
         }
 
         // V2 Source: src/core/layout/packing_strategy.py:252-260 (tail_alt_orders)
-        private static int CompareTailAlt1(
+        internal static int CompareTailAlt1(
             LayoutPiece first,
             LayoutPiece second)
         {
@@ -1142,7 +749,7 @@ namespace PureCS.Core.Layout
         }
 
         // V2 Source: src/core/layout/packing_strategy.py:255-256 (tail_alt_orders)
-        private static int CompareTailAlt2(
+        internal static int CompareTailAlt2(
             LayoutPiece first,
             LayoutPiece second)
         {
@@ -1161,7 +768,7 @@ namespace PureCS.Core.Layout
         }
 
         // V2 Source: src/core/layout/packing_strategy.py:257-259 (tail_alt_orders)
-        private static int CompareTailAlt3(
+        internal static int CompareTailAlt3(
             LayoutPiece first,
             LayoutPiece second)
         {

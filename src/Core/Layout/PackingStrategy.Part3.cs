@@ -79,7 +79,7 @@ namespace PureCS.Core.Layout
         }
 
         // V2 Source: src/core/layout/packing_strategy.py:522-528 (sort_height_area)
-        private static int CompareHeightArea(
+        internal static int CompareHeightArea(
             LayoutPiece first,
             LayoutPiece second)
         {
@@ -321,7 +321,7 @@ namespace PureCS.Core.Layout
         }
 
         // V2 Source: src/core/layout/packing_strategy.py:722-724 (sorted rows)
-        private static List<T> StableSort<T>(
+        internal static List<T> StableSort<T>(
             IList<T> items,
             Comparison<T> comparison)
         {
@@ -424,7 +424,7 @@ namespace PureCS.Core.Layout
         }
 
         // V2 Source: src/core/layout/packing_strategy.py:480 (time.time)
-        private static double NowSeconds()
+        internal static double NowSeconds()
         {
             return (double)DateTime.UtcNow.Ticks /
                 (double)TimeSpan.TicksPerSecond;

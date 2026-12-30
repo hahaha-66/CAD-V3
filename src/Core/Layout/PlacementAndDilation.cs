@@ -213,6 +213,17 @@ namespace PureCS.Core.Layout
             LayoutOptions options,
             double minX)
         {
+            return _place_on_board(board, piece, options, minX, false);
+        }
+
+        // V2 Source: src/core/layout/placement_and_dilation.py:36-294 (_place_on_board)
+        public static PlacementSpot _place_on_board(
+            BoardState board,
+            LayoutPiece piece,
+            LayoutOptions options,
+            double minX,
+            bool enhancedSearch)
+        {
             PieceProfile profile = piece.Profile;
             List<double?> left = profile.Left;
             int count = left.Count;
@@ -669,7 +680,85 @@ namespace PureCS.Core.Layout
                 best = new PlacementSpot(need, lowerBound.Base);
             }
 
-            if (best != null &&
+            if (enhancedSearch && best != null && maxBase > 0 &&
+                (best.X > minX + ProfileAndFrontier.EPS ||
+                 profile.IsNonrect || profile.HasMulti ||
+                 board.HasNonrect || (board.HasPockets ?? false)))
+            {
+                Dictionary<int, bool> triedBases = new Dictionary<int, bool>();
+                for (int index = 0; index < candidates.Count; index++)
+                {
+                    triedBases[candidates[index]] = true;
+                }
+                List<int> seedBases = new List<int>();
+                seedBases.Add(best.BaseBand);
+                for (int ri = 0; ri < ranked.Count && seedBases.Count < 3; ri++)
+                {
+                    int rb = ranked[ri].Base;
+                    if (rb != best.BaseBand && !seedBases.Contains(rb))
+                    {
+                        seedBases.Add(rb);
+                    }
+                }
+                best = CompactLayoutHeuristics.RefineBestPlacement(
+                    board, piece, options, minX, maxBase, seedBases, best, triedBases,
+                    delegate(int rbase, double maxAllowedX, out double needX)
+                    {
+                        needX = 0.0;
+                        if (rbase < 0 || rbase > maxBase || rbase + lastBand >= frontier.Count)
+                        {
+                            return false;
+                        }
+                        double rowLimit = maxAllowedX < limit ? maxAllowedX : limit;
+                        if (rowLimit < minX) return false;
+                        if (useMulti)
+                        {
+                            double pneed = CallMinLegalMulti(
+                                rbase, probeMulti, forbidden, minX, rowLimit,
+                                bandMaxFree, minLegalCache, stateVersion);
+                            if (pneed > rowLimit) return false;
+                            needX = CallMinLegalMulti(
+                                rbase, bandsMulti, forbidden, pneed, rowLimit,
+                                bandMaxFree, minLegalCache, stateVersion);
+                        }
+                        else if (useForbidden)
+                        {
+                            double pneed = ProfileAndFrontier._min_legal_x(
+                                rbase, probeFull, forbidden, minX, rowLimit, bandMaxFree);
+                            if (pneed > rowLimit) return false;
+                            needX = ProfileAndFrontier._min_legal_x(
+                                rbase, bandsFull, forbidden, pneed, rowLimit, bandMaxFree);
+                        }
+                        else
+                        {
+                            double pneed = minX;
+                            for (int index = 0; index < probe.Count; index++)
+                            {
+                                BandLeft band = probe[index];
+                                double candidate = frontier[rbase + band.Index] - band.Left;
+                                if (candidate > pneed)
+                                {
+                                    pneed = candidate;
+                                    if (pneed > rowLimit) return false;
+                                }
+                            }
+                            needX = pneed;
+                            for (int index = 0; index < bands.Count; index++)
+                            {
+                                BandLeft band = bands[index];
+                                double candidate = frontier[rbase + band.Index] - band.Left;
+                                if (candidate > needX)
+                                {
+                                    needX = candidate;
+                                    if (needX > rowLimit) return false;
+                                }
+                            }
+                        }
+                        return needX <= rowLimit;
+                    });
+            }
+            else if (!enhancedSearch &&
+                best != null &&
                 best.X > minX + ProfileAndFrontier.EPS &&
                 (profile.IsNonrect ||
                  profile.HasMulti ||

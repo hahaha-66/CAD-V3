@@ -669,8 +669,39 @@ namespace PureCS.Core.Layout
             double pieceGap,
             Dictionary<string, List<Point2D>> vertices)
         {
+            double step = OptionsAndPieces.PROFILE_STEP;
+            if (boards != null)
+            {
+                bool found = false;
+                for (int i = 0; i < boards.Count && !found; i++)
+                {
+                    BoardState board = boards[i];
+                    if (board == null) continue;
+                    if (board.Step.HasValue &&
+                        board.Step.Value > ProfileAndFrontier.EPS)
+                    {
+                        step = board.Step.Value;
+                        found = true;
+                        break;
+                    }
+                    if (board.Items != null)
+                    {
+                        for (int j = 0; j < board.Items.Count; j++)
+                        {
+                            BoardItem it = board.Items[j];
+                            if (it != null && it.Profile != null &&
+                                it.Profile.Step > ProfileAndFrontier.EPS)
+                            {
+                                step = it.Profile.Step;
+                                found = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
             return _global_band_preverify(
-                boards, pieceGap, vertices, OptionsAndPieces.PROFILE_STEP);
+                boards, pieceGap, vertices, step);
         }
 
         // V2 Source: src/core/layout/gap_bands_and_verify.py:722-880 (_global_band_preverify)

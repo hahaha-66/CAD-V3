@@ -39,6 +39,12 @@ namespace PureCS.Tools.LayoutPart2Unit
                 TestCompactOrientationsAllowsStraightLShapeButLocksBulgeArc();
                 TestCompactOrientationsLocksThickLShapeOnlyIfCurvedNotStraight();
                 TestCompactModeRotatesLShapeToNestLongArcsAndKeepsArcsLeftFacing();
+                TestCompactObbRotatesDiagonalStripAndLocksCurvedDiagonal();
+                TestEnhancedYRefinementTightensShiftedStepNesting();
+                TestCompactFineStepTightensMultiArcStripsWithZeroGapViolation();
+                TestCompactConcavityAndWasteScoringFillsUChannel();
+                TestCompactOverflowPromotionAndAreaThresholdMergesBoards();
+                TestTailReorderThreeToTwoAndZeroExpansionBackfill();
             }
             catch (Exception ex)
             {
@@ -1190,6 +1196,675 @@ namespace PureCS.Tools.LayoutPart2Unit
                 string.Format(Inv,
                     "boards={0} items={1} usedW={2:F1} lDeltaDeg={3:F1} maxArcDeltaDeg={4:F1} maxArcScore={5:F4}",
                     res.Boards.Count, res.Items.Count, usedW, lDeltaDeg, maxArcDeltaDeg, maxArcScore));
+        }
+
+        private static LayoutOptions MakeOptsMargins(
+            double boardW,
+            double boardH,
+            double leftMargin,
+            double rightMargin,
+            double topMargin,
+            double bottomMargin,
+            double gap,
+            string mode)
+        {
+            Dictionary<string, object> raw = new Dictionary<string, object>();
+            raw["board_w"] = boardW;
+            raw["board_h"] = boardH;
+            raw["left_margin"] = leftMargin;
+            raw["right_margin"] = rightMargin;
+            raw["top_margin"] = topMargin;
+            raw["bottom_margin"] = bottomMargin;
+            raw["piece_gap"] = gap;
+            raw["pack_mode"] = mode;
+            return OptionsAndPieces.normalize_options(raw);
+        }
+
+        private static Dictionary<string, object> MakeRawOptsMargins(
+            double boardW,
+            double boardH,
+            double leftMargin,
+            double rightMargin,
+            double topMargin,
+            double bottomMargin,
+            double gap,
+            string mode)
+        {
+            Dictionary<string, object> raw = new Dictionary<string, object>();
+            raw["board_w"] = boardW;
+            raw["board_h"] = boardH;
+            raw["left_margin"] = leftMargin;
+            raw["right_margin"] = rightMargin;
+            raw["top_margin"] = topMargin;
+            raw["bottom_margin"] = bottomMargin;
+            raw["piece_gap"] = gap;
+            raw["pack_mode"] = mode;
+            return raw;
+        }
+
+        private static double PolygonSignedArea(List<Point2D> pts)
+        {
+            double sum = 0.0;
+            int n = pts.Count;
+            for (int i = 0; i < n; i++)
+            {
+                Point2D a = pts[i];
+                Point2D b = pts[(i + 1) % n];
+                sum += a.X * b.Y - b.X * a.Y;
+            }
+            return 0.5 * sum;
+        }
+
+        private static double PolygonPerimeter(List<Point2D> pts)
+        {
+            double len = 0.0;
+            int n = pts.Count;
+            for (int i = 0; i < n; i++)
+            {
+                Point2D a = pts[i];
+                Point2D b = pts[(i + 1) % n];
+                double dx = b.X - a.X;
+                double dy = b.Y - a.Y;
+                len += Math.Sqrt(dx * dx + dy * dy);
+            }
+            return len;
+        }
+
+        private static AlignGroup MakePolygonGroup(
+            string label,
+            string handle,
+            List<Point2D> pts,
+            string eType,
+            List<double> bulges,
+            Dictionary<string, List<Point2D>> vertices)
+        {
+            double minX = double.PositiveInfinity;
+            double minY = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity;
+            double maxY = double.NegativeInfinity;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                if (pts[i].X < minX) minX = pts[i].X;
+                if (pts[i].Y < minY) minY = pts[i].Y;
+                if (pts[i].X > maxX) maxX = pts[i].X;
+                if (pts[i].Y > maxY) maxY = pts[i].Y;
+            }
+            vertices[handle] = pts;
+
+            ScanContour c = new ScanContour();
+            c.Handle = handle;
+            c.EType = eType;
+            c.Layer = "0";
+            c.Closed = true;
+            c.Flags = 1;
+            c.Area = Math.Abs(PolygonSignedArea(pts));
+            c.Length = PolygonPerimeter(pts);
+            c.LL = new Point2D(minX, minY);
+            c.UR = new Point2D(maxX, maxY);
+            c.Bulges = bulges != null ? bulges : new List<double>();
+
+            AlignGroup g = new AlignGroup();
+            g.Label = label;
+            g.BBox = new BBox(minX, minY, maxX, maxY);
+            g.Members = new List<ScanContour>();
+            g.Members.Add(c);
+            g.Anchor = c;
+
+            ScanText t = new ScanText();
+            t.Handle = "T_" + handle;
+            t.EType = "AcDbText";
+            t.Label = label;
+            t.Raw = label;
+            t.Text = label;
+            t.Height = 30.0;
+            t.Width = 60.0;
+            t.Insert = new Point2D(minX + 5.0, minY + 5.0);
+            t.LL = new Point2D(minX + 5.0, minY + 5.0);
+            t.UR = new Point2D(minX + 65.0, minY + 35.0);
+            g.Text = t;
+            return g;
+        }
+
+        private static List<Point2D> MakeRotatedRectPts(
+            double cx,
+            double cy,
+            double w,
+            double h,
+            double angleDeg)
+        {
+            double rad = angleDeg * Math.PI / 180.0;
+            double cos = Math.Cos(rad);
+            double sin = Math.Sin(rad);
+            double hw = w * 0.5;
+            double hh = h * 0.5;
+            double[] lx = new double[] { -hw, hw, hw, -hw };
+            double[] ly = new double[] { -hh, -hh, hh, hh };
+            List<Point2D> pts = new List<Point2D>();
+            for (int i = 0; i < 4; i++)
+            {
+                double x = cx + lx[i] * cos - ly[i] * sin;
+                double y = cy + lx[i] * sin + ly[i] * cos;
+                pts.Add(new Point2D(x, y));
+            }
+            return pts;
+        }
+
+        private static List<Point2D> TransformItemPolygon(
+            BoardItem item,
+            Dictionary<string, List<Point2D>> vertices)
+        {
+            List<Point2D> result = new List<Point2D>();
+            if (item.Members == null || item.Members.Count == 0) return result;
+            List<Point2D> src;
+            if (!vertices.TryGetValue(item.Members[0].Handle, out src) || src == null)
+            {
+                return result;
+            }
+            for (int i = 0; i < src.Count; i++)
+            {
+                Point2D rp = DeviationAndRotation.RotatePoint(
+                    src[i], item.RotationPoint, item.RotationAngle);
+                result.Add(new Point2D(rp.X + item.ShapeDx, rp.Y + item.ShapeDy));
+            }
+            return result;
+        }
+
+        private static double PointToSegmentDist(Point2D p, Point2D a, Point2D b)
+        {
+            double dx = b.X - a.X;
+            double dy = b.Y - a.Y;
+            double len2 = dx * dx + dy * dy;
+            if (len2 <= 1.0e-12)
+            {
+                double px = p.X - a.X;
+                double py = p.Y - a.Y;
+                return Math.Sqrt(px * px + py * py);
+            }
+            double t = ((p.X - a.X) * dx + (p.Y - a.Y) * dy) / len2;
+            if (t < 0.0) t = 0.0;
+            if (t > 1.0) t = 1.0;
+            double cx = a.X + t * dx;
+            double cy = a.Y + t * dy;
+            double ex = p.X - cx;
+            double ey = p.Y - cy;
+            return Math.Sqrt(ex * ex + ey * ey);
+        }
+
+        private static double Cross(Point2D o, Point2D a, Point2D b)
+        {
+            return (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+        }
+
+        private static bool OnSegment(Point2D p, Point2D a, Point2D b)
+        {
+            return p.X >= Math.Min(a.X, b.X) - 1.0e-9 &&
+                p.X <= Math.Max(a.X, b.X) + 1.0e-9 &&
+                p.Y >= Math.Min(a.Y, b.Y) - 1.0e-9 &&
+                p.Y <= Math.Max(a.Y, b.Y) + 1.0e-9;
+        }
+
+        private static bool SegmentsIntersect(Point2D a, Point2D b, Point2D c, Point2D d)
+        {
+            double d1 = Cross(c, d, a);
+            double d2 = Cross(c, d, b);
+            double d3 = Cross(a, b, c);
+            double d4 = Cross(a, b, d);
+            if (((d1 > 1.0e-9 && d2 < -1.0e-9) || (d1 < -1.0e-9 && d2 > 1.0e-9)) &&
+                ((d3 > 1.0e-9 && d4 < -1.0e-9) || (d3 < -1.0e-9 && d4 > 1.0e-9)))
+            {
+                return true;
+            }
+            if (Math.Abs(d1) <= 1.0e-9 && OnSegment(a, c, d)) return true;
+            if (Math.Abs(d2) <= 1.0e-9 && OnSegment(b, c, d)) return true;
+            if (Math.Abs(d3) <= 1.0e-9 && OnSegment(c, a, b)) return true;
+            if (Math.Abs(d4) <= 1.0e-9 && OnSegment(d, a, b)) return true;
+            return false;
+        }
+
+        private static bool PointInPolygon(Point2D p, List<Point2D> poly)
+        {
+            bool inside = false;
+            int n = poly.Count;
+            for (int i = 0, j = n - 1; i < n; j = i++)
+            {
+                Point2D pi = poly[i];
+                Point2D pj = poly[j];
+                bool cond = ((pi.Y > p.Y) != (pj.Y > p.Y)) &&
+                    (p.X < (pj.X - pi.X) * (p.Y - pi.Y) / (pj.Y - pi.Y) + pi.X);
+                if (cond) inside = !inside;
+            }
+            return inside;
+        }
+
+        private static double PolygonMinDistance(List<Point2D> a, List<Point2D> b)
+        {
+            if (a.Count == 0 || b.Count == 0) return double.PositiveInfinity;
+            int na = a.Count;
+            int nb = b.Count;
+            for (int i = 0; i < na; i++)
+            {
+                Point2D a1 = a[i];
+                Point2D a2 = a[(i + 1) % na];
+                for (int j = 0; j < nb; j++)
+                {
+                    Point2D b1 = b[j];
+                    Point2D b2 = b[(j + 1) % nb];
+                    if (SegmentsIntersect(a1, a2, b1, b2)) return 0.0;
+                }
+            }
+            if (PointInPolygon(a[0], b) || PointInPolygon(b[0], a)) return 0.0;
+            double best = double.PositiveInfinity;
+            for (int i = 0; i < na; i++)
+            {
+                for (int j = 0; j < nb; j++)
+                {
+                    double d = PointToSegmentDist(a[i], b[j], b[(j + 1) % nb]);
+                    if (d < best) best = d;
+                }
+            }
+            for (int j = 0; j < nb; j++)
+            {
+                for (int i = 0; i < na; i++)
+                {
+                    double d = PointToSegmentDist(b[j], a[i], a[(i + 1) % na]);
+                    if (d < best) best = d;
+                }
+            }
+            return best;
+        }
+
+        private static double MinPairwisePolygonGap(
+            List<BoardState> boards,
+            Dictionary<string, List<Point2D>> vertices)
+        {
+            double minGap = double.PositiveInfinity;
+            for (int bi = 0; bi < boards.Count; bi++)
+            {
+                List<BoardItem> items = boards[bi].Items;
+                List<List<Point2D>> polys = new List<List<Point2D>>();
+                for (int i = 0; i < items.Count; i++)
+                {
+                    polys.Add(TransformItemPolygon(items[i], vertices));
+                }
+                for (int i = 0; i < polys.Count; i++)
+                {
+                    for (int j = i + 1; j < polys.Count; j++)
+                    {
+                        double d = PolygonMinDistance(polys[i], polys[j]);
+                        if (d < minGap) minGap = d;
+                    }
+                }
+            }
+            return minGap;
+        }
+
+        private static double BoardUsedWidth(BoardState board)
+        {
+            double x0 = board.InnerBox.X0;
+            double maxX1 = x0;
+            for (int i = 0; i < board.Items.Count; i++)
+            {
+                if (board.Items[i].ShapeTarget.X1 > maxX1)
+                {
+                    maxX1 = board.Items[i].ShapeTarget.X1;
+                }
+            }
+            return maxX1 - x0;
+        }
+
+        private static BBox ComputeDrawBox(List<AlignGroup> groups)
+        {
+            double minX = double.PositiveInfinity;
+            double minY = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity;
+            double maxY = double.NegativeInfinity;
+            for (int i = 0; i < groups.Count; i++)
+            {
+                BBox b = groups[i].BBox.Value;
+                if (b.X0 < minX) minX = b.X0;
+                if (b.Y0 < minY) minY = b.Y0;
+                if (b.X1 > maxX) maxX = b.X1;
+                if (b.Y1 > maxY) maxY = b.Y1;
+            }
+            return new BBox(minX, minY, maxX, maxY);
+        }
+
+        private static LayoutResult RunViaOrchestrate(
+            List<AlignGroup> groups,
+            Dictionary<string, List<Point2D>> vertices,
+            Dictionary<string, object> rawOpts)
+        {
+            ScanData scan = new ScanData();
+            scan.VerticesMap = vertices;
+            AlignPlan plan = new AlignPlan();
+            plan.Groups = groups;
+            plan.SelectedHandles = new List<string>();
+            for (int i = 0; i < groups.Count; i++)
+            {
+                AlignGroup g = groups[i];
+                for (int j = 0; j < g.Members.Count; j++)
+                {
+                    scan.Contours.Add(g.Members[j]);
+                    plan.SelectedHandles.Add(g.Members[j].Handle);
+                }
+                if (g.Text != null)
+                {
+                    scan.Texts.Add(g.Text);
+                }
+            }
+            return OrchestrateAndValidate.layout_selected(plan, scan, plan.SelectedHandles, rawOpts);
+        }
+
+        private static void TestCompactObbRotatesDiagonalStripAndLocksCurvedDiagonal()
+        {
+            LayoutOptions opts = MakeOptsMargins(2440.0, 1220.0, 15.0, 15.0, 15.0, 15.0, 15.0, OptionsAndPieces.PACK_MODE_COMPACT);
+            Dictionary<string, List<Point2D>> verts = new Dictionary<string, List<Point2D>>();
+            List<AlignGroup> groups = new List<AlignGroup>();
+            List<string> selected = new List<string>();
+            for (int i = 0; i < 4; i++)
+            {
+                string lbl = "S" + (i + 1).ToString(Inv);
+                string hnd = "HS" + (i + 1).ToString(Inv);
+                List<Point2D> pts = MakeRotatedRectPts(300.0 + i * 700.0, 300.0, 600.0, 80.0, 38.0);
+                groups.Add(MakePolygonGroup(lbl, hnd, pts, "AcDbPolyline", new List<double>(), verts));
+                selected.Add(hnd);
+            }
+            List<Point2D> curvedPts = MakeRotatedRectPts(3500.0, 300.0, 600.0, 80.0, 38.0);
+            List<double> curvedBulges = new List<double>(new double[] { 0.0, 0.05, 0.0, 0.0 });
+            AlignGroup curvedGroup = MakePolygonGroup("CS1", "HCS1", curvedPts, "AcDbPolyline", curvedBulges, verts);
+            List<AlignGroup> orientGroups = new List<AlignGroup>();
+            orientGroups.Add(groups[0]);
+            orientGroups.Add(curvedGroup);
+            List<string> orientSelected = new List<string>(new string[] { "HS1", "HCS1" });
+
+            LayoutCollected orientCol = OptionsAndPieces.collect_selected_pieces(
+                orientGroups, orientSelected, verts, opts.InnerW, opts.InnerH,
+                OptionsAndPieces.DEFAULT_LABEL_HEIGHT, null);
+            bool hasUprightVariant = false;
+            double minVariantW = double.PositiveInfinity;
+            int curvedVarCount = -1;
+            bool curvedLocked = false;
+            int straightVarCount = 0;
+            for (int i = 0; i < orientCol.Pieces.Count; i++)
+            {
+                LayoutPiece p = orientCol.Pieces[i];
+                p.Profile = ProfileAndFrontier._piece_profile(
+                    p, verts, OptionsAndPieces.PROFILE_STEP, false);
+                List<LayoutPiece> vars = PackingBoard._compact_orientations(
+                    p, verts, opts, OptionsAndPieces.PROFILE_STEP,
+                    new Dictionary<string, List<LayoutPiece>>());
+                if (p.Label == "S1")
+                {
+                    straightVarCount = vars.Count;
+                    for (int vi = 0; vi < vars.Count; vi++)
+                    {
+                        if (vars[vi].Width < minVariantW) minVariantW = vars[vi].Width;
+                        if (vars[vi].Width <= 115.0)
+                        {
+                            hasUprightVariant = true;
+                        }
+                    }
+                }
+                else if (p.Label == "CS1")
+                {
+                    curvedVarCount = vars.Count;
+                    curvedLocked = vars.Count == 1 &&
+                        Near(NormalizedAngleDeltaRad(vars[0].RotationAngle, p.RotationAngle), 0.0, 1.0e-6);
+                }
+            }
+
+            LayoutCollected col = OptionsAndPieces.collect_selected_pieces(
+                groups, selected, verts, opts.InnerW, opts.InnerH,
+                OptionsAndPieces.DEFAULT_LABEL_HEIGHT, null);
+            PackBoardsResult res = PackingStrategy._pack_boards(
+                col.Pieces, ComputeDrawBox(groups), opts, verts, null, true);
+            double usedW = res.Boards.Count > 0 ? BoardUsedWidth(res.Boards[0]) : double.PositiveInfinity;
+            double minGap = MinPairwisePolygonGap(res.Boards, verts);
+            bool packOk = res.Boards.Count == 1 && res.Items.Count == 4 && usedW < 500.0 && minGap >= opts.PieceGap - 0.5;
+            bool ok = hasUprightVariant && curvedLocked && packOk;
+            Check("compact_obb_rotates_diagonal_strip_and_locks_curved_diagonal", ok,
+                string.Format(Inv,
+                    "s1Vars={0} minVarW={1:F1} upright={2} curvedVars={3} curvedLocked={4} boards={5} items={6} usedW={7:F1} minGap={8:F2}",
+                    straightVarCount, minVariantW, hasUprightVariant, curvedVarCount, curvedLocked,
+                    res.Boards.Count, res.Items.Count, usedW,
+                    minGap == double.PositiveInfinity ? -1.0 : minGap));
+        }
+
+        private static void TestEnhancedYRefinementTightensShiftedStepNesting()
+        {
+            Dictionary<string, List<Point2D>> verts = new Dictionary<string, List<Point2D>>();
+            // Piece A: height 900, width 350, right recess at Y in [380, 560] (height 180, depth 180 -> x=170)
+            List<Point2D> ptsA = new List<Point2D>();
+            ptsA.Add(new Point2D(0.0, 0.0));
+            ptsA.Add(new Point2D(350.0, 0.0));
+            ptsA.Add(new Point2D(350.0, 380.0));
+            ptsA.Add(new Point2D(170.0, 380.0));
+            ptsA.Add(new Point2D(170.0, 560.0));
+            ptsA.Add(new Point2D(350.0, 560.0));
+            ptsA.Add(new Point2D(350.0, 900.0));
+            ptsA.Add(new Point2D(0.0, 900.0));
+            // Piece B: height 900, narrow body x in [160, 280] (width 120), left tongue at Y in [250, 380] (height 130, depth 160 -> x=0)
+            // Net recess height 180 >= tongue 130 + 2*gap(15) + 20 = 180. Ideal dy=155 (window [145,165]).
+            // Tightly nested total width: 350 + 15 + 120 = 485 mm. Unnested: 350 + 15 + 280 = 645 mm.
+            List<Point2D> ptsB = new List<Point2D>();
+            ptsB.Add(new Point2D(160.0 + 500.0, 0.0));
+            ptsB.Add(new Point2D(280.0 + 500.0, 0.0));
+            ptsB.Add(new Point2D(280.0 + 500.0, 900.0));
+            ptsB.Add(new Point2D(160.0 + 500.0, 900.0));
+            ptsB.Add(new Point2D(160.0 + 500.0, 380.0));
+            ptsB.Add(new Point2D(0.0 + 500.0, 380.0));
+            ptsB.Add(new Point2D(0.0 + 500.0, 250.0));
+            ptsB.Add(new Point2D(160.0 + 500.0, 250.0));
+
+            List<AlignGroup> groups = new List<AlignGroup>();
+            groups.Add(MakePolygonGroup("A1", "HA1", ptsA, "AcDbPolyline", new List<double>(), verts));
+            groups.Add(MakePolygonGroup("A2", "HA2", ptsB, "AcDbPolyline", new List<double>(), verts));
+            List<string> selected = new List<string>(new string[] { "HA1", "HA2" });
+            BBox drawBox = ComputeDrawBox(groups);
+
+            string[] modes = new string[]
+            {
+                OptionsAndPieces.PACK_MODE_TAIL_REORDER,
+                OptionsAndPieces.PACK_MODE_COMPACT
+            };
+            bool allOk = true;
+            string detail = "";
+            for (int mi = 0; mi < modes.Length; mi++)
+            {
+                LayoutOptions opts = MakeOptsMargins(2440.0, 1220.0, 15.0, 15.0, 15.0, 15.0, 15.0, modes[mi]);
+                LayoutCollected col = OptionsAndPieces.collect_selected_pieces(
+                    groups, selected, verts, opts.InnerW, opts.InnerH,
+                    OptionsAndPieces.DEFAULT_LABEL_HEIGHT, null);
+                PackBoardsResult res = PackingStrategy._pack_boards(
+                    col.Pieces, drawBox, opts, verts, null, true);
+                double usedW = res.Boards.Count > 0 ? BoardUsedWidth(res.Boards[0]) : double.PositiveInfinity;
+                double minGap = MinPairwisePolygonGap(res.Boards, verts);
+                bool modeOk = res.Boards.Count == 1 && res.Items.Count == 2 &&
+                    usedW < 490.0 && minGap >= opts.PieceGap - 0.5;
+                if (!modeOk) allOk = false;
+                if (detail.Length > 0) detail += " | ";
+                detail += string.Format(Inv, "{0}:boards={1},items={2},usedW={3:F1},minGap={4:F2}",
+                    modes[mi], res.Boards.Count, res.Items.Count, usedW,
+                    minGap == double.PositiveInfinity ? -1.0 : minGap);
+            }
+            Check("enhanced_y_refinement_tightens_shifted_step_nesting", allOk, detail);
+        }
+
+        private static void TestCompactFineStepTightensMultiArcStripsWithZeroGapViolation()
+        {
+            Dictionary<string, List<Point2D>> verts = new Dictionary<string, List<Point2D>>();
+            List<AlignGroup> groups = new List<AlignGroup>();
+            for (int i = 0; i < 12; i++)
+            {
+                string lbl = "ARC" + (i + 1).ToString(Inv);
+                string hnd = "HARC" + (i + 1).ToString(Inv);
+                groups.Add(MakeLongLeftArcGroup(lbl, hnd, i * 120.0, 0.0, 50.0, 1000.0, -8.0, true, verts));
+            }
+            Dictionary<string, object> rawOpts = MakeRawOptsMargins(
+                900.0, 1220.0, 15.0, 15.0, 15.0, 15.0, 15.0, OptionsAndPieces.PACK_MODE_COMPACT);
+            Dictionary<string, double> baseAngles = new Dictionary<string, double>();
+            LayoutOptions opts = OptionsAndPieces.normalize_options(rawOpts);
+            List<string> selected = new List<string>();
+            for (int i = 0; i < groups.Count; i++)
+            {
+                selected.Add(groups[i].Members[0].Handle);
+            }
+            LayoutCollected col = OptionsAndPieces.collect_selected_pieces(
+                groups, selected, verts, opts.InnerW, opts.InnerH,
+                OptionsAndPieces.DEFAULT_LABEL_HEIGHT, null);
+            for (int i = 0; i < col.Pieces.Count; i++)
+            {
+                baseAngles[col.Pieces[i].Label] = col.Pieces[i].RotationAngle;
+            }
+
+            LayoutResult res = RunViaOrchestrate(groups, verts, rawOpts);
+            double usedW = res.Boards.Count > 0 ? BoardUsedWidth(res.Boards[0]) : double.PositiveInfinity;
+            double minGap = MinPairwisePolygonGap(res.Boards, verts);
+            double maxDeltaDeg = 0.0;
+            bool leftOk = true;
+            for (int i = 0; i < res.Items.Count; i++)
+            {
+                BoardItem it = res.Items[i];
+                double dDeg = Math.Abs(NormalizedAngleDeltaRad(it.RotationAngle, baseAngles[it.Label])) * 180.0 / Math.PI;
+                if (dDeg > maxDeltaDeg) maxDeltaDeg = dDeg;
+                if (dDeg > 1.0) leftOk = false;
+            }
+            bool ok = res.Boards.Count == 1 && res.Items.Count == 12 &&
+                leftOk && minGap >= opts.PieceGap - 0.5 && usedW <= 799.0;
+            Check("compact_fine_step_tightens_multi_arc_strips_with_zero_gap_violation", ok,
+                string.Format(Inv,
+                    "boards={0} items={1} usedW={2:F1} minGap={3:F2} maxDeltaDeg={4:F1} leftOk={5}",
+                    res.Boards.Count, res.Items.Count, usedW,
+                    minGap == double.PositiveInfinity ? -1.0 : minGap, maxDeltaDeg, leftOk));
+        }
+
+        private static void TestCompactConcavityAndWasteScoringFillsUChannel()
+        {
+            LayoutOptions opts = MakeOptsMargins(2440.0, 1220.0, 15.0, 15.0, 15.0, 15.0, 15.0, OptionsAndPieces.PACK_MODE_COMPACT);
+            Dictionary<string, List<Point2D>> verts = new Dictionary<string, List<Point2D>>();
+            List<AlignGroup> groups = new List<AlignGroup>();
+            List<string> selected = new List<string>();
+            // U/C-channel opening right: 420x1000, flange/spine thickness 100 -> cavity 320x800
+            List<Point2D> uPts = new List<Point2D>();
+            uPts.Add(new Point2D(0.0, 0.0));
+            uPts.Add(new Point2D(420.0, 0.0));
+            uPts.Add(new Point2D(420.0, 100.0));
+            uPts.Add(new Point2D(100.0, 100.0));
+            uPts.Add(new Point2D(100.0, 900.0));
+            uPts.Add(new Point2D(420.0, 900.0));
+            uPts.Add(new Point2D(420.0, 1000.0));
+            uPts.Add(new Point2D(0.0, 1000.0));
+            groups.Add(MakePolygonGroup("U1", "HU1", uPts, "AcDbPolyline", new List<double>(), verts));
+            selected.Add("HU1");
+            for (int i = 0; i < 3; i++)
+            {
+                string lbl = "B" + (i + 1).ToString(Inv);
+                string hnd = "HB" + (i + 1).ToString(Inv);
+                groups.Add(MakeRectGroup(lbl, hnd, 600.0 + i * 260.0, 0.0, 200.0, 200.0, verts));
+                selected.Add(hnd);
+            }
+            LayoutCollected col = OptionsAndPieces.collect_selected_pieces(
+                groups, selected, verts, opts.InnerW, opts.InnerH,
+                OptionsAndPieces.DEFAULT_LABEL_HEIGHT, null);
+            PackBoardsResult res = PackingStrategy._pack_boards(
+                col.Pieces, ComputeDrawBox(groups), opts, verts, null, true);
+            double usedW = res.Boards.Count > 0 ? BoardUsedWidth(res.Boards[0]) : double.PositiveInfinity;
+            double minGap = MinPairwisePolygonGap(res.Boards, verts);
+            bool ok = res.Boards.Count == 1 && res.Items.Count == 4 &&
+                usedW <= 440.0 && minGap >= opts.PieceGap - 0.5;
+            Check("compact_concavity_and_waste_scoring_fills_u_channel", ok,
+                string.Format(Inv, "boards={0} items={1} usedW={2:F1} minGap={3:F2}",
+                    res.Boards.Count, res.Items.Count, usedW,
+                    minGap == double.PositiveInfinity ? -1.0 : minGap));
+        }
+
+        private static void TestCompactOverflowPromotionAndAreaThresholdMergesBoards()
+        {
+            // Inner board 1150 x 1190 (area = 1,368,500), gap = 15.
+            // Optimal 1-board packing:
+            //   Col 1 (width 550): 550x600 + gap(15) + 550x560 = 1175 <= 1190
+            //   Col 2 (width 550): 550x580 + gap(15) + L-piece(550x570, arm 120, area 120000) with 400x400 inside cavity
+            //   Total width = 550 + 15 + 550 = 1115 <= 1150
+            //   Total actual area = 330000 + 308000 + 319000 + 120000 + 160000 = 1,237,000 (90.4% <= 92%).
+            LayoutOptions opts = MakeOptsMargins(1180.0, 1220.0, 15.0, 15.0, 15.0, 15.0, 15.0, OptionsAndPieces.PACK_MODE_COMPACT);
+            Dictionary<string, List<Point2D>> verts = new Dictionary<string, List<Point2D>>();
+            List<AlignGroup> groups = new List<AlignGroup>();
+            List<string> selected = new List<string>();
+            groups.Add(MakeRectGroup("P1", "HP1", 0.0, 0.0, 600.0, 550.0, verts));
+            selected.Add("HP1");
+            groups.Add(MakeRectGroup("P2", "HP2", 700.0, 0.0, 580.0, 550.0, verts));
+            selected.Add("HP2");
+            groups.Add(MakeRectGroup("P3", "HP3", 1400.0, 0.0, 560.0, 550.0, verts));
+            selected.Add("HP3");
+            groups.Add(MakeStraightLGroup("P4", "HP4", 2100.0, 0.0, 550.0, 570.0, 120.0, verts));
+            selected.Add("HP4");
+            groups.Add(MakeRectGroup("P5", "HP5", 2800.0, 0.0, 400.0, 400.0, verts));
+            selected.Add("HP5");
+
+            LayoutCollected col = OptionsAndPieces.collect_selected_pieces(
+                groups, selected, verts, opts.InnerW, opts.InnerH,
+                OptionsAndPieces.DEFAULT_LABEL_HEIGHT, null);
+            PackBoardsResult res = PackingStrategy._pack_boards(
+                col.Pieces, ComputeDrawBox(groups), opts, verts, null, true);
+            double usedW = res.Boards.Count > 0 ? BoardUsedWidth(res.Boards[0]) : double.PositiveInfinity;
+            double minGap = MinPairwisePolygonGap(res.Boards, verts);
+            bool ok = res.Boards.Count == 1 && res.Items.Count == 5 && minGap >= opts.PieceGap - 0.5;
+            Check("compact_overflow_promotion_and_area_threshold_merges_boards", ok,
+                string.Format(Inv, "boards={0} items={1} usedW={2:F1} minGap={3:F2}",
+                    res.Boards.Count, res.Items.Count, usedW,
+                    minGap == double.PositiveInfinity ? -1.0 : minGap));
+        }
+
+        private static void TestTailReorderThreeToTwoAndZeroExpansionBackfill()
+        {
+            // Inner board 1000 x 1000, gap = 15.
+            // Sequential label order: A1(450x900) -> B1, A2(600x900) -> B2, A3(450x900) -> B3, A4(arc 180+30 x 900) -> B3.
+            // Optimal 2-board packing: [A2(600), A4(210)] = 825 <= 1000, [A1(450), A3(450)] = 915 <= 1000.
+            LayoutOptions opts = MakeOptsMargins(1030.0, 1030.0, 15.0, 15.0, 15.0, 15.0, 15.0, OptionsAndPieces.PACK_MODE_TAIL_REORDER);
+            Dictionary<string, List<Point2D>> verts = new Dictionary<string, List<Point2D>>();
+            List<AlignGroup> groups = new List<AlignGroup>();
+            List<string> selected = new List<string>();
+            groups.Add(MakeRectGroup("A1", "HA1", 0.0, 0.0, 450.0, 900.0, verts));
+            selected.Add("HA1");
+            groups.Add(MakeRectGroup("A2", "HA2", 600.0, 0.0, 600.0, 900.0, verts));
+            selected.Add("HA2");
+            groups.Add(MakeRectGroup("A3", "HA3", 1300.0, 0.0, 450.0, 900.0, verts));
+            selected.Add("HA3");
+            groups.Add(MakeLongLeftArcGroup("A4", "HA4", 1900.0, 0.0, 180.0, 900.0, -30.0, true, verts));
+            selected.Add("HA4");
+
+            LayoutCollected col = OptionsAndPieces.collect_selected_pieces(
+                groups, selected, verts, opts.InnerW, opts.InnerH,
+                OptionsAndPieces.DEFAULT_LABEL_HEIGHT, null);
+            Dictionary<string, double> baseAngles = new Dictionary<string, double>();
+            for (int i = 0; i < col.Pieces.Count; i++)
+            {
+                baseAngles[col.Pieces[i].Label] = col.Pieces[i].RotationAngle;
+            }
+            PackBoardsResult res = PackingStrategy._pack_boards(
+                col.Pieces, ComputeDrawBox(groups), opts, verts, null, true);
+            double minGap = MinPairwisePolygonGap(res.Boards, verts);
+            double arcDeltaDeg = 0.0;
+            double arcScore = double.NegativeInfinity;
+            bool arcOk = false;
+            for (int i = 0; i < res.Items.Count; i++)
+            {
+                BoardItem it = res.Items[i];
+                if (it.Label == "A4")
+                {
+                    arcDeltaDeg = Math.Abs(NormalizedAngleDeltaRad(it.RotationAngle, baseAngles["A4"])) * 180.0 / Math.PI;
+                    arcScore = OptionsAndPieces._bend_score_at(it.Members, verts, it.RotationPoint, it.RotationAngle);
+                    arcOk = arcDeltaDeg <= 1.0 && arcScore <= DeviationAndRotation.ARC_BEND_EPS;
+                }
+            }
+            bool ok = res.Boards.Count <= 2 && res.Items.Count == 4 &&
+                arcOk && minGap >= opts.PieceGap - 0.5;
+            Check("tail_reorder_three_to_two_and_zero_expansion_backfill", ok,
+                string.Format(Inv,
+                    "boards={0} items={1} minGap={2:F2} arcDeltaDeg={3:F1} arcScore={4:F4} arcOk={5}",
+                    res.Boards.Count, res.Items.Count,
+                    minGap == double.PositiveInfinity ? -1.0 : minGap,
+                    arcDeltaDeg, arcScore, arcOk));
         }
     }
 }

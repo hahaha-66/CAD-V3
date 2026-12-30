@@ -11,6 +11,8 @@ namespace PureCS.Core.Layout
         // V2 Source: src/core/layout/options_and_pieces.py:95-131 (layout constants)
         public const double PROFILE_STEP = 1.5;
         public const double PROFILE_SAFETY = 0.75;
+        public const double COMPACT_PROFILE_STEP = 1.0;
+        public const double COMPACT_PROFILE_SAFETY = 0.5;
         public const int PROFILE_TRIALS = 16;
         public const double EPS = 1.0e-6;
 
@@ -41,7 +43,8 @@ namespace PureCS.Core.Layout
         // V2 Source: src/core/layout/profile_and_frontier.py:19-27 (_profile_clearance)
         public static double _profile_clearance(
             double pieceGap,
-            double extraSafety)
+            double extraSafety,
+            double safetyCap)
         {
             double gap = pieceGap == 0.0 ? 0.0 : pieceGap;
             double extraValue = extraSafety == 0.0 ? 0.0 : extraSafety;
@@ -54,7 +57,16 @@ namespace PureCS.Core.Layout
             {
                 return extra;
             }
-            return gap + Math.Min(PROFILE_SAFETY, gap) + extra;
+            double cap = Math.Max(0.0, safetyCap);
+            return gap + Math.Min(cap, gap) + extra;
+        }
+
+        // V2 Source: src/core/layout/profile_and_frontier.py:19-27 (_profile_clearance)
+        public static double _profile_clearance(
+            double pieceGap,
+            double extraSafety)
+        {
+            return _profile_clearance(pieceGap, extraSafety, PROFILE_SAFETY);
         }
 
         // V2 Source: src/core/layout/profile_and_frontier.py:19-27 (_profile_clearance)
@@ -1005,13 +1017,11 @@ namespace PureCS.Core.Layout
         }
 
         private static List<int> StoreBaseCandidateCache(
-            BaseCandidateKey key,
-            List<int> result)
+            BaseCandidateKey key, List<int> result)
         {
             lock (_BASE_CANDIDATE_CACHE_LOCK)
             {
-                if (_BASE_CANDIDATE_CACHE.Count >=
-                    _BASE_CANDIDATE_CACHE_LIMIT)
+                if (_BASE_CANDIDATE_CACHE.Count >= _BASE_CANDIDATE_CACHE_LIMIT)
                 {
                     _BASE_CANDIDATE_CACHE.Clear();
                 }
@@ -1040,10 +1050,7 @@ namespace PureCS.Core.Layout
             }
             if (maxBase <= trials)
             {
-                for (int index = 0; index <= maxBase; index++)
-                {
-                    result.Add(index);
-                }
+                for (int index = 0; index <= maxBase; index++) result.Add(index);
                 return StoreBaseCandidateCache(key, result);
             }
             Dictionary<int, bool> values = new Dictionary<int, bool>();
@@ -1052,8 +1059,7 @@ namespace PureCS.Core.Layout
             for (int index = 1; index < trials; index++)
             {
                 int rounded = (int)Math.Round(
-                    (double)(maxBase * index) / (double)trials,
-                    MidpointRounding.ToEven);
+                    (double)(maxBase * index) / (double)trials, MidpointRounding.ToEven);
                 values[rounded] = true;
             }
             List<int> sorted = new List<int>(values.Keys);
@@ -1069,19 +1075,14 @@ namespace PureCS.Core.Layout
 
         // V2 Source: src/core/layout/profile_and_frontier.py:494-503 (_cache_put_bounded)
         public static void _cache_put_bounded<TKey, TValue>(
-            OrderedCache<TKey, TValue> cache,
-            TKey key,
-            TValue value)
+            OrderedCache<TKey, TValue> cache, TKey key, TValue value)
         {
             _cache_put_bounded(cache, key, value, _PROFILE_SUBCACHE_LIMIT);
         }
 
         // V2 Source: src/core/layout/profile_and_frontier.py:494-503 (_cache_put_bounded)
         public static void _cache_put_bounded<TKey, TValue>(
-            OrderedCache<TKey, TValue> cache,
-            TKey key,
-            TValue value,
-            int limit)
+            OrderedCache<TKey, TValue> cache, TKey key, TValue value, int limit)
         {
             cache.Set(key, value);
             cache.MoveToEnd(key);

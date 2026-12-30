@@ -625,10 +625,21 @@ namespace PureCS.Core.Layout
                         {
                             continue;
                         }
+                        double gapStep = OptionsAndPieces.PROFILE_STEP;
+                        if (board != null && board.Step.HasValue &&
+                            board.Step.Value > ProfileAndFrontier.EPS)
+                        {
+                            gapStep = board.Step.Value;
+                        }
+                        else if (first != null && first.Profile != null &&
+                            first.Profile.Step > ProfileAndFrontier.EPS)
+                        {
+                            gapStep = first.Profile.Step;
+                        }
                         double? outlineGap = _outline_min_gap(
                             first,
                             second,
-                            OptionsAndPieces.PROFILE_STEP,
+                            gapStep,
                             pieceGap,
                             thr.ZeroGapMode ? thr.OverlapTol : thr.Threshold);
                         if (outlineGap.HasValue)

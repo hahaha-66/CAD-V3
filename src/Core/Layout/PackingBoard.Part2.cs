@@ -415,6 +415,7 @@ namespace PureCS.Core.Layout
                 };
             }
             bool useFailedCache = true;
+            bool enhanced = !strictOrder;
             Dictionary<string, int> remainingSourceCounts =
                 new Dictionary<string, int>();
             for (int index = 0; index < remaining.Count; index++)
@@ -523,6 +524,7 @@ namespace PureCS.Core.Layout
                     PlacementSpot bestVarSpot = null;
                     LayoutPiece bestVar = null;
                     SpotScore bestVarScore = null;
+                    double bestVarWaste = 0.0;
                     for (int variantIndex = 0;
                         variantIndex < variants.Count;
                         variantIndex++)
@@ -531,7 +533,7 @@ namespace PureCS.Core.Layout
                             variants[variantIndex];
                         PlacementSpot spot =
                             PlacementAndDilation._place_on_board(
-                                board, variant, options, 0.0);
+                                board, variant, options, 0.0, enhanced);
                         if (spot == null)
                         {
                             continue;
@@ -539,12 +541,60 @@ namespace PureCS.Core.Layout
                         SpotScore vScore =
                             _variant_spot_score(
                                 board, variant, spot);
-                        if (bestVarScore == null ||
-                            vScore.CompareTo(bestVarScore) < 0)
+                        if (bestVarScore == null)
                         {
                             bestVarScore = vScore;
                             bestVarSpot = spot;
                             bestVar = variant;
+                            if (enhanced)
+                            {
+                                bestVarWaste =
+                                    CompactLayoutHeuristics
+                                    .EstimateFrontierWasteDelta(
+                                        board, variant, spot);
+                            }
+                        }
+                        else
+                        {
+                            bool takeVariant = false;
+                            double vWaste = 0.0;
+                            bool vWasteComputed = false;
+                            if (enhanced &&
+                                Math.Abs(vScore.DeltaUsed -
+                                    bestVarScore.DeltaUsed) <= 0.25)
+                            {
+                                vWaste = CompactLayoutHeuristics
+                                    .EstimateFrontierWasteDelta(
+                                        board, variant, spot);
+                                vWasteComputed = true;
+                                if (vWaste < bestVarWaste - 25.0)
+                                {
+                                    takeVariant = true;
+                                }
+                                else if (Math.Abs(vWaste - bestVarWaste) <= 25.0 &&
+                                    vScore.CompareTo(bestVarScore) < 0)
+                                {
+                                    takeVariant = true;
+                                }
+                            }
+                            else if (vScore.CompareTo(bestVarScore) < 0)
+                            {
+                                takeVariant = true;
+                            }
+                            if (takeVariant)
+                            {
+                                bestVarScore = vScore;
+                                bestVarSpot = spot;
+                                bestVar = variant;
+                                if (enhanced)
+                                {
+                                    bestVarWaste = vWasteComputed
+                                        ? vWaste
+                                        : CompactLayoutHeuristics
+                                            .EstimateFrontierWasteDelta(
+                                                board, variant, spot);
+                                }
+                            }
                         }
                     }
                     if (bestVarSpot == null)
@@ -580,6 +630,22 @@ namespace PureCS.Core.Layout
                             bestVar.Height, 1));
                         rank.Add(-RoundEven(
                             bestVar.Width, 1));
+                        rank.Add(index);
+                    }
+                    else if (enhanced)
+                    {
+                        double zeroExpand =
+                            bestVarScore.DeltaUsed <= ProfileAndFrontier.EPS
+                                ? 0.0
+                                : 1.0;
+                        rank.Add(zeroExpand);
+                        rank.Add(RoundEven(
+                            bestVarSpot.X, 2));
+                        rank.Add(bestVarScore.DeltaUsed);
+                        rank.Add(RoundEven(
+                            bestVarWaste / 10.0, 0));
+                        rank.Add(-bestVar.Height);
+                        rank.Add(-bestVar.Width);
                         rank.Add(index);
                     }
                     else
