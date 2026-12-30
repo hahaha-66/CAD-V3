@@ -1,4 +1,4 @@
-# DESIGN.md — CAD插件 PureCS（V3.0.3，已封版正式版）UI 设计系统规范
+# DESIGN.md — CAD插件 PureCS（V3.0.4，开发联调中 / 未封版）UI 设计系统规范
 
 > 本文件定义 V3.0.3（开发联调中 / 未封版） **四层立体色阶双主题设计系统**（浅色 **Cool Slate Studio**、暗色 **Deep Graphite Studio**），并针对 **Windows XP SP3 + `.NET Framework 2.0` + WinForms** 约束渲染、字体与交互边界。
 

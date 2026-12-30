@@ -170,9 +170,9 @@ namespace PureCS.Contracts
         public const string LAYOUT_PACK_MODE_DEFAULT = LAYOUT_PACK_MODE_BOX_SELECT_ORDER;
         public static readonly StringPair[] LAYOUT_PACK_MODES = new StringPair[]
         {
-            new StringPair(LAYOUT_PACK_MODE_BOX_SELECT_ORDER, "按编号顺序排版（默认，尾板不自动拼合）"),
-            new StringPair(LAYOUT_PACK_MODE_TAIL_REORDER, "板尾智能重排（按原图顺序，板尾自动拼合）"),
-            new StringPair(LAYOUT_PACK_MODE_COMPACT, "紧凑优先（全局优先填补空腔，省板材）"),
+            new StringPair(LAYOUT_PACK_MODE_BOX_SELECT_ORDER, "按编号顺序排版（默认，图形统一朝左，尾板不拼合）"),
+            new StringPair(LAYOUT_PACK_MODE_TAIL_REORDER, "板尾智能重排（图形统一朝左，尾板自动拼合）"),
+            new StringPair(LAYOUT_PACK_MODE_COMPACT, "紧凑优先（图形统一朝左，全局填缝省板材）"),
         };
         public static readonly Dictionary<string, string> LAYOUT_PACK_MODE_LABELS;
 

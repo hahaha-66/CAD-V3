@@ -26,7 +26,7 @@
                              "dll_sha256":  "35E821301F751F7E93C66175D9044D228345F4232B99B2AA57A95536E0D1566E",
                              "dll_size":  995328
                          },
-    "executable_version":  "3.0.3.0",
+    "executable_version":  "3.0.4.0",
     "formal_release_reference":  {
                                      "directory":  "dist/CAD插件_V3.0.3_正式版_20261230",
                                      "exe":  "dist/CAD插件_V3.0.3_正式版_20261230/CAD插件_V3.0.3_正式版_20261230.exe",
@@ -47,13 +47,13 @@
                                    "built_at_utc":  "2026-12-29T18:23:05Z"
                                },
     "generated_date":  "2026-12-30",
-    "jdpaint_module_version":  "3.0.3",
+    "jdpaint_module_version":  "3.0.4",
     "package_kind":  "purecs_single_exe_portable",
     "product":  "CAD插件",
-    "product_version":  "3.0.3",
-    "product_version_label":  "V3.0.3",
-    "release_status":  "released",
-    "release_status_label":  "已封版正式版",
+    "product_version":  "3.0.4",
+    "product_version_label":  "V3.0.4",
+    "release_status":  "unreleased_dev",
+    "release_status_label":  "开发联调中 / 未封版",
     "runtime":  {
                     "architecture":  "x86",
                     "framework":  ".NET Framework 2.0",

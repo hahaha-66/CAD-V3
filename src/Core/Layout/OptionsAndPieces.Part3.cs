@@ -56,15 +56,41 @@ namespace PureCS.Core.Layout
             double innerW,
             double innerH)
         {
+            int maxDeg = innerW > innerH + EPS
+                ? 89
+                : (int)Math.Round(
+                    TILT_LIMIT * 180.0 / Math.PI,
+                    MidpointRounding.ToEven);
+            FitRotationResult bestAnyFit;
+            return _tilted_fit_range(
+                members,
+                vertices,
+                center,
+                baseAngle,
+                innerW,
+                innerH,
+                1,
+                maxDeg,
+                false,
+                out bestAnyFit);
+        }
+
+        private static FitRotationResult _tilted_fit_range(
+            IList<ScanContour> members,
+            Dictionary<string, List<Point2D>> vertices,
+            Point2D center,
+            double baseAngle,
+            double innerW,
+            double innerH,
+            int minDeg,
+            int maxDeg,
+            bool requireLeftFacing,
+            out FitRotationResult bestAnyFit)
+        {
             List<RotationCheck> checkedValues =
                 new List<RotationCheck>();
-            FitRotationResult bestAnyFit = null;
-            double maxDeg = innerW > innerH + EPS
-                ? 89.0
-                : TILT_LIMIT * 180.0 / Math.PI;
-            int trials = (int)Math.Ceiling(
-                (maxDeg * Math.PI / 180.0) / TILT_STEP);
-            for (int stepIndex = 1; stepIndex <= trials; stepIndex++)
+            bestAnyFit = null;
+            for (int stepIndex = minDeg; stepIndex <= maxDeg; stepIndex++)
             {
                 double offset = stepIndex * TILT_STEP;
                 for (int directionIndex = 0;
@@ -177,7 +203,7 @@ namespace PureCS.Core.Layout
                     return fitEntry;
                 }
             }
-            if (bestAnyFit != null)
+            if (!requireLeftFacing && bestAnyFit != null)
             {
                 return bestAnyFit;
             }
@@ -190,6 +216,99 @@ namespace PureCS.Core.Layout
             none.BendScore = 0.0;
             none.Checked = checkedValues;
             return none;
+        }
+
+        private static void AppendChecked(
+            List<RotationCheck> target,
+            List<RotationCheck> source)
+        {
+            if (source == null)
+            {
+                return;
+            }
+            for (int index = 0; index < source.Count; index++)
+            {
+                target.Add(source[index]);
+            }
+        }
+
+        private static FitRotationResult TryFixedAngle(
+            IList<ScanContour> members,
+            Dictionary<string, List<Point2D>> vertices,
+            Point2D center,
+            double angle,
+            string reason,
+            double innerW,
+            double innerH,
+            double? longAngle,
+            double bendScore,
+            Dictionary<string, bool> seen,
+            List<RotationCheck> checkedValues)
+        {
+            double normalized = AlignMath.PyMod(
+                angle + Math.PI,
+                2.0 * Math.PI) - Math.PI;
+            double keyValue = Math.Round(
+                normalized, 9, MidpointRounding.ToEven);
+            string key = keyValue.ToString(
+                "R", CultureInfo.InvariantCulture);
+            if (seen.ContainsKey(key))
+            {
+                return null;
+            }
+            seen[key] = true;
+            BBox? box = _rotated_size(
+                members, vertices, center, angle);
+            if (!box.HasValue)
+            {
+                return null;
+            }
+            Size2D size = _box_size(box.Value);
+            double width = size.Width;
+            double height = size.Height;
+            bool fits = width <= innerW + EPS &&
+                height <= innerH + EPS &&
+                width > EPS &&
+                height > EPS;
+            RotationCheck entry = new RotationCheck();
+            entry.Angle = angle;
+            entry.Reason = reason;
+            entry.Box = box.Value;
+            entry.Width = width;
+            entry.Height = height;
+            entry.Fits = fits;
+            checkedValues.Add(entry);
+            if (!fits)
+            {
+                return null;
+            }
+            FitRotationResult result = new FitRotationResult();
+            result.Angle = angle;
+            result.Reason = reason;
+            result.Box = box;
+            result.Width = width;
+            result.Height = height;
+            result.LongAngle = longAngle;
+            result.BendScore = bendScore;
+            result.Checked = checkedValues;
+            return result;
+        }
+
+        private static FitRotationResult WrapTiltFitResult(
+            FitRotationResult fit,
+            double? longAngle,
+            List<RotationCheck> checkedValues)
+        {
+            FitRotationResult result = new FitRotationResult();
+            result.Angle = fit.Angle;
+            result.Reason = fit.Reason;
+            result.Box = fit.Box;
+            result.Width = fit.Width;
+            result.Height = fit.Height;
+            result.LongAngle = longAngle;
+            result.BendScore = fit.BendScore;
+            result.Checked = new List<RotationCheck>(checkedValues);
+            return result;
         }
 
         // V2 Source: src/core/layout/options_and_pieces.py:559-633 (_fit_rotation)
@@ -243,127 +362,114 @@ namespace PureCS.Core.Layout
                 longAngle = null;
                 bendScore = 0.0;
             }
-            double[] candidateAngles = new double[]
-            {
-                baseAngle,
-                baseAngle - Math.PI / 2.0,
-                baseAngle + Math.PI / 2.0
-            };
-            string[] candidateReasons = new string[]
-            {
-                "竖直，长边垂直于 X 轴",
-                "顺时针旋转 90° 适配板宽",
-                "逆时针旋转 90° 适配板宽"
-            };
             Dictionary<string, bool> seen =
                 new Dictionary<string, bool>();
             List<RotationCheck> checkedValues =
                 new List<RotationCheck>();
-            for (int index = 0; index < candidateAngles.Length; index++)
+
+            // 顺位 1：竖直朝左放入即返回
+            FitRotationResult vertical = TryFixedAngle(
+                members,
+                vertices,
+                center,
+                baseAngle,
+                "竖直，长边垂直于 X 轴",
+                innerW,
+                innerH,
+                longAngle,
+                bendScore,
+                seen,
+                checkedValues);
+            if (vertical != null)
             {
-                double angle = candidateAngles[index];
-                double normalized = AlignMath.PyMod(
-                    angle + Math.PI,
-                    2.0 * Math.PI) - Math.PI;
-                double keyValue = Math.Round(
-                    normalized, 9, MidpointRounding.ToEven);
-                string key = keyValue.ToString(
-                    "R", CultureInfo.InvariantCulture);
-                if (seen.ContainsKey(key))
-                {
-                    continue;
-                }
-                seen[key] = true;
-                BBox? box = _rotated_size(
-                    members, vertices, center, angle);
-                if (!box.HasValue)
-                {
-                    continue;
-                }
-                Size2D size = _box_size(box.Value);
-                double width = size.Width;
-                double height = size.Height;
-                bool fits = width <= innerW + EPS &&
-                    height <= innerH + EPS &&
-                    width > EPS &&
-                    height > EPS;
-                RotationCheck entry = new RotationCheck();
-                entry.Angle = angle;
-                entry.Reason = candidateReasons[index];
-                entry.Box = box.Value;
-                entry.Width = width;
-                entry.Height = height;
-                entry.Fits = fits;
-                checkedValues.Add(entry);
-                if (fits)
-                {
-                    FitRotationResult result =
-                        new FitRotationResult();
-                    result.Angle = angle;
-                    result.Reason = candidateReasons[index];
-                    result.Box = box;
-                    result.Width = width;
-                    result.Height = height;
-                    result.LongAngle = longAngle;
-                    result.BendScore = bendScore;
-                    result.Checked = checkedValues;
-                    return result;
-                }
+                return vertical;
             }
-            FitRotationResult tilted = _tilted_fit(
+
+            // 顺位 2：1°~45° 倾斜保左凸优先
+            int lowMaxDeg = (int)Math.Round(
+                TILT_LIMIT * 180.0 / Math.PI,
+                MidpointRounding.ToEven);
+            FitRotationResult bestLowTiltAny;
+            FitRotationResult tiltedLow = _tilted_fit_range(
                 members,
                 vertices,
                 center,
                 baseAngle,
                 innerW,
-                innerH);
-            if (tilted.Angle.HasValue)
+                innerH,
+                1,
+                lowMaxDeg,
+                true,
+                out bestLowTiltAny);
+            AppendChecked(checkedValues, tiltedLow.Checked);
+            if (tiltedLow.Angle.HasValue)
             {
-                FitRotationResult result = new FitRotationResult();
-                result.Angle = tilted.Angle;
-                result.Reason = tilted.Reason;
-                result.Box = tilted.Box;
-                result.Width = tilted.Width;
-                result.Height = tilted.Height;
-                result.LongAngle = longAngle;
-                result.BendScore = tilted.BendScore;
-                result.Checked = new List<RotationCheck>();
-                for (int index = 0;
-                    index < checkedValues.Count;
-                    index++)
-                {
-                    result.Checked.Add(checkedValues[index]);
-                }
-                for (int index = 0;
-                    index < tilted.Checked.Count;
-                    index++)
-                {
-                    result.Checked.Add(tilted.Checked[index]);
-                }
-                return result;
+                return WrapTiltFitResult(
+                    tiltedLow, longAngle, checkedValues);
             }
+
+            // 顺位 3：顺时针旋转 90° 横放兜底（凸起统一朝上，不尝试逆时针 +90°）
+            FitRotationResult cw90 = TryFixedAngle(
+                members,
+                vertices,
+                center,
+                baseAngle - Math.PI / 2.0,
+                "顺时针旋转 90° 适配板宽（凸起朝上）",
+                innerW,
+                innerH,
+                longAngle,
+                bendScore,
+                seen,
+                checkedValues);
+            if (cw90 != null)
+            {
+                return cw90;
+            }
+
+            // 顺位 4：宽大于高时，尝试 46°~89° 大角度倾斜兜底
+            FitRotationResult bestHighTiltAny = null;
+            if (innerW > innerH + EPS && lowMaxDeg < 89)
+            {
+                FitRotationResult tiltedHigh = _tilted_fit_range(
+                    members,
+                    vertices,
+                    center,
+                    baseAngle,
+                    innerW,
+                    innerH,
+                    lowMaxDeg + 1,
+                    89,
+                    true,
+                    out bestHighTiltAny);
+                AppendChecked(checkedValues, tiltedHigh.Checked);
+                if (tiltedHigh.Angle.HasValue)
+                {
+                    return WrapTiltFitResult(
+                        tiltedHigh, longAngle, checkedValues);
+                }
+            }
+
+            // 顺位 5：无左凸解时回退已记录的可放倾斜解
+            if (bestLowTiltAny != null)
+            {
+                return WrapTiltFitResult(
+                    bestLowTiltAny, longAngle, checkedValues);
+            }
+            if (bestHighTiltAny != null)
+            {
+                return WrapTiltFitResult(
+                    bestHighTiltAny, longAngle, checkedValues);
+            }
+
             FitRotationResult none = new FitRotationResult();
             none.Angle = null;
-            none.Reason = "竖直、旋转 90° 及最小倾角都放不进板材内区";
+            none.Reason = "竖直、倾斜 1°~45°、顺时针旋转 90° 及大角度倾斜都放不进板材内区";
             none.Box = null;
             none.Width = 0.0;
             none.Height = 0.0;
             none.LongAngle = longAngle;
             none.BendScore = bendScore;
-            none.Checked = new List<RotationCheck>();
-            for (int index = 0; index < checkedValues.Count; index++)
-            {
-                none.Checked.Add(checkedValues[index]);
-            }
-            if (tilted.Checked != null)
-            {
-                for (int index = 0;
-                    index < tilted.Checked.Count;
-                    index++)
-                {
-                    none.Checked.Add(tilted.Checked[index]);
-                }
-            }
+            none.Checked = checkedValues;
             return none;
         }
 

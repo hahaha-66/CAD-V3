@@ -30,6 +30,12 @@ namespace PureCS.Tools.LayoutPart2Unit
                 TestPackStrictLabelOrderPreserved();
                 TestPackEmptyInput();
                 TestSyntheticGroupsForUnlabeled();
+                TestCompactOrientationsLocksNonrectAndKeepsRectRotatable();
+                TestCompactOrientationsLocksRectWithMicroArcBend();
+                TestAllThreeModesKeepCurvedPiecesLeftFacing();
+                TestFitRotationOversizeHeightPrefersTiltLeftFacingBeforeHorizontal();
+                TestFitRotationVeryTallPieceFallsBackToClockwise90Upward();
+                TestFitRotationExtremeDiagonalPieceFallsBackToHighTilt();
             }
             catch (Exception ex)
             {
@@ -463,6 +469,368 @@ namespace PureCS.Tools.LayoutPart2Unit
             Check("synthetic_groups_for_unlabeled", ok,
                 string.Format(Inv, "synth_count={0} synthetic_text={1}",
                     synth.Count, synthText != null && synthText.Synthetic));
+        }
+
+        private static AlignGroup MakeBowedGroup(
+            string label,
+            string handle,
+            double x0,
+            double y0,
+            double w,
+            double h,
+            double bowX,
+            Dictionary<string, List<Point2D>> vertices)
+        {
+            int segs = 16;
+            List<Point2D> pts = new List<Point2D>();
+            double minX = double.PositiveInfinity;
+            double minY = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity;
+            double maxY = double.NegativeInfinity;
+
+            for (int i = 0; i <= segs; i++)
+            {
+                double t = (double)i / (double)segs;
+                double x = x0 + w + bowX * Math.Sin(Math.PI * t);
+                double y = y0 + h * t;
+                pts.Add(new Point2D(x, y));
+                if (x < minX) minX = x;
+                if (y < minY) minY = y;
+                if (x > maxX) maxX = x;
+                if (y > maxY) maxY = y;
+            }
+            for (int i = segs; i >= 0; i--)
+            {
+                double t = (double)i / (double)segs;
+                double x = x0 + bowX * Math.Sin(Math.PI * t);
+                double y = y0 + h * t;
+                pts.Add(new Point2D(x, y));
+                if (x < minX) minX = x;
+                if (y < minY) minY = y;
+                if (x > maxX) maxX = x;
+                if (y > maxY) maxY = y;
+            }
+
+            ScanContour c = new ScanContour();
+            c.Handle = handle;
+            c.EType = "AcDbPolyline";
+            c.Layer = "0";
+            c.Closed = true;
+            c.Flags = 1;
+            c.Area = w * h;
+            c.Length = 2.0 * (w + h);
+            c.LL = new Point2D(minX, minY);
+            c.UR = new Point2D(maxX, maxY);
+            c.Bulges = new List<double>();
+            vertices[handle] = pts;
+
+            AlignGroup g = new AlignGroup();
+            g.Label = label;
+            g.BBox = new BBox(minX, minY, maxX, maxY);
+            g.Members = new List<ScanContour>();
+            g.Members.Add(c);
+            g.Anchor = c;
+
+            ScanText tText = new ScanText();
+            tText.Handle = "T_" + handle;
+            tText.EType = "AcDbText";
+            tText.Label = label;
+            tText.Raw = label;
+            tText.Text = label;
+            tText.Height = 40.0;
+            tText.Width = 80.0;
+            tText.Insert = new Point2D(minX + 10.0, minY + 10.0);
+            tText.LL = new Point2D(minX + 10.0, minY + 10.0);
+            tText.UR = new Point2D(minX + 90.0, minY + 50.0);
+            g.Text = tText;
+            return g;
+        }
+
+        private static double NormalizedAngleDeltaRad(double a, double b)
+        {
+            double diff = AlignMath.PyMod(a - b + Math.PI, 2.0 * Math.PI) - Math.PI;
+            return diff;
+        }
+
+        private static void TestCompactOrientationsLocksNonrectAndKeepsRectRotatable()
+        {
+            LayoutOptions opts = MakeOpts(1220.0, 1220.0, 15.0, OptionsAndPieces.PACK_MODE_COMPACT);
+            Dictionary<string, List<Point2D>> verts = new Dictionary<string, List<Point2D>>();
+            List<AlignGroup> groups = new List<AlignGroup>();
+            groups.Add(MakeBowedGroup("B1", "HB1", 0.0, 0.0, 160.0, 600.0, -50.0, verts));
+            groups.Add(MakeRectGroup("R1", "HR1", 400.0, 0.0, 200.0, 500.0, verts));
+            List<string> selected = new List<string>(new string[] { "HB1", "HR1" });
+            LayoutCollected col = OptionsAndPieces.collect_selected_pieces(
+                groups, selected, verts, opts.InnerW, opts.InnerH,
+                OptionsAndPieces.DEFAULT_LABEL_HEIGHT, null);
+            bool ok = false;
+            string detail = "pieces=" + col.Pieces.Count.ToString(Inv);
+            if (col.Pieces.Count == 2)
+            {
+                LayoutPiece bowedPiece = col.Pieces[0].Label == "B1" ? col.Pieces[0] : col.Pieces[1];
+                LayoutPiece rectPiece = col.Pieces[0].Label == "R1" ? col.Pieces[0] : col.Pieces[1];
+                bowedPiece.Profile = ProfileAndFrontier._piece_profile(
+                    bowedPiece, verts, OptionsAndPieces.PROFILE_STEP, false);
+                rectPiece.Profile = ProfileAndFrontier._piece_profile(
+                    rectPiece, verts, OptionsAndPieces.PROFILE_STEP, false);
+
+                List<LayoutPiece> bowedVariants = PackingBoard._compact_orientations(
+                    bowedPiece, verts, opts, OptionsAndPieces.PROFILE_STEP,
+                    new Dictionary<string, List<LayoutPiece>>());
+                List<LayoutPiece> rectVariants = PackingBoard._compact_orientations(
+                    rectPiece, verts, opts, OptionsAndPieces.PROFILE_STEP,
+                    new Dictionary<string, List<LayoutPiece>>());
+
+                bool bowedLocked = bowedVariants.Count == 1 &&
+                    Near(NormalizedAngleDeltaRad(bowedVariants[0].RotationAngle, bowedPiece.RotationAngle), 0.0, 1.0e-6);
+                bool rectHas0And90 = rectVariants.Count == 2 &&
+                    Near(NormalizedAngleDeltaRad(rectVariants[0].RotationAngle, rectPiece.RotationAngle), 0.0, 1.0e-6) &&
+                    Near(NormalizedAngleDeltaRad(rectVariants[1].RotationAngle, rectPiece.RotationAngle + Math.PI * 0.5), 0.0, 1.0e-6);
+                ok = bowedLocked && rectHas0And90;
+                detail = string.Format(Inv,
+                    "bowedCount={0} bowedIsNonrect={1} rectCount={2} rectDelta1Deg={3:F1}",
+                    bowedVariants.Count,
+                    bowedPiece.Profile != null && bowedPiece.Profile.IsNonrect,
+                    rectVariants.Count,
+                    rectVariants.Count > 1
+                        ? NormalizedAngleDeltaRad(rectVariants[1].RotationAngle, rectPiece.RotationAngle) * 180.0 / Math.PI
+                        : double.NaN);
+            }
+            Check("compact_orientations_locks_nonrect_and_keeps_rect_rotatable", ok, detail);
+        }
+
+        private static void TestCompactOrientationsLocksRectWithMicroArcBend()
+        {
+            LayoutOptions opts = MakeOpts(1220.0, 1220.0, 15.0, OptionsAndPieces.PACK_MODE_COMPACT);
+            Dictionary<string, List<Point2D>> verts = new Dictionary<string, List<Point2D>>();
+            List<AlignGroup> groups = new List<AlignGroup>();
+            groups.Add(MakeRectGroup("R2", "HR2", 0.0, 0.0, 200.0, 500.0, verts));
+            List<string> selected = new List<string>(new string[] { "HR2" });
+            LayoutCollected col = OptionsAndPieces.collect_selected_pieces(
+                groups, selected, verts, opts.InnerW, opts.InnerH,
+                OptionsAndPieces.DEFAULT_LABEL_HEIGHT, null);
+            bool ok = false;
+            string detail = "pieces=" + col.Pieces.Count.ToString(Inv);
+            if (col.Pieces.Count == 1)
+            {
+                LayoutPiece basePiece = col.Pieces[0];
+                PieceProfile exactProfile = new PieceProfile();
+                exactProfile.IsNonrect = false;
+                exactProfile.HasMulti = false;
+                exactProfile.ProfileArea = basePiece.Width * basePiece.Height;
+                basePiece.Profile = exactProfile;
+
+                LayoutPiece posBendPiece = LayoutPart2.ShallowCopyPiece(basePiece);
+                posBendPiece.Profile = exactProfile;
+                posBendPiece.ArcBendBefore = 0.002;
+                LayoutPart2.SetCompactVariants(posBendPiece, null);
+
+                LayoutPiece negBendPiece = LayoutPart2.ShallowCopyPiece(basePiece);
+                negBendPiece.Profile = exactProfile;
+                negBendPiece.ArcBendBefore = -0.002;
+                LayoutPart2.SetCompactVariants(negBendPiece, null);
+
+                List<LayoutPiece> posVariants = PackingBoard._compact_orientations(
+                    posBendPiece, verts, opts, OptionsAndPieces.PROFILE_STEP,
+                    new Dictionary<string, List<LayoutPiece>>());
+                List<LayoutPiece> negVariants = PackingBoard._compact_orientations(
+                    negBendPiece, verts, opts, OptionsAndPieces.PROFILE_STEP,
+                    new Dictionary<string, List<LayoutPiece>>());
+
+                ok = posVariants.Count == 1 &&
+                    negVariants.Count == 1 &&
+                    Near(NormalizedAngleDeltaRad(posVariants[0].RotationAngle, posBendPiece.RotationAngle), 0.0, 1.0e-6) &&
+                    Near(NormalizedAngleDeltaRad(negVariants[0].RotationAngle, negBendPiece.RotationAngle), 0.0, 1.0e-6);
+                detail = string.Format(Inv,
+                    "posBendCount={0} negBendCount={1} w={2:F1} h={3:F1} area={4:F1}",
+                    posVariants.Count,
+                    negVariants.Count,
+                    basePiece.Width,
+                    basePiece.Height,
+                    exactProfile.ProfileArea.Value);
+            }
+            Check("compact_orientations_locks_rect_with_micro_arc_bend", ok, detail);
+        }
+
+        private static void TestAllThreeModesKeepCurvedPiecesLeftFacing()
+        {
+            string[] modes = new string[]
+            {
+                OptionsAndPieces.PACK_MODE_BOX_SELECT_ORDER,
+                OptionsAndPieces.PACK_MODE_TAIL_REORDER,
+                OptionsAndPieces.PACK_MODE_COMPACT
+            };
+            bool allOk = true;
+            string detail = "";
+            for (int mi = 0; mi < modes.Length; mi++)
+            {
+                string mode = modes[mi];
+                LayoutOptions opts = MakeOpts(1000.0, 1050.0, 15.0, mode);
+                Dictionary<string, List<Point2D>> verts = new Dictionary<string, List<Point2D>>();
+                List<AlignGroup> groups = new List<AlignGroup>();
+                List<string> selected = new List<string>();
+                double[] widths = new double[] { 280.0, 280.0, 280.0, 180.0 };
+                double[] heights = new double[] { 550.0, 550.0, 550.0, 800.0 };
+                double[] bows = new double[] { -60.0, 60.0, -60.0, 50.0 };
+                for (int i = 0; i < bows.Length; i++)
+                {
+                    string hnd = "HC" + (i + 1).ToString(Inv);
+                    string lbl = "C" + (i + 1).ToString(Inv);
+                    groups.Add(MakeBowedGroup(lbl, hnd, i * 450.0, 0.0, widths[i], heights[i], bows[i], verts));
+                    selected.Add(hnd);
+                }
+                LayoutCollected col = OptionsAndPieces.collect_selected_pieces(
+                    groups, selected, verts, opts.InnerW, opts.InnerH,
+                    OptionsAndPieces.DEFAULT_LABEL_HEIGHT, null);
+                Dictionary<string, double> baseAngles = new Dictionary<string, double>();
+                for (int i = 0; i < col.Pieces.Count; i++)
+                {
+                    baseAngles[col.Pieces[i].Label] = col.Pieces[i].RotationAngle;
+                }
+                BBox drawBox = new BBox(-100.0, 0.0, 2600.0, 920.0);
+                PackBoardsResult res = PackingStrategy._pack_boards(
+                    col.Pieces, drawBox, opts, verts, null, true);
+                bool modeOk = res.Items.Count == bows.Length;
+                int badCount = 0;
+                double maxScore = double.NegativeInfinity;
+                double maxAbsDeltaDeg = 0.0;
+                for (int i = 0; i < res.Items.Count; i++)
+                {
+                    BoardItem item = res.Items[i];
+                    double score = OptionsAndPieces._bend_score_at(
+                        item.Members, verts, item.RotationPoint, item.RotationAngle);
+                    if (score > maxScore) maxScore = score;
+                    double deltaDeg = Math.Abs(
+                        NormalizedAngleDeltaRad(item.RotationAngle, baseAngles[item.Label])) * 180.0 / Math.PI;
+                    if (deltaDeg > maxAbsDeltaDeg) maxAbsDeltaDeg = deltaDeg;
+                    if (score > DeviationAndRotation.ARC_BEND_EPS || deltaDeg > 1.0)
+                    {
+                        badCount++;
+                        modeOk = false;
+                    }
+                }
+                if (!modeOk) allOk = false;
+                if (detail.Length > 0) detail += " | ";
+                detail += string.Format(Inv, "{0}:boards={1},bad={2},maxScore={3:F4},maxDeltaDeg={4:F1}",
+                    mode, res.Boards.Count, badCount, maxScore, maxAbsDeltaDeg);
+            }
+            Check("all_three_modes_keep_curved_pieces_left_facing", allOk, detail);
+        }
+
+        private static void TestFitRotationOversizeHeightPrefersTiltLeftFacingBeforeHorizontal()
+        {
+            Dictionary<string, List<Point2D>> verts = new Dictionary<string, List<Point2D>>();
+            AlignGroup g = MakeBowedGroup("T1", "HT1", 0.0, 0.0, 120.0, 1320.0, 40.0, verts);
+            double innerW = 2400.0;
+            double innerH = 1200.0;
+            LeftFacingRotationResult baseRot = DeviationAndRotation.LeftFacingRotation(g.Members, verts);
+            FitRotationResult fit = OptionsAndPieces._fit_rotation(
+                g.Members, verts, g.BBox.Value, innerW, innerH);
+            bool ok = false;
+            string detail = "unplaced";
+            if (fit.Angle.HasValue)
+            {
+                double delta = Math.Abs(NormalizedAngleDeltaRad(fit.Angle.Value, baseRot.Angle));
+                double foldDeg = delta * 180.0 / Math.PI;
+                if (foldDeg > 90.0) foldDeg = 180.0 - foldDeg;
+                double score = OptionsAndPieces._bend_score_at(
+                    g.Members, verts, OptionsAndPieces._box_center(g.BBox.Value), fit.Angle.Value);
+                ok = fit.Reason != null &&
+                    fit.Reason.IndexOf("倾斜", StringComparison.Ordinal) >= 0 &&
+                    foldDeg > 0.5 && foldDeg <= 45.0 + 1.0e-6 &&
+                    score <= DeviationAndRotation.ARC_BEND_EPS &&
+                    fit.Width <= innerW + OptionsAndPieces.EPS &&
+                    fit.Height <= innerH + OptionsAndPieces.EPS;
+                detail = string.Format(Inv, "reason={0} tiltDeg={1:F1} score={2:F4} size={3:F1}x{4:F1}",
+                    fit.Reason, foldDeg, score, fit.Width, fit.Height);
+            }
+            Check("fit_rotation_oversize_height_prefers_tilt_left_facing_before_horizontal", ok, detail);
+        }
+
+        private static void TestFitRotationVeryTallPieceFallsBackToClockwise90Upward()
+        {
+            Dictionary<string, List<Point2D>> verts = new Dictionary<string, List<Point2D>>();
+            AlignGroup g = MakeBowedGroup("V1", "HV1", 0.0, 0.0, 250.0, 2000.0, -50.0, verts);
+            double innerW = 2400.0;
+            double innerH = 1200.0;
+            LeftFacingRotationResult baseRot = DeviationAndRotation.LeftFacingRotation(g.Members, verts);
+            Point2D center = OptionsAndPieces._box_center(g.BBox.Value);
+            FitRotationResult fit = OptionsAndPieces._fit_rotation(
+                g.Members, verts, g.BBox.Value, innerW, innerH);
+            bool ok = false;
+            string detail = "unplaced";
+            if (fit.Angle.HasValue)
+            {
+                double expectedCw90 = baseRot.Angle - Math.PI / 2.0;
+                bool isCw90 = Near(NormalizedAngleDeltaRad(fit.Angle.Value, expectedCw90), 0.0, 1.0e-6);
+                bool notCcw90 = !Near(NormalizedAngleDeltaRad(fit.Angle.Value, baseRot.Angle + Math.PI / 2.0), 0.0, 1.0e-6);
+                List<Point2D> srcPts = verts["HV1"];
+                List<Point2D> rotPts = new List<Point2D>();
+                double minX = double.PositiveInfinity;
+                double maxX = double.NegativeInfinity;
+                for (int i = 0; i < srcPts.Count; i++)
+                {
+                    Point2D rp = DeviationAndRotation.RotatePoint(srcPts[i], center, fit.Angle.Value);
+                    rotPts.Add(rp);
+                    if (rp.X < minX) minX = rp.X;
+                    if (rp.X > maxX) maxX = rp.X;
+                }
+                double spanX = maxX - minX;
+                double midSumY = 0.0;
+                int midCnt = 0;
+                double endSumY = 0.0;
+                int endCnt = 0;
+                for (int i = 0; i < rotPts.Count; i++)
+                {
+                    double fx = (rotPts[i].X - minX) / spanX;
+                    if (fx >= 0.40 && fx <= 0.60)
+                    {
+                        midSumY += rotPts[i].Y;
+                        midCnt++;
+                    }
+                    else if (fx <= 0.15 || fx >= 0.85)
+                    {
+                        endSumY += rotPts[i].Y;
+                        endCnt++;
+                    }
+                }
+                double midAvgY = midCnt > 0 ? midSumY / midCnt : 0.0;
+                double endAvgY = endCnt > 0 ? endSumY / endCnt : 0.0;
+                bool bulgeUp = midCnt > 0 && endCnt > 0 && midAvgY > endAvgY + 10.0;
+                ok = isCw90 && notCcw90 && bulgeUp &&
+                    fit.Width <= innerW + OptionsAndPieces.EPS &&
+                    fit.Height <= innerH + OptionsAndPieces.EPS;
+                detail = string.Format(Inv, "reason={0} isCw90={1} midY={2:F1} endY={3:F1} size={4:F1}x{5:F1}",
+                    fit.Reason, isCw90, midAvgY, endAvgY, fit.Width, fit.Height);
+            }
+            Check("fit_rotation_very_tall_piece_falls_back_to_clockwise_90_upward", ok, detail);
+        }
+
+        private static void TestFitRotationExtremeDiagonalPieceFallsBackToHighTilt()
+        {
+            Dictionary<string, List<Point2D>> verts = new Dictionary<string, List<Point2D>>();
+            AlignGroup g = MakeRectGroup("D1", "HD1", 0.0, 0.0, 20.0, 2600.0, verts);
+            double innerW = 2400.0;
+            double innerH = 1200.0;
+            LeftFacingRotationResult baseRot = DeviationAndRotation.LeftFacingRotation(g.Members, verts);
+            FitRotationResult fit = OptionsAndPieces._fit_rotation(
+                g.Members, verts, g.BBox.Value, innerW, innerH);
+            bool ok = false;
+            string detail = "unplaced";
+            if (fit.Angle.HasValue)
+            {
+                double delta = Math.Abs(NormalizedAngleDeltaRad(fit.Angle.Value, baseRot.Angle));
+                double foldDeg = delta * 180.0 / Math.PI;
+                if (foldDeg > 90.0) foldDeg = 180.0 - foldDeg;
+                ok = fit.Reason != null &&
+                    fit.Reason.IndexOf("倾斜", StringComparison.Ordinal) >= 0 &&
+                    foldDeg > 45.0 && foldDeg <= 89.0 + 1.0e-6 &&
+                    fit.Width <= innerW + OptionsAndPieces.EPS &&
+                    fit.Height <= innerH + OptionsAndPieces.EPS;
+                detail = string.Format(Inv, "reason={0} tiltDeg={1:F1} size={2:F1}x{3:F1}",
+                    fit.Reason, foldDeg, fit.Width, fit.Height);
+            }
+            Check("fit_rotation_extreme_diagonal_piece_falls_back_to_high_tilt", ok, detail);
         }
     }
 }

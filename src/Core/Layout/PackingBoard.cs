@@ -562,6 +562,8 @@ namespace PureCS.Core.Layout
             bool isExactRect =
                 !baseProf.IsNonrect &&
                 !baseProf.HasMulti &&
+                Math.Abs(piece.ArcBendBefore) <=
+                    DeviationAndRotation.ARC_BEND_EPS &&
                 baseProf.ProfileArea.HasValue &&
                 Math.Abs(
                     baseProf.ProfileArea.Value -
@@ -580,37 +582,16 @@ namespace PureCS.Core.Layout
             {
                 deltas.Add(Math.PI * 0.5);
             }
-            else
-            {
-                deltas.Add(Math.PI);
-                deltas.Add(Math.PI * 0.5);
-                deltas.Add(Math.PI * 1.5);
-            }
             BBox baseBox = piece.RotatedBBox;
-            bool rot90Fits = true;
             for (int deltaIndex = 0;
                 deltaIndex < deltas.Count;
                 deltaIndex++)
             {
                 double delta = deltas[deltaIndex];
-                if (delta == Math.PI * 1.5 && !rot90Fits)
-                {
-                    continue;
-                }
                 double angle = baseAngle + delta;
                 BBox box = new BBox();
                 bool hasBox = false;
                 if (HasBox(baseBox) &&
-                    Math.Abs(delta - Math.PI) < 1.0e-9)
-                {
-                    box = new BBox(
-                        2.0 * pivot.X - baseBox.X1,
-                        2.0 * pivot.Y - baseBox.Y1,
-                        2.0 * pivot.X - baseBox.X0,
-                        2.0 * pivot.Y - baseBox.Y0);
-                    hasBox = true;
-                }
-                else if (HasBox(baseBox) &&
                     Math.Abs(delta - Math.PI * 0.5) < 1.0e-9)
                 {
                     box = new BBox(
@@ -618,16 +599,6 @@ namespace PureCS.Core.Layout
                         pivot.Y + (baseBox.X0 - pivot.X),
                         pivot.X - (baseBox.Y0 - pivot.Y),
                         pivot.Y + (baseBox.X1 - pivot.X));
-                    hasBox = true;
-                }
-                else if (HasBox(baseBox) &&
-                    Math.Abs(delta - Math.PI * 1.5) < 1.0e-9)
-                {
-                    box = new BBox(
-                        pivot.X + (baseBox.Y0 - pivot.Y),
-                        pivot.Y - (baseBox.X1 - pivot.X),
-                        pivot.X + (baseBox.Y1 - pivot.Y),
-                        pivot.Y - (baseBox.X0 - pivot.X));
                     hasBox = true;
                 }
                 else
@@ -653,11 +624,6 @@ namespace PureCS.Core.Layout
                     width <= OptionsAndPieces.EPS ||
                     height <= OptionsAndPieces.EPS)
                 {
-                    if (Math.Abs(delta - Math.PI * 0.5) <
-                        1.0e-9)
-                    {
-                        rot90Fits = false;
-                    }
                     continue;
                 }
                 LayoutPiece variant =

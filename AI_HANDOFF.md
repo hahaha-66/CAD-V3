@@ -1,6 +1,6 @@
-# AI_HANDOFF — PureCS V3.0.3 当前交接状态
+# AI_HANDOFF — PureCS V3.0.4 当前交接状态
 
-> **当前版本**：`V3.0.3`（**已封版正式版**）
+> **当前版本**：`V3.0.4`（**开发联调中 / 未封版**）
 > **更新日期**：2026-12-30
 > **独立项目路径**：`C:\Users\HaHa\Desktop\AI\CAD插件`（已与 V2.0 历史仓切割，不再要求同级摆放；旧 V2.0 参考仓永久只读）
 
@@ -9,11 +9,11 @@
 <!-- AUTO_BUILD_INFO:BEGIN -->
 | 产物 | 路径 | 体积 | 校验值 |
 | :--- | :--- | ---: | :--- |
-| 单文件便携版主程序 | `dist\CAD插件_V3.0.3_测试版_20261230.exe` | `1,835,008` 字节 | MD5：`13147b81d55bbdaa98293b62977d602e`<br>SHA256：`C3E9B38A0A1232A93A5E45F212CCB041B9F9B88457665F48CEB49C8E7C8F3CE7` |
-| 内嵌 CAD 引擎 DLL | `build\PureCS.Engine.dll` | `995,328` 字节 | MD5：`bc0020e6eea4cd597bb8d67950650976`<br>SHA256：`35E821301F751F7E93C66175D9044D228345F4232B99B2AA57A95536E0D1566E` |
+| 单文件便携版主程序 | `dist\CAD插件_V3.0.4_测试版_20261230.exe` | `1,835,008` 字节 | MD5：`a58bcfaec466a18e6ea79bdd5a44052e`<br>SHA256：`4EA17E89E24A20FC4E1AE8F2A4DF043A1FAD014B62655B025FA819DD52E83FD5` |
+| 内嵌 CAD 引擎 DLL | `build\PureCS.Engine.dll` | `995,328` 字节 | MD5：`726e3c0df7aa73368e99709e9c68f32d`<br>SHA256：`36D51D5433A37E64629139669A4E1DAE2503D9EA6FDCB4ECC106FA33CD49F4B5` |
 
-- 源码规模：194 个 `.cs` 源文件（共 135,222 行），全 `src\` 单文件严格 `≤ 1,200` 行，零超限、零编译警告（`/warn:4 /warnaserror+`）。
-- 构建信息：构建时间（UTC）`2026-12-29T18:23:05Z` · 源码指纹 `1f05e34402cace91e2694a98c676be908bbd456e3a6fe23ed3368c95a0e2cdbc`
+- 源码规模：194 个 `.cs` 源文件（共 135,294 行），全 `src\` 单文件严格 `≤ 1,200` 行，零超限、零编译警告（`/warn:4 /warnaserror+`）。
+- 构建信息：构建时间（UTC）`2026-12-30T09:11:39Z` · 源码指纹 `7584d1fa46529722e4f0a48243de75bd941957bedeb01b8ac049626947b46466`
 <!-- AUTO_BUILD_INFO:END -->
 > 注：同号零重编转正后，正式版 EXE 与上表测试版构建指纹字节级一致；代码定位速查见 [CODE_INDEX.md](docs/CODE_INDEX.md)。
 - 目标环境：Windows XP SP3 · AutoCAD 2007 · JDPaint 5.21 · `.NET Framework 2.0`（x86）。
