@@ -393,9 +393,9 @@ namespace PureCS.Ui.Jdpaint
         {
             if (_closing || _disposed) return;
             if (Interlocked.Exchange(ref _deferredInitReady, 0) != 1) return;
-            LoadToolLibrary(null);
+            if (!_followingRunningJdpaint || _library == null) LoadToolLibrary(null);
             LoadSchemes();
-            LoadCachedNativeTemplates();
+            if (!_followingRunningJdpaint || string.IsNullOrEmpty(_activeMthPath)) LoadCachedNativeTemplates();
             UpdateMethodStatus();
             InvalidateOrRebuildPreview();
             PushLibraryInfoToSettingsForm();
@@ -404,12 +404,7 @@ namespace PureCS.Ui.Jdpaint
 
         private void OnMainRedetectMethod(object sender, EventArgs e)
         {
-            ClearMthParseCache();
-            LoadCachedNativeTemplates();
-            UpdateMethodStatus();
-            InvalidateOrRebuildPreview();
-            PushLibraryInfoToSettingsForm();
-            RaiseStateChanged();
+            RedetectMethodLibraryOnUi();
         }
 
         private void OnMainChooseMethod(object sender, EventArgs e)
@@ -779,6 +774,7 @@ namespace PureCS.Ui.Jdpaint
                 Trace.TraceWarning("SaveMthPath failed: " + ex.Message);
                 EmitLog(ChineseErrorFormatter.Format("模板库路径未能保存：", ex));
             }
+            RecordManualMthPin();
             ClearMthParseCache();
             LoadCachedNativeTemplates();
             UpdateMethodStatus();
@@ -798,7 +794,7 @@ namespace PureCS.Ui.Jdpaint
 
         private MthChoicesResult ReadMthChoicesCached()
         {
-            List<string> candidates = MethodLibrary.GetMthCandidates(_library);
+            List<string> candidates = GetEffectiveMthCandidates(false);
             for (int i = 0; i < candidates.Count; i++)
             {
                 string cp = candidates[i];
@@ -1035,7 +1031,7 @@ namespace PureCS.Ui.Jdpaint
 
             if (!string.IsNullOrEmpty(manual))
             {
-                List<string> candidates = MethodLibrary.GetMthCandidates(_library);
+                List<string> candidates = GetEffectiveMthCandidates(false);
                 TemplateDetailResult detail = MethodLibrary.ParseNativeTemplateDetailsWithSource(
                     manual,
                     candidates,

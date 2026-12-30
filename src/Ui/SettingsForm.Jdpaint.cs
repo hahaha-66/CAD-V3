@@ -360,6 +360,7 @@ namespace PureCS.Ui
                 },
                 delegate { ChooseJdpaintMethodLibrary(); },
                 "常见位置：JDPaint 5.21 Ultimate\\tool\\Method.mth\n" +
+                "插件会自动扫描各磁盘及自建目录中的精雕安装路径，并在打开或切换精雕软件时自动跟随当前运行的精雕实时切换模板库；若需指定特定文件可点击「手动选择模板库」，点击「重新探测模板库」可重新全盘浅扫并恢复自动跟随。\n" +
                 "若找不到最新修改的模板，可查看用户目录下的：\n" +
                 "%LOCALAPPDATA%\\VirtualStore\\Program Files (x86)\\JDPaint 5.21 Ultimate\\tool\\Method.mth",
                 "如何找到模板文件",

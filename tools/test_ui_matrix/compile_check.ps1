@@ -28,6 +28,7 @@ try {
 
     $jdpaintPatterns = @(
         "JdpaintParameters.cs",
+        "JdpaintPathDiscovery*.cs",
         "JdpaintWaitOps.cs",
         "ToolLibrary.cs",
         "SchemeStore.cs",

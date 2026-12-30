@@ -35,12 +35,23 @@ namespace PureCS.Tests.JdpaintDataUnit
                 Run("MethodLibraryDetailsAndHeuristics", delegate { TestMethodLibraryDetailsAndHeuristics(fixtureDir); });
                 Run("MethodLibraryCalibrationCache", delegate { TestMethodLibraryCalibrationCache(fixtureDir); });
                 Run("MethodLibraryVirtualStorePriority", delegate { TestMethodLibraryVirtualStorePriority(fixtureDir); });
+                Run("PathDiscoveryCommandLineExtraction", delegate { TestPathDiscoveryCommandLineExtraction(); });
+                Run("PathDiscoveryLnkBinaryParser", delegate { TestPathDiscoveryLnkBinaryParser(); });
+                Run("PathDiscoveryCustomNestedShallowScan", delegate { TestPathDiscoveryCustomNestedShallowScan(fixtureDir); });
+                Run("PathDiscoveryRunningExeAndVirtualStore", delegate { TestPathDiscoveryRunningExeAndVirtualStore(fixtureDir); });
+                Run("PathDiscoveryFollowDecisionStateMachine", delegate { TestPathDiscoveryFollowDecisionStateMachine(); });
+                Run("PathDiscoveryRegistryAndShortcutHooks", delegate { TestPathDiscoveryRegistryAndShortcutHooks(fixtureDir); });
+                Run("MethodLibraryIgnoreSavedMth", delegate { TestMethodLibraryIgnoreSavedMth(fixtureDir); });
+                Run("PathDiscoveryGbkTrailPipeAndMalformedLnk", delegate { TestPathDiscoveryGbkTrailPipeAndMalformedLnk(); });
+                Run("PathDiscoveryNonSystemDriveFirst", delegate { TestPathDiscoveryNonSystemDriveFirst(); });
             }
             finally
             {
                 ToolLibraryReader.SettingsFolderOverride = null;
                 ToolLibraryReader.SavedMthPathOverride = null;
+                ToolLibraryReader.SavedToolLibraryPathOverride = null;
                 MethodLibrary.ExpandVarsOverride = null;
+                ResetPathDiscoveryProviders();
                 MethodLibrary.ClearMthCache();
                 try
                 {
@@ -807,6 +818,457 @@ namespace PureCS.Tests.JdpaintDataUnit
                 ToolLibraryReader.SavedMthPathOverride = null;
                 MethodLibrary.ExpandVarsOverride = null;
             }
+        }
+
+        private static void ResetPathDiscoveryProviders()
+        {
+            JdpaintPathDiscovery.RunningExePathsProvider = null;
+            JdpaintPathDiscovery.RegistryHintPathsProvider = null;
+            JdpaintPathDiscovery.ShortcutHintPathsProvider = null;
+            JdpaintPathDiscovery.FixedDriveRootsProvider = null;
+            JdpaintPathDiscovery.PidExePathProvider = null;
+            JdpaintPathDiscovery.ActiveRunningExePath = "";
+            JdpaintPathDiscovery.InvalidateCache();
+        }
+
+        private static List<string> EmptyPathList() { return new List<string>(); }
+
+        private static byte[] BuildSyntheticLnkWithLinkInfo(string localBasePath, string commonPathSuffix, bool unicode)
+        {
+            byte[] clsid = new byte[] { 0x01, 0x14, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 };
+            byte[] header = new byte[76];
+            WriteInt32LE(header, 0, 0x4C);
+            Array.Copy(clsid, 0, header, 4, clsid.Length);
+            WriteInt32LE(header, 0x14, 0x02);
+
+            byte[] ansiBase = unicode ? new byte[] { 0 } : AppendNul(Encoding.Default.GetBytes(localBasePath ?? ""));
+            byte[] ansiSuffix = unicode ? new byte[] { 0 } : AppendNul(Encoding.Default.GetBytes(commonPathSuffix ?? ""));
+            byte[] uniBase = unicode ? AppendNul16(Encoding.Unicode.GetBytes(localBasePath ?? "")) : new byte[0];
+            byte[] uniSuffix = unicode ? AppendNul16(Encoding.Unicode.GetBytes(commonPathSuffix ?? "")) : new byte[0];
+
+            int infoHeaderSize = unicode ? 0x24 : 0x1C;
+            int localBaseOff = infoHeaderSize;
+            int commonSuffixOff = localBaseOff + ansiBase.Length;
+            int uniBaseOff = unicode ? (commonSuffixOff + ansiSuffix.Length) : 0;
+            int uniSuffixOff = unicode ? (uniBaseOff + uniBase.Length) : 0;
+            int infoSize = unicode ? (uniSuffixOff + uniSuffix.Length) : (commonSuffixOff + ansiSuffix.Length);
+
+            byte[] info = new byte[infoSize];
+            WriteInt32LE(info, 0, infoSize);
+            WriteInt32LE(info, 4, infoHeaderSize);
+            WriteInt32LE(info, 8, 0x01);
+            WriteInt32LE(info, 16, localBaseOff);
+            WriteInt32LE(info, 24, commonSuffixOff);
+            if (unicode)
+            {
+                WriteInt32LE(info, 28, uniBaseOff);
+                WriteInt32LE(info, 32, uniSuffixOff);
+            }
+            Array.Copy(ansiBase, 0, info, localBaseOff, ansiBase.Length);
+            Array.Copy(ansiSuffix, 0, info, commonSuffixOff, ansiSuffix.Length);
+            if (unicode)
+            {
+                Array.Copy(uniBase, 0, info, uniBaseOff, uniBase.Length);
+                Array.Copy(uniSuffix, 0, info, uniSuffixOff, uniSuffix.Length);
+            }
+            byte[] all = new byte[header.Length + info.Length];
+            Array.Copy(header, 0, all, 0, header.Length);
+            Array.Copy(info, 0, all, header.Length, info.Length);
+            return all;
+        }
+
+        private static byte[] BuildSyntheticLnkEmbeddedUtf16(string embeddedPath)
+        {
+            byte[] clsid = new byte[] { 0x01, 0x14, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 };
+            byte[] header = new byte[76];
+            WriteInt32LE(header, 0, 0x4C);
+            Array.Copy(clsid, 0, header, 4, clsid.Length);
+            byte[] payload = AppendNul16(Encoding.Unicode.GetBytes(embeddedPath ?? ""));
+            byte[] all = new byte[header.Length + payload.Length];
+            Array.Copy(header, 0, all, 0, header.Length);
+            Array.Copy(payload, 0, all, header.Length, payload.Length);
+            return all;
+        }
+
+        private static byte[] AppendNul(byte[] src) { byte[] res = new byte[src.Length + 1]; Array.Copy(src, 0, res, 0, src.Length); return res; }
+        private static byte[] AppendNul16(byte[] src) { byte[] res = new byte[src.Length + 2]; Array.Copy(src, 0, res, 0, src.Length); return res; }
+
+        private static bool ListContainsPath(IList<string> list, string expectedPath)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (JdpaintPathDiscovery.PathsEqual(list[i], expectedPath)) return true;
+            }
+            return false;
+        }
+
+        private static void TestPathDiscoveryCommandLineExtraction()
+        {
+            AssertEqual(@"D:\精雕 5.21\JDPaint.exe", JdpaintPathDiscovery.ExtractPathFromCommandLine("\"D:\\精雕 5.21\\JDPaint.exe\" \"%1\""), "quoted command with arg");
+            AssertEqual(@"E:\MyJD\JDPaint.exe", JdpaintPathDiscovery.ExtractPathFromCommandLine(@"E:\MyJD\JDPaint.exe,0"), "icon suffix");
+            AssertEqual(@"F:\绿色精雕\JDPaint.exe", JdpaintPathDiscovery.ExtractPathFromCommandLine(@"F:\绿色精雕\JDPaint.exe.FriendlyAppName"), "MuiCache FriendlyAppName suffix");
+            AssertEqual(@"F:\绿色精雕\JDPaint.exe", JdpaintPathDiscovery.ExtractPathFromCommandLine(@"F:\绿色精雕\JDPaint.exe.ApplicationCompany"), "MuiCache ApplicationCompany suffix");
+            AssertEqual(@"D:\JD\JDPaint.exe", JdpaintPathDiscovery.ExtractPathFromCommandLine(@"D:\JD\JDPaint.exe /open test.jdp"), "unquoted exe with switch");
+            AssertEqual("", JdpaintPathDiscovery.ExtractPathFromCommandLine(""), "empty string");
+            AssertEqual("", JdpaintPathDiscovery.ExtractPathFromCommandLine("   "), "whitespace string");
+            AssertEqual("", JdpaintPathDiscovery.ExtractPathFromCommandLine(null), "null string");
+            AssertEqual("", JdpaintPathDiscovery.ExtractPathFromCommandLine("not_a_valid_path"), "invalid input");
+        }
+
+        private static void TestPathDiscoveryLnkBinaryParser()
+        {
+            AssertEqual(@"D:\MyJD\5.21\JDPaint.exe", JdpaintPathDiscovery.TryParseLnkTarget(BuildSyntheticLnkWithLinkInfo(@"D:\MyJD\5.21", "JDPaint.exe", false)), "ANSI LinkInfo");
+            AssertEqual(@"D:\我的文件夹\精雕5.21\JDPaint.exe", JdpaintPathDiscovery.TryParseLnkTarget(BuildSyntheticLnkWithLinkInfo(@"D:\我的文件夹\精雕5.21", "JDPaint.exe", true)), "Unicode LinkInfo Chinese path");
+            AssertEqual(@"E:\绿色版\精雕5.21\JDPaint.exe", JdpaintPathDiscovery.TryParseLnkTarget(BuildSyntheticLnkEmbeddedUtf16(@"E:\绿色版\精雕5.21\JDPaint.exe")), "embedded UTF-16LE fallback");
+            AssertEqual("", JdpaintPathDiscovery.TryParseLnkTarget(null), "null lnk");
+            AssertEqual("", JdpaintPathDiscovery.TryParseLnkTarget(new byte[16]), "short lnk");
+            AssertEqual("", JdpaintPathDiscovery.TryParseLnkTarget(new byte[76]), "invalid magic lnk");
+        }
+
+        private static void TestPathDiscoveryCustomNestedShallowScan(string fixtureDir)
+        {
+            string scanRoot = Path.Combine(fixtureDir, "pd_shallow_scan");
+            string customToolDir = Path.Combine(scanRoot, @"CustomApps\Carving\MyJD521\tool");
+            string winToolDir = Path.Combine(scanRoot, @"Windows\JDPaint\tool");
+            Directory.CreateDirectory(customToolDir);
+            Directory.CreateDirectory(winToolDir);
+
+            string sampleMth = CreateSampleMth(fixtureDir);
+            string goodTst = CreateGoodTst(fixtureDir);
+            string customMth = Path.Combine(customToolDir, "Method.mth");
+            string customTst = Path.Combine(customToolDir, "ToolLib.tst");
+            string winMth = Path.Combine(winToolDir, "Method.mth");
+            string winTst = Path.Combine(winToolDir, "ToolLib.tst");
+            File.Copy(sampleMth, customMth, true);
+            File.Copy(goodTst, customTst, true);
+            File.Copy(sampleMth, winMth, true);
+            File.Copy(goodTst, winTst, true);
+
+            try
+            {
+                ResetPathDiscoveryProviders();
+                JdpaintPathDiscovery.RegistryHintPathsProvider = EmptyPathList;
+                JdpaintPathDiscovery.ShortcutHintPathsProvider = EmptyPathList;
+                JdpaintPathDiscovery.RunningExePathsProvider = EmptyPathList;
+                JdpaintPathDiscovery.FixedDriveRootsProvider = delegate
+                {
+                    List<string> roots = new List<string>();
+                    roots.Add(scanRoot);
+                    return roots;
+                };
+
+                List<string> foundMth = JdpaintPathDiscovery.DiscoverAutoResourcePaths("Method.mth", true);
+                List<string> foundTst = JdpaintPathDiscovery.DiscoverAutoResourcePaths("ToolLib.tst", true);
+                Assert(ListContainsPath(foundMth, customMth), "nested custom Method.mth discovered: count=" + foundMth.Count);
+                Assert(!ListContainsPath(foundMth, winMth), "Windows Method.mth skipped");
+                Assert(ListContainsPath(foundTst, customTst), "nested custom ToolLib.tst discovered: count=" + foundTst.Count);
+                Assert(!ListContainsPath(foundTst, winTst), "Windows ToolLib.tst skipped");
+            }
+            finally
+            {
+                ResetPathDiscoveryProviders();
+            }
+        }
+
+        private static void TestPathDiscoveryRunningExeAndVirtualStore(string fixtureDir)
+        {
+            string runRoot = Path.Combine(fixtureDir, "pd_running");
+            string dirA = Path.Combine(runRoot, @"D_Drive\OtherJD");
+            string dirB = Path.Combine(runRoot, @"E_Drive\MyJD");
+            string toolA = Path.Combine(dirA, "tool");
+            string toolB = Path.Combine(dirB, "tool");
+            Directory.CreateDirectory(toolA);
+            Directory.CreateDirectory(toolB);
+
+            string sampleMth = CreateSampleMth(fixtureDir);
+            string goodTst = CreateGoodTst(fixtureDir);
+            string exeA = Path.Combine(dirA, "JDPaint.exe");
+            string exeB = Path.Combine(dirB, "JDPaint.exe");
+            WriteBytes(exeA, new byte[] { 0x4D, 0x5A });
+            WriteBytes(exeB, new byte[] { 0x4D, 0x5A });
+
+            string mthA = Path.Combine(toolA, "Method.mth");
+            string tstA = Path.Combine(toolA, "ToolLib.tst");
+            string mthB = Path.Combine(toolB, "Method.mth");
+            string tstB = Path.Combine(toolB, "ToolLib.tst");
+            File.Copy(sampleMth, mthA, true);
+            File.Copy(goodTst, tstA, true);
+            File.Copy(sampleMth, mthB, true);
+            File.Copy(goodTst, tstB, true);
+            File.SetLastWriteTimeUtc(mthA, DateTime.UtcNow);
+            File.SetLastWriteTimeUtc(tstA, DateTime.UtcNow);
+            File.SetLastWriteTimeUtc(mthB, DateTime.UtcNow.AddHours(-1));
+            File.SetLastWriteTimeUtc(tstB, DateTime.UtcNow.AddHours(-1));
+
+            try
+            {
+                ResetPathDiscoveryProviders();
+                JdpaintPathDiscovery.RegistryHintPathsProvider = EmptyPathList;
+                JdpaintPathDiscovery.ShortcutHintPathsProvider = EmptyPathList;
+                JdpaintPathDiscovery.FixedDriveRootsProvider = EmptyPathList;
+                JdpaintPathDiscovery.PidExePathProvider = delegate(int pid)
+                {
+                    return pid == 4242 ? exeB : "";
+                };
+                ToolLibraryReader.SavedMthPathOverride = delegate { return ""; };
+                ToolLibraryReader.SavedToolLibraryPathOverride = delegate { return ""; };
+
+                Assert(JdpaintPathDiscovery.PathsEqual(mthB, JdpaintPathDiscovery.ResolveMthForExePath(exeB)), "ResolveMthForExePath");
+                Assert(JdpaintPathDiscovery.PathsEqual(tstB, JdpaintPathDiscovery.ResolveToolLibForExePath(exeB)), "ResolveToolLibForExePath");
+                Assert(JdpaintPathDiscovery.PathsEqual(mthB, JdpaintPathDiscovery.ResolveMthForPid(4242)), "ResolveMthForPid");
+                Assert(JdpaintPathDiscovery.PathsEqual(tstB, JdpaintPathDiscovery.ResolveToolLibForPid(4242)), "ResolveToolLibForPid");
+                AssertEqual("", JdpaintPathDiscovery.ResolveMthForPid(9999), "ResolveMthForPid unknown");
+
+                string vsMapped = JdpaintPathDiscovery.MapToVirtualStorePath(@"D:\MyJD\tool\Method.mth");
+                Assert(vsMapped.IndexOf("VirtualStore", StringComparison.OrdinalIgnoreCase) >= 0, "MapToVirtualStorePath contains VirtualStore");
+                AssertEqual("", JdpaintPathDiscovery.MapToVirtualStorePath(vsMapped), "MapToVirtualStorePath skips already-virtualstore");
+
+                JdpaintPathDiscovery.ActiveRunningExePath = exeB;
+                JdpaintPathDiscovery.RunningExePathsProvider = delegate
+                {
+                    List<string> exes = new List<string>();
+                    exes.Add(exeA);
+                    exes.Add(exeB);
+                    return exes;
+                };
+
+                List<string> mthCands = MethodLibrary.GetMthCandidates(null);
+                Assert(mthCands.Count > 0, "GetMthCandidates non-empty");
+                Assert(JdpaintPathDiscovery.PathsEqual(mthB, mthCands[0]), "active running exe Method.mth ranked first");
+
+                List<string> tstCands = ToolLibraryReader.ToolLibraryCandidates();
+                Assert(tstCands.Count > 0, "ToolLibraryCandidates non-empty");
+                Assert(JdpaintPathDiscovery.PathsEqual(tstB, tstCands[0]), "active running exe ToolLib.tst ranked first");
+            }
+            finally
+            {
+                ToolLibraryReader.SavedMthPathOverride = null;
+                ToolLibraryReader.SavedToolLibraryPathOverride = null;
+                ResetPathDiscoveryProviders();
+            }
+        }
+
+        private static void TestPathDiscoveryFollowDecisionStateMachine()
+        {
+            string exe1 = @"D:\JD1\JDPaint.exe";
+            string mth1 = @"D:\JD1\tool\Method.mth";
+            string tst1 = @"D:\JD1\tool\ToolLib.tst";
+            string exe2 = @"E:\JD2\JDPaint.exe";
+            string mth2 = @"E:\JD2\tool\Method.mth";
+            string tst2 = @"E:\JD2\tool\ToolLib.tst";
+
+            RunningJdpaintFollowDecision dNone = JdpaintPathDiscovery.EvaluateRunningFollow(
+                "", exe1, mth1, "", tst1, "");
+            AssertEqual("no_running_jdpaint", dNone.Reason, "no running reason");
+            Assert(!dNone.ShouldSwitchMth && !dNone.ShouldSwitchToolLib, "no running no switch");
+            Assert(!dNone.ClearManualPin, "no running keeps pin");
+
+            RunningJdpaintFollowDecision dFirst = JdpaintPathDiscovery.EvaluateRunningFollow(
+                exe1, "", @"C:\Old\Method.mth", mth1, @"C:\Old\ToolLib.tst", tst1);
+            AssertEqual("follow_switch", dFirst.Reason, "first follow reason");
+            Assert(dFirst.ShouldSwitchMth && dFirst.ShouldSwitchToolLib, "first follow switches both");
+            Assert(!dFirst.ClearManualPin, "first follow no clear");
+
+            RunningJdpaintFollowDecision dAligned = JdpaintPathDiscovery.EvaluateRunningFollow(
+                exe1, "", @"d:\jd1\tool\method.mth", mth1, @"d:\jd1\tool\toollib.tst", tst1);
+            AssertEqual("already_aligned", dAligned.Reason, "already aligned reason");
+            Assert(!dAligned.ShouldSwitchMth && !dAligned.ShouldSwitchToolLib, "already aligned no switch");
+
+            RunningJdpaintFollowDecision dPinned = JdpaintPathDiscovery.EvaluateRunningFollow(
+                exe1, @"d:\jd1\jdpaint.exe", @"C:\Manual\Method.mth", mth1, @"C:\Manual\ToolLib.tst", tst1);
+            AssertEqual("manual_pinned_same_exe", dPinned.Reason, "manual pin same exe reason");
+            Assert(!dPinned.ShouldSwitchMth && !dPinned.ShouldSwitchToolLib, "manual pin blocks overwrite");
+            Assert(!dPinned.ClearManualPin, "manual pin retained");
+
+            RunningJdpaintFollowDecision dSwitchExe = JdpaintPathDiscovery.EvaluateRunningFollow(
+                exe2, exe1, @"C:\Manual\Method.mth", mth2, @"C:\Manual\ToolLib.tst", tst2);
+            AssertEqual("follow_switch", dSwitchExe.Reason, "switch exe reason");
+            Assert(dSwitchExe.ClearManualPin, "switch exe clears manual pin");
+            AssertEqual("", dSwitchExe.NextManualPinnedExePath, "switch exe resets next pin");
+            Assert(dSwitchExe.ShouldSwitchMth && dSwitchExe.ShouldSwitchToolLib, "switch exe switches both");
+        }
+
+        private static void TestPathDiscoveryRegistryAndShortcutHooks(string fixtureDir)
+        {
+            string hookRoot = Path.Combine(fixtureDir, "pd_hooks");
+            string regDir = Path.Combine(hookRoot, "reg_jd");
+            string muiDir = Path.Combine(hookRoot, "mui_jd");
+            string lnkDir = Path.Combine(hookRoot, "lnk_jd");
+            string regToolDir = Path.Combine(regDir, "tool");
+            string muiToolDir = Path.Combine(muiDir, "tool");
+            string lnkToolDir = Path.Combine(lnkDir, "tool");
+            Directory.CreateDirectory(regToolDir);
+            Directory.CreateDirectory(muiToolDir);
+            Directory.CreateDirectory(lnkToolDir);
+
+            string sampleMth = CreateSampleMth(fixtureDir);
+            string goodTst = CreateGoodTst(fixtureDir);
+            string regMth = Path.Combine(regToolDir, "Method.mth");
+            string regTst = Path.Combine(regToolDir, "ToolLib.tst");
+            string muiMth = Path.Combine(muiToolDir, "Method.mth");
+            string muiTst = Path.Combine(muiToolDir, "ToolLib.tst");
+            string lnkMth = Path.Combine(lnkToolDir, "Method.mth");
+            string lnkTst = Path.Combine(lnkToolDir, "ToolLib.tst");
+            File.Copy(sampleMth, regMth, true);
+            File.Copy(goodTst, regTst, true);
+            File.Copy(sampleMth, muiMth, true);
+            File.Copy(goodTst, muiTst, true);
+            File.Copy(sampleMth, lnkMth, true);
+            File.Copy(goodTst, lnkTst, true);
+
+            string regExe = Path.Combine(regDir, "JDPaint.exe");
+            string muiExe = Path.Combine(muiDir, "JDPaint.exe");
+            string lnkExe = Path.Combine(lnkDir, "JDPaint.exe");
+            try
+            {
+                ResetPathDiscoveryProviders();
+                JdpaintPathDiscovery.FixedDriveRootsProvider = EmptyPathList;
+                JdpaintPathDiscovery.RunningExePathsProvider = EmptyPathList;
+                JdpaintPathDiscovery.RegistryHintPathsProvider = delegate
+                {
+                    List<string> hints = new List<string>();
+                    hints.Add("\"" + regExe + "\" \"%1\"");
+                    hints.Add(muiExe + ".FriendlyAppName");
+                    return hints;
+                };
+                JdpaintPathDiscovery.ShortcutHintPathsProvider = delegate
+                {
+                    List<string> hints = new List<string>();
+                    hints.Add(lnkExe);
+                    return hints;
+                };
+
+                List<string> foundMth = JdpaintPathDiscovery.DiscoverAutoResourcePaths("Method.mth", false);
+                List<string> foundTst = JdpaintPathDiscovery.DiscoverAutoResourcePaths("ToolLib.tst", false);
+                Assert(ListContainsPath(foundMth, regMth), "registry quoted cmd Method.mth discovered");
+                Assert(ListContainsPath(foundMth, muiMth), "registry MuiCache Method.mth discovered");
+                Assert(ListContainsPath(foundMth, lnkMth), "shortcut hook Method.mth discovered");
+                Assert(ListContainsPath(foundTst, regTst), "registry quoted cmd ToolLib.tst discovered");
+                Assert(ListContainsPath(foundTst, muiTst), "registry MuiCache ToolLib.tst discovered");
+                Assert(ListContainsPath(foundTst, lnkTst), "shortcut hook ToolLib.tst discovered");
+            }
+            finally
+            {
+                ResetPathDiscoveryProviders();
+            }
+        }
+
+        private static void TestMethodLibraryIgnoreSavedMth(string fixtureDir)
+        {
+            string savedDir = Path.Combine(fixtureDir, "ignore_saved_mth");
+            string otherDir = Path.Combine(savedDir, "other");
+            Directory.CreateDirectory(otherDir);
+            string savedMth = Path.Combine(savedDir, "saved.mth");
+            string autoMth = Path.Combine(otherDir, "Method.mth");
+            string sampleMth = CreateSampleMth(fixtureDir);
+            File.Copy(sampleMth, savedMth, true);
+            File.Copy(sampleMth, autoMth, true);
+            string exePath = Path.Combine(otherDir, "JDPaint.exe");
+            WriteBytes(exePath, new byte[] { 0x4D, 0x5A });
+
+            ToolLibraryReader.SavedMthPathOverride = delegate { return savedMth; };
+            try
+            {
+                ResetPathDiscoveryProviders();
+                JdpaintPathDiscovery.RegistryHintPathsProvider = EmptyPathList;
+                JdpaintPathDiscovery.ShortcutHintPathsProvider = EmptyPathList;
+                JdpaintPathDiscovery.FixedDriveRootsProvider = EmptyPathList;
+                JdpaintPathDiscovery.ActiveRunningExePath = exePath;
+                JdpaintPathDiscovery.RunningExePathsProvider = delegate
+                {
+                    List<string> list = new List<string>();
+                    list.Add(exePath);
+                    return list;
+                };
+
+                List<string> withSaved = MethodLibrary.GetMthCandidates(null, false, false);
+                Assert(withSaved.Count > 0 && JdpaintPathDiscovery.PathsEqual(savedMth, withSaved[0]),
+                    "ignoreSavedMth=false keeps saved path first");
+
+                List<string> withoutSaved = MethodLibrary.GetMthCandidates(null, false, true);
+                Assert(!ListContainsPath(withoutSaved, savedMth),
+                    "ignoreSavedMth=true excludes saved path");
+                Assert(withoutSaved.Count > 0 && JdpaintPathDiscovery.PathsEqual(autoMth, withoutSaved[0]),
+                    "ignoreSavedMth=true ranks running exe Method.mth first");
+            }
+            finally
+            {
+                ToolLibraryReader.SavedMthPathOverride = null;
+                ResetPathDiscoveryProviders();
+            }
+        }
+
+        private static void TestPathDiscoveryGbkTrailPipeAndMalformedLnk()
+        {
+            byte[] clsid = new byte[] { 0x01, 0x14, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 };
+            byte[] header = new byte[76];
+            WriteInt32LE(header, 0, 0x4C);
+            Array.Copy(clsid, 0, header, 4, clsid.Length);
+
+            // Build ANSI path D:\<GBK lead 0x81, trail 0x7C '|' >\JDPaint\JDPaint.exe\0
+            byte[] prefix = Encoding.ASCII.GetBytes(@"D:\");
+            byte[] gbkPipeChar = new byte[] { 0x81, 0x7C };
+            byte[] suffix = Encoding.ASCII.GetBytes(@"\JDPaint\JDPaint.exe");
+            byte[] payload = new byte[prefix.Length + gbkPipeChar.Length + suffix.Length + 1];
+            Array.Copy(prefix, 0, payload, 0, prefix.Length);
+            Array.Copy(gbkPipeChar, 0, payload, prefix.Length, gbkPipeChar.Length);
+            Array.Copy(suffix, 0, payload, prefix.Length + gbkPipeChar.Length, suffix.Length);
+            byte[] lnkGbk = new byte[header.Length + payload.Length];
+            Array.Copy(header, 0, lnkGbk, 0, header.Length);
+            Array.Copy(payload, 0, lnkGbk, header.Length, payload.Length);
+            string parsedGbk = JdpaintPathDiscovery.TryParseLnkTarget(lnkGbk);
+            Assert(parsedGbk.EndsWith(@"\JDPaint\JDPaint.exe", StringComparison.OrdinalIgnoreCase),
+                "GBK trail byte 0x7C must not truncate path: actual=" + parsedGbk);
+
+            // Malformed LinkItemIDList truncated length
+            byte[] badItemId = new byte[78];
+            WriteInt32LE(badItemId, 0, 0x4C);
+            Array.Copy(clsid, 0, badItemId, 4, clsid.Length);
+            WriteInt32LE(badItemId, 0x14, 0x01);
+            badItemId[76] = 0xFF;
+            badItemId[77] = 0x7F;
+            AssertEqual("", JdpaintPathDiscovery.TryParseLnkTarget(badItemId), "malformed LinkItemIDList does not throw");
+
+            // Malformed LinkInfo negative/huge offsets
+            byte[] badInfo = new byte[76 + 36];
+            WriteInt32LE(badInfo, 0, 0x4C);
+            Array.Copy(clsid, 0, badInfo, 4, clsid.Length);
+            WriteInt32LE(badInfo, 0x14, 0x02);
+            WriteInt32LE(badInfo, 76, 36);
+            WriteInt32LE(badInfo, 80, 0x24);
+            WriteInt32LE(badInfo, 84, 0x01);
+            WriteInt32LE(badInfo, 92, -5);
+            WriteInt32LE(badInfo, 100, 999999);
+            WriteInt32LE(badInfo, 104, 999999);
+            WriteInt32LE(badInfo, 108, -10);
+            AssertEqual("", JdpaintPathDiscovery.TryParseLnkTarget(badInfo), "malformed LinkInfo offsets do not throw");
+
+            // Truncated LinkInfo header (< 28 bytes remaining)
+            byte[] truncInfo = new byte[76 + 10];
+            WriteInt32LE(truncInfo, 0, 0x4C);
+            Array.Copy(clsid, 0, truncInfo, 4, clsid.Length);
+            WriteInt32LE(truncInfo, 0x14, 0x02);
+            AssertEqual("", JdpaintPathDiscovery.TryParseLnkTarget(truncInfo), "truncated LinkInfo does not throw");
+
+            // Malformed LinkInfo trailing GBK lead byte at end of buffer
+            byte[] tailLead = new byte[header.Length + prefix.Length + 1];
+            Array.Copy(header, 0, tailLead, 0, header.Length);
+            Array.Copy(prefix, 0, tailLead, header.Length, prefix.Length);
+            tailLead[tailLead.Length - 1] = 0x81;
+            AssertEqual("", JdpaintPathDiscovery.TryParseLnkTarget(tailLead), "trailing GBK lead byte does not throw");
+        }
+
+        private static void TestPathDiscoveryNonSystemDriveFirst()
+        {
+            string sysDrive = (Environment.GetEnvironmentVariable("SystemDrive") ?? "C:").Trim().TrimEnd('\\', '/');
+            if (sysDrive.Length == 0) sysDrive = "C:";
+            string sysRoot = sysDrive + @"\";
+            List<string> input = new List<string>(new string[] { sysRoot, @"D:\", @"E:\" });
+            List<string> ordered = JdpaintPathDiscovery.OrderRootsNonSystemFirst(input);
+            AssertEqual(3, ordered.Count, "ordered root count");
+            AssertEqual(@"D:\", ordered[0], "first non-system drive before system drive");
+            AssertEqual(@"E:\", ordered[1], "second non-system drive before system drive");
+            AssertEqual(sysRoot, ordered[2], "system drive placed last");
         }
     }
 }

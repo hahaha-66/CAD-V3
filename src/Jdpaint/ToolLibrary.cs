@@ -662,13 +662,32 @@ namespace PureCS.Jdpaint
         // V2 Source: src/jdpaint_samecolor/tool_library.py:300-358 (tool_library_candidates)
         public static List<string> ToolLibraryCandidates()
         {
+            return ToolLibraryCandidates(false);
+        }
+
+        public static List<string> ToolLibraryCandidates(bool allowShallowDiskScan)
+        {
             List<string> explicitList = new List<string>();
+            List<string> runningList = new List<string>();
             List<string> autoCandidates = new List<string>();
             Dictionary<string, bool> seen = new Dictionary<string, bool>(StringComparer.Ordinal);
 
             string overridePath = (Environment.GetEnvironmentVariable("ACUT_JD_TOOL_LIBRARY") ?? "").Trim();
             AppendUniqueCandidate(explicitList, seen, overridePath);
             AppendUniqueCandidate(explicitList, seen, LoadSavedPath());
+
+            bool skipSystemDiscovery = SavedToolLibraryPathOverride != null &&
+                !JdpaintPathDiscovery.HasAnyTestProvider() &&
+                string.IsNullOrEmpty(JdpaintPathDiscovery.ActiveRunningExePath);
+            if (!skipSystemDiscovery)
+            {
+                List<string> runningRaw = JdpaintPathDiscovery.DiscoverRunningResourcePaths(
+                    JdpaintPathDiscovery.TOOL_LIB_FILE_NAME);
+                for (int i = 0; i < runningRaw.Count; i++)
+                {
+                    AppendUniqueCandidate(runningList, seen, runningRaw[i]);
+                }
+            }
 
             string localAppData = LocalAppDataFolder();
             string systemDrive = (Environment.GetEnvironmentVariable("SystemDrive") ?? "C:").Trim();
@@ -709,6 +728,16 @@ namespace PureCS.Jdpaint
                     @"JDPaint\JDPaint 5.21 Ultimate\tool\ToolLib.tst");
                 AppendUniqueCandidate(autoCandidates, seen, candidate);
             }
+            if (!skipSystemDiscovery)
+            {
+                List<string> autoDiscovered = JdpaintPathDiscovery.DiscoverAutoResourcePaths(
+                    JdpaintPathDiscovery.TOOL_LIB_FILE_NAME,
+                    allowShallowDiskScan);
+                for (int i = 0; i < autoDiscovered.Count; i++)
+                {
+                    AppendUniqueCandidate(autoCandidates, seen, autoDiscovered[i]);
+                }
+            }
 
             List<CandidateSortItem> existing = new List<CandidateSortItem>();
             List<string> missing = new List<string>();
@@ -728,8 +757,9 @@ namespace PureCS.Jdpaint
             }
             existing.Sort();
 
-            List<string> result = new List<string>(explicitList.Count + existing.Count + missing.Count);
+            List<string> result = new List<string>(explicitList.Count + runningList.Count + existing.Count + missing.Count);
             result.AddRange(explicitList);
+            result.AddRange(runningList);
             for (int i = 0; i < existing.Count; i++)
             {
                 result.Add(existing[i].Path);

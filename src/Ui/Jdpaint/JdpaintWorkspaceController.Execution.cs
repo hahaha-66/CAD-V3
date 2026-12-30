@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Threading;
 using PureCS.Contracts;
 using PureCS.Jdpaint;
@@ -10,6 +11,33 @@ namespace PureCS.Ui.Jdpaint
 {
     public sealed partial class JdpaintWorkspaceController
     {
+        private string _lastFollowedExePath = "";
+        private string _manualPinnedForExePath = "";
+        private bool _pendingManualPinOnFirstProbe;
+        private bool _followingRunningJdpaint;
+        private int _redetectRunning;
+        private int _manualSelectionGeneration;
+
+        public bool FollowingRunningJdpaint
+        {
+            get { return _followingRunningJdpaint; }
+        }
+
+        private List<string> GetEffectiveMthCandidates(bool allowShallowDiskScan)
+        {
+            if (_followingRunningJdpaint)
+            {
+                if (!string.IsNullOrEmpty(_activeMthPath) && File.Exists(_activeMthPath))
+                {
+                    List<string> single = new List<string>(1);
+                    single.Add(_activeMthPath);
+                    return single;
+                }
+                return MethodLibrary.GetMthCandidates(_library, allowShallowDiskScan, true);
+            }
+            return MethodLibrary.GetMthCandidates(_library, allowShallowDiskScan);
+        }
+
         // ==================== Floating Bar Config ====================
         public void SetFloatingBarEnabled(bool enabled, bool save)
         {
@@ -351,11 +379,15 @@ namespace PureCS.Ui.Jdpaint
         {
             if (_closing || _busy) return;
             if (Interlocked.CompareExchange(ref _probeRunning, 1, 0) != 0) return;
+            string activeSnapshot = _activeMthPath;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 bool connected = false;
                 string title = "";
                 int? selCount = null;
+                string runningExe = "";
+                string runningMth = "";
+                string runningToolLib = "";
                 try
                 {
                     WindowInfo w = Win32Input.FindMainWindow(0);
@@ -364,6 +396,43 @@ namespace PureCS.Ui.Jdpaint
                         connected = true;
                         title = w.Title ?? "";
                         selCount = PathTemplate.SelectionCount(w, null);
+                        uint pid = Win32Input.WindowPid(w.Main);
+                        if (pid != 0U)
+                        {
+                            runningExe = JdpaintPathDiscovery.TryGetProcessExePath((int)pid);
+                        }
+                        if (string.IsNullOrEmpty(runningExe))
+                        {
+                            List<string> runningList = JdpaintPathDiscovery.FindRunningJdpaintExePaths();
+                            if (runningList != null)
+                            {
+                                for (int i = 0; i < runningList.Count; i++)
+                                {
+                                    if (!string.IsNullOrEmpty(runningList[i]))
+                                    {
+                                        runningExe = runningList[i];
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if (!string.IsNullOrEmpty(runningExe))
+                        {
+                            runningMth = JdpaintPathDiscovery.ResolveMthForExePath(runningExe);
+                            runningToolLib = JdpaintPathDiscovery.ResolveToolLibForExePath(runningExe);
+                            if (!string.IsNullOrEmpty(runningMth) &&
+                                !JdpaintPathDiscovery.PathsEqual(runningMth, activeSnapshot))
+                            {
+                                try
+                                {
+                                    MethodLibrary.ReadMthMethodsCached(runningMth);
+                                }
+                                catch (Exception preEx)
+                                {
+                                    Trace.TraceWarning("JDPaint running mth prewarm failed: " + preEx.Message);
+                                }
+                            }
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -383,6 +452,7 @@ namespace PureCS.Ui.Jdpaint
                     _selectionCount = selCount;
                     EventHandler<JdpaintConnectionEventArgs> h = ConnectionStatusChanged;
                     if (h != null) h(this, new JdpaintConnectionEventArgs(connected, title, selCount));
+                    ApplyRunningJdpaintFollowOnUi(runningExe, runningMth, runningToolLib);
                     if (manual)
                     {
                         EmitLog(connected
@@ -391,6 +461,326 @@ namespace PureCS.Ui.Jdpaint
                     }
                 });
             });
+        }
+
+        private void ApplyRunningJdpaintFollowOnUi(string runningExe, string runningMth, string runningToolLib)
+        {
+            if (_closing || _disposed || _busy) return;
+            if (Interlocked.CompareExchange(ref _redetectRunning, 0, 0) != 0) return;
+            if (string.IsNullOrEmpty(runningExe))
+            {
+                _followingRunningJdpaint = false;
+                _lastFollowedExePath = "";
+                JdpaintPathDiscovery.ActiveRunningExePath = "";
+                return;
+            }
+
+            string normalizedExe = JdpaintPathDiscovery.NormalizeFullPathSafe(runningExe);
+            if (string.IsNullOrEmpty(normalizedExe)) normalizedExe = runningExe;
+            _lastFollowedExePath = normalizedExe;
+            JdpaintPathDiscovery.ActiveRunningExePath = _lastFollowedExePath;
+
+            if (_pendingManualPinOnFirstProbe)
+            {
+                _manualPinnedForExePath = normalizedExe;
+                _pendingManualPinOnFirstProbe = false;
+                _followingRunningJdpaint = false;
+                return;
+            }
+
+            string currentToolLib = (_library != null ? _library.Path : "");
+            RunningJdpaintFollowDecision decision = JdpaintPathDiscovery.EvaluateRunningFollow(
+                _lastFollowedExePath,
+                _manualPinnedForExePath,
+                _activeMthPath,
+                runningMth,
+                currentToolLib,
+                runningToolLib);
+            if (decision == null) return;
+
+            _manualPinnedForExePath = decision.NextManualPinnedExePath ?? "";
+            if (decision.Reason == "manual_pinned_same_exe")
+            {
+                _followingRunningJdpaint = false;
+                return;
+            }
+
+            bool switchedToolLib = false;
+            if (decision.ShouldSwitchToolLib && !string.IsNullOrEmpty(runningToolLib))
+            {
+                if (LoadToolLibrary(runningToolLib))
+                {
+                    switchedToolLib = true;
+                    EmitLog("已自动跟随当前运行精雕切换刀具库：" + runningToolLib);
+                }
+            }
+
+            bool switchedMth = (decision.ShouldSwitchMth && !string.IsNullOrEmpty(runningMth))
+                ? SwitchActiveMthPathOnUi(runningMth, true)
+                : false;
+
+            _followingRunningJdpaint = !string.IsNullOrEmpty(runningMth) &&
+                (switchedMth || JdpaintPathDiscovery.PathsEqual(_activeMthPath, runningMth));
+
+            if (switchedMth)
+            {
+                EmitLog("已自动跟随当前运行精雕切换模板库：" + runningMth);
+            }
+
+            if (switchedToolLib && !switchedMth)
+            {
+                RaiseStateChanged();
+            }
+        }
+
+        private bool SwitchActiveMthPathOnUi(string runningMth, bool markFollowing)
+        {
+            if (string.IsNullOrEmpty(runningMth) || !MethodLibrary.ValidateMthFile(runningMth))
+            {
+                return false;
+            }
+            List<string> single = new List<string>(1);
+            single.Add(runningMth);
+            MthChoicesResult res = MethodLibrary.ReadMthTemplateChoicesWithPath(
+                single,
+                delegate(string msg) { EmitLog(msg); });
+            if (res == null || string.IsNullOrEmpty(res.HitPath) || res.Choices.Count == 0)
+            {
+                return false;
+            }
+            ApplyMthChoicesResultOnUi(res, markFollowing);
+            return true;
+        }
+
+        private void ApplyMthChoicesResultOnUi(MthChoicesResult res, bool markFollowing)
+        {
+            string hitPath = res.HitPath;
+            string stampKey = BuildStampKey(hitPath) ?? "";
+            if (!string.IsNullOrEmpty(stampKey))
+            {
+                lock (_mthCacheLock)
+                {
+                    if (_mthParseCache.Count >= MTH_PARSE_CACHE_MAX)
+                    {
+                        _mthParseCache.Clear();
+                    }
+                    _mthParseCache[stampKey] = res;
+                }
+            }
+            _followingRunningJdpaint = markFollowing;
+            _activeMthPath = hitPath;
+            _lastMthStampKey = stampKey;
+            ApplyNativeChoices(res.Choices);
+            _methodSummary = string.Format(
+                CultureInfo.InvariantCulture,
+                "已加载精雕模板库：{0}（{1} 个模板）",
+                hitPath,
+                res.Choices.Count);
+            _methodStatusLevel = STATUS_SUCCESS;
+            InvalidateOrRebuildPreview();
+            PushLibraryInfoToSettingsForm();
+            RaiseStateChanged();
+        }
+
+        private void RecordManualMthPin()
+        {
+            _manualSelectionGeneration++;
+            if (!string.IsNullOrEmpty(_lastFollowedExePath))
+            {
+                _manualPinnedForExePath = _lastFollowedExePath;
+                _pendingManualPinOnFirstProbe = false;
+            }
+            else
+            {
+                _pendingManualPinOnFirstProbe = true;
+            }
+            _followingRunningJdpaint = false;
+        }
+
+        private void RedetectMethodLibraryOnUi()
+        {
+            if (_closing || _disposed) return;
+            if (Interlocked.CompareExchange(ref _redetectRunning, 1, 0) != 0) return;
+
+            int startGen = _manualSelectionGeneration;
+            ToolLibrary libSnapshot = _library;
+            EmitLog("正在重新探测精雕模板库…");
+
+            bool queued = false;
+            try
+            {
+                queued = ThreadPool.QueueUserWorkItem(delegate
+                {
+                    RunRedetectMethodWorker(libSnapshot, startGen);
+                });
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("RedetectMethodLibraryOnUi QueueUserWorkItem failed: " + ex.Message);
+                queued = false;
+            }
+            if (!queued)
+            {
+                Interlocked.Exchange(ref _redetectRunning, 0);
+            }
+        }
+
+        private void RunRedetectMethodWorker(ToolLibrary libSnapshot, int startGen)
+        {
+            MthChoicesResult res = null;
+            string foundToolLib = "";
+            string detectedExeNorm = "";
+            string resolvedMthForExe = "";
+            string probeError = "";
+            try
+            {
+                JdpaintPathDiscovery.InvalidateCache();
+                string detectedExe = ProbeRunningJdpaintExePath();
+                if (!string.IsNullOrEmpty(detectedExe))
+                {
+                    detectedExeNorm = JdpaintPathDiscovery.NormalizeFullPathSafe(detectedExe);
+                    if (string.IsNullOrEmpty(detectedExeNorm)) detectedExeNorm = detectedExe;
+                    resolvedMthForExe = JdpaintPathDiscovery.ResolveMthForExePath(detectedExeNorm);
+                }
+
+                List<string> baseCands = MethodLibrary.GetMthCandidates(libSnapshot, true, true);
+                List<string> candidates = new List<string>();
+                if (!string.IsNullOrEmpty(resolvedMthForExe))
+                {
+                    candidates.Add(resolvedMthForExe);
+                }
+                if (baseCands != null)
+                {
+                    for (int i = 0; i < baseCands.Count; i++)
+                    {
+                        if (!string.IsNullOrEmpty(baseCands[i]) &&
+                            !JdpaintPathDiscovery.PathsEqual(baseCands[i], resolvedMthForExe))
+                        {
+                            candidates.Add(baseCands[i]);
+                        }
+                    }
+                }
+                res = MethodLibrary.ReadMthTemplateChoicesWithPath(
+                    candidates,
+                    delegate(string msg) { EmitLog(msg); });
+
+                if (libSnapshot == null)
+                {
+                    foundToolLib = ProbeToolLibraryForRedetect(detectedExeNorm);
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("RedetectMethodLibraryOnUi worker failed: " + ex.Message);
+                probeError = ChineseErrorFormatter.Format("", ex);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _redetectRunning, 0);
+            }
+
+            if (_closing || _disposed) return;
+            PostUi(delegate
+            {
+                ApplyRedetectResultOnUi(startGen, res, foundToolLib, detectedExeNorm, resolvedMthForExe, probeError);
+            });
+        }
+
+        private static string ProbeRunningJdpaintExePath()
+        {
+            WindowInfo w = Win32Input.FindMainWindow(0);
+            if (w != null && Win32Defs.IsWindow(w.Main))
+            {
+                uint pid = Win32Input.WindowPid(w.Main);
+                if (pid != 0U)
+                {
+                    string byPid = JdpaintPathDiscovery.TryGetProcessExePath((int)pid);
+                    if (!string.IsNullOrEmpty(byPid)) return byPid;
+                }
+            }
+            List<string> runningList = JdpaintPathDiscovery.FindRunningJdpaintExePaths();
+            if (runningList != null)
+            {
+                for (int i = 0; i < runningList.Count; i++)
+                {
+                    if (!string.IsNullOrEmpty(runningList[i])) return runningList[i];
+                }
+            }
+            return "";
+        }
+
+        private static string ProbeToolLibraryForRedetect(string detectedExeNorm)
+        {
+            if (!string.IsNullOrEmpty(detectedExeNorm))
+            {
+                string exeToolLib = JdpaintPathDiscovery.ResolveToolLibForExePath(detectedExeNorm);
+                if (!string.IsNullOrEmpty(exeToolLib) && File.Exists(exeToolLib))
+                {
+                    return exeToolLib;
+                }
+            }
+            List<string> toolCands = ToolLibraryReader.ToolLibraryCandidates(true);
+            for (int i = 0; i < toolCands.Count; i++)
+            {
+                if (!string.IsNullOrEmpty(toolCands[i]) && File.Exists(toolCands[i]))
+                {
+                    return toolCands[i];
+                }
+            }
+            return "";
+        }
+
+        private void ApplyRedetectResultOnUi(
+            int startGen,
+            MthChoicesResult res,
+            string foundToolLib,
+            string detectedExeNorm,
+            string resolvedMthForExe,
+            string probeError)
+        {
+            if (_closing || _disposed || _manualSelectionGeneration != startGen) return;
+            if (!string.IsNullOrEmpty(probeError))
+            {
+                EmitLog("重新探测精雕模板库异常：" + probeError);
+            }
+            bool validHit = res != null && res.Choices.Count > 0 &&
+                !string.IsNullOrEmpty(res.HitPath) && MethodLibrary.ValidateMthFile(res.HitPath);
+            if (validHit)
+            {
+                _manualPinnedForExePath = "";
+                _pendingManualPinOnFirstProbe = false;
+                ClearMthParseCache();
+                try
+                {
+                    ToolLibraryReader.ClearSavedMthPath();
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceWarning("Redetect ClearSavedMthPath failed: " + ex.Message);
+                }
+                if (_library == null && !string.IsNullOrEmpty(foundToolLib))
+                {
+                    LoadToolLibrary(foundToolLib);
+                }
+                _lastFollowedExePath = detectedExeNorm;
+                JdpaintPathDiscovery.ActiveRunningExePath = detectedExeNorm;
+                bool isFollowing = !string.IsNullOrEmpty(resolvedMthForExe) &&
+                    JdpaintPathDiscovery.PathsEqual(res.HitPath, resolvedMthForExe);
+                ApplyMthChoicesResultOnUi(res, isFollowing);
+                EmitLog("重新探测精雕模板库完成：" + res.HitPath + (isFollowing ? "（已恢复自动跟随）" : ""));
+                return;
+            }
+
+            if (_library == null && !string.IsNullOrEmpty(foundToolLib))
+            {
+                LoadToolLibrary(foundToolLib);
+            }
+            EmitLog("未自动探测到其他精雕模板库，已保留当前设置。");
+            LoadCachedNativeTemplates();
+            UpdateMethodStatus();
+            InvalidateOrRebuildPreview();
+            PushLibraryInfoToSettingsForm();
+            RaiseStateChanged();
         }
 
         public void ReadNativeTemplates(bool auto, bool forceWindowProbe)

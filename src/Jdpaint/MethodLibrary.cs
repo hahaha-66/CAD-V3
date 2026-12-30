@@ -942,21 +942,42 @@ namespace PureCS.Jdpaint
         // V2 Source: src/jdpaint_samecolor/method_library.py:345-427 (get_mth_candidates)
         public static List<string> GetMthCandidates(ToolLibrary library)
         {
+            return GetMthCandidates(library, false, false);
+        }
+
+        public static List<string> GetMthCandidates(ToolLibrary library, bool allowShallowDiskScan)
+        {
+            return GetMthCandidates(library, allowShallowDiskScan, false);
+        }
+
+        public static List<string> GetMthCandidates(ToolLibrary library, bool allowShallowDiskScan, bool ignoreSavedMth)
+        {
             List<string> explicitList = new List<string>();
-            try
+            if (!ignoreSavedMth)
             {
-                string saved = ToolLibraryReader.LoadSavedMthPath();
-                if (!string.IsNullOrEmpty(saved) && File.Exists(saved))
+                try
                 {
-                    explicitList.Add(saved);
+                    string saved = ToolLibraryReader.LoadSavedMthPath();
+                    if (!string.IsNullOrEmpty(saved) && File.Exists(saved))
+                    {
+                        explicitList.Add(saved);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceWarning("MethodLibrary.GetMthCandidates failed reading saved path: " + ex.Message);
                 }
             }
-            catch (Exception ex)
-            {
-                Trace.TraceWarning("MethodLibrary.GetMthCandidates failed reading saved path: " + ex.Message);
-            }
 
+            bool skipSystemDiscovery = ExpandVarsOverride != null &&
+                !JdpaintPathDiscovery.HasAnyTestProvider() &&
+                string.IsNullOrEmpty(JdpaintPathDiscovery.ActiveRunningExePath);
+            List<string> runningRaw = new List<string>();
             List<string> autoRaw = new List<string>();
+            if (!skipSystemDiscovery)
+            {
+                runningRaw.AddRange(JdpaintPathDiscovery.DiscoverRunningResourcePaths(JdpaintPathDiscovery.METHOD_FILE_NAME));
+            }
             string[] vsTemplates = new string[]
             {
                 @"%LOCALAPPDATA%\VirtualStore\Program Files (x86)\JDPaint\JDPaint 5.21 Ultimate\tool\Method.mth",
@@ -1029,9 +1050,16 @@ namespace PureCS.Jdpaint
             {
                 autoRaw.Add(Path.Combine(pfRoots[i], @"JDPaint\JDPaint 5.21 Ultimate\tool\Method.mth"));
             }
+            if (!skipSystemDiscovery)
+            {
+                autoRaw.AddRange(JdpaintPathDiscovery.DiscoverAutoResourcePaths(
+                    JdpaintPathDiscovery.METHOD_FILE_NAME,
+                    allowShallowDiskScan));
+            }
 
             Dictionary<string, bool> seen = new Dictionary<string, bool>(StringComparer.Ordinal);
             List<string> res = DedupPaths(explicitList, seen);
+            res.AddRange(DedupPaths(runningRaw, seen));
             List<string> autoDedup = DedupPaths(autoRaw, seen);
 
             List<MthCandidateSortItem> existing = new List<MthCandidateSortItem>();
