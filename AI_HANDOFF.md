@@ -9,11 +9,11 @@
 <!-- AUTO_BUILD_INFO:BEGIN -->
 | 产物 | 路径 | 体积 | 校验值 |
 | :--- | :--- | ---: | :--- |
-| 单文件便携版主程序 | `dist\CAD插件_V3.0.4_测试版_20261230.exe` | `1,871,872` 字节 | MD5：`c2c1442185ee206be280269b732f1bb5`<br>SHA256：`CEEFFD892F00A1AC8E10C079756D6E18C4709A234DFAA1B278D6511F7F118B5E` |
-| 内嵌 CAD 引擎 DLL | `build\PureCS.Engine.dll` | `1,007,616` 字节 | MD5：`073af8196ecf2ecfca4784050d9260e7`<br>SHA256：`6AABCA8CFE9B6AA230BB8460F096A65754BABA246545DD2942CBB04B9E4E2FE6` |
+| 单文件便携版主程序 | `dist\CAD插件_V3.0.4_测试版_20261230.exe` | `1,871,872` 字节 | MD5：`10f056c46564eeb9deb1f05bdb55305b`<br>SHA256：`3442886432F14304BEE323D8A6F27AE1D388218705EC856C20B953EAF6E66AB3` |
+| 内嵌 CAD 引擎 DLL | `build\PureCS.Engine.dll` | `1,007,616` 字节 | MD5：`8634fdedb93bb6e8b352077cca9416b0`<br>SHA256：`438E2AD6C9E7B8190DDD51154ACBFD8F9CC3A097BF52C97CCEF8BF9DE7BF3277` |
 
 - 源码规模：199 个 `.cs` 源文件（共 138,396 行），全 `src\` 单文件严格 `≤ 1,200` 行，零超限、零编译警告（`/warn:4 /warnaserror+`）。
-- 构建信息：构建时间（UTC）`2026-12-30T11:12:49Z` · 源码指纹 `ed91ae15c679a0dc31be37701f244b4298e3822c068d74d0fb3eb78d737e8cf4`
+- 构建信息：构建时间（UTC）`2026-12-30T11:29:51Z` · 源码指纹 `ed91ae15c679a0dc31be37701f244b4298e3822c068d74d0fb3eb78d737e8cf4`
 <!-- AUTO_BUILD_INFO:END -->
 > 注：同号零重编转正后，正式版 EXE 与上表测试版构建指纹字节级一致；代码定位速查见 [CODE_INDEX.md](docs/CODE_INDEX.md)。
 - 目标环境：Windows XP SP3 · AutoCAD 2007 · JDPaint 5.21 · `.NET Framework 2.0`（x86）。
@@ -27,10 +27,14 @@
 
 ## 3. 当前状态与下一步待办
 
-1. **当前版本状态**：`V3.0.3` 已于 `2026-12-30` 完成全 4 阶段 UI 交互优化与 V2 视觉语言统一（四层立体色阶、顶栏连接胶囊、图标双 Tab、底栏三键、CAD 8 张独立圆角任务卡与全圆角胶囊下拉、精雕独立分卡与悬浮条同步对齐），通过全量离线门禁（**26/26**）、**168 视图全矩阵巡检（0 失败）**及 **Windows XP SP3 端到端实测（21/21 + 4 截图人工验图）**，已完成同号零重编转正封版（`已封版正式版`）。
+1. **当前版本状态**：`V3.0.4`（开发联调中 / 未封版）已完成 4 项核心能力迭代：
+   - **排版方向硬约束与纯直边异形刚体旋转**（`4c21d7b`、`ee31f3b`）：三大排版模式（`box_select_order`、`tail_reorder`、`compact`）统一强制左凸朝向（`A1+B1`），圆弧/弯件 100% 锁左凸、零镜像；纯直边非矩形异形件开放刚体旋转提升嵌套空间；
+   - **排版紧凑度五大算法升级 + 68 件压测套件**（`d876953`）：新增 `CompactLayoutHeuristics.cs` 与 `TailRepackOps.cs`（`PackingStrategy.cs` 瘦身至 798 行），落地 Y 轴 Top-K 多尺度精搜、前沿死角废料贴合度决胜评分、纯直边斜切件 OBB 主轴旋转、策略层尾板面积门槛合并/末 2 更窄重排/末 3 并 2/450ms 溢出置顶重试与 `compact` ≤150 件 `1.0mm` 动态精细步长；68 件压测 `tail_reorder` 省 1 板 / 5.4%、`compact` 省 1 板 / 16.2%（`minGap ≥ 15.00mm`，圆弧左凸 26/26）；
+   - **精雕多源路径自动发现与实时跟随**（`bbbcb93`）：新增 `JdpaintPathDiscovery.cs` / `.Probes.cs` / `.Parsers.cs`（运行进程反查 + 注册表含 `.jdp`/Uninstall/MUICache + 纯 C# 2.0 `MS-SHLLINK` `.lnk` 解析 + 非系统盘优先受控浅层扫描），自动跟随当前运行精雕实时切换 `Method.mth` 与 `ToolLib.tst`（含 `VirtualStore` 新旧择优、当前实例手动选择防覆盖保护与后台异步“重新探测”恢复自动跟随）；
+   - **工程与发布优化**（`5cb325b`）：`upload_release.ps1` 支持 `~/.github_token` 兜底；离线单测扩充至 **26/26 全绿**（`test_jdpaint_data` **21/21**、`test_layout_part2` **29/29**）。
 2. **下一步待办**：
-   - 后续如开启新功能或源码修复周期，先执行 `tools\bump_version.ps1` 升版本号后再改码；
-   - 纯文档/门禁/测试改动禁止升版本号，验通后走 `tools\static_check.ps1` / `tools\gate.ps1 fast` 核验。
+   - 执行本机与 Windows XP SP3 端到端实测验收并生成 `build\state\xp_pass_receipt.json`（含人工验图）；
+   - 验收通过后执行 `tools\release.ps1 -Promote -Archive` 同号零重编转正封版并归档双 zip。
 3. **历史已封版**：`V3.0.0`、`V3.0.1`、`V3.0.2`、`V3.0.3` 均已在 `release_history.json` 封版。
 
 ## 4. 风险提醒

@@ -3,12 +3,13 @@
 ## [V3.0.4] - 2026-12-30（开发联调中 / 未封版）
 
 ### 变更内容
-- **3 种排版策略统一采用 A1 旋转约束（直边非矩形件放开刚体旋转）**：按编号顺序 / 板尾智能重排 / 紧凑优先对圆弧/曲线/连续平滑弯曲件（显式 `AcDbArc`/`AcDbSpline`/`AcDbEllipse`、非零 `Bulge`、连续 `>= 3` 个同向 `0.5°~35°` 离散小转角，及微弯精确矩形 `|ArcBendBefore| > ARC_BEND_EPS`）严格锁死基准左凸朝向；纯直边无圆弧非矩形件（如 L 形）放开 `0°/90°/180°/270°` 刚体旋转套排省板，精确矩形保留 `0°/90°` 填缝。
-- **超板高 B1 四顺位阶梯兜底**：竖直左凸 → `1°~45°` 倾斜左凸 → 顺时针 `90°` 横放（凸起统一朝上）→ `46°~89°` 极限兜底。
-- **文案与专项单测同步**：同步设置页策略文案与 `tools\test_layout_part2\LayoutPart2UnitRunner.cs` 专项回归单测。
+- **排版方向硬约束与纯直边异形刚体旋转**（`4c21d7b`、`ee31f3b`）：三大排版模式（`box_select_order`、`tail_reorder`、`compact`）统一强制左凸朝向（`A1+B1`），圆弧/弯件（显式 `AcDbArc`/`AcDbSpline`/`AcDbEllipse`、非零 `Bulge`、连续 `>= 3` 个同向 `0.5°~35°` 离散小转角及微弯精确矩形）100% 锁左凸、零镜像；超板高 `B1` 四顺位阶梯兜底（竖直左凸 → `1°~45°` 倾斜左凸 → 顺时针 `90°` 横放 → `46°~89°` 极限兜底）；纯直边非矩形异形件开放刚体旋转提升嵌套空间，精确矩形保留 `0°/90°` 填缝。
+- **排版紧凑度五大算法升级 + 68 件复杂异形三策略压测套件**（`d876953`）：新增 [`CompactLayoutHeuristics.cs`](src/Core/Layout/CompactLayoutHeuristics.cs) 与 [`TailRepackOps.cs`](src/Core/Layout/TailRepackOps.cs)（`PackingStrategy.cs` 瘦身至 798 行），落地 Y 轴 Top-K 多尺度坐标精搜、前沿死角废料贴合度决胜评分、纯直边斜切件 OBB 主轴旋转、策略层尾板面积门槛合并/末 2 更窄重排/末 3 并 2/450ms 溢出置顶重试，以及 `compact` ≤150 件 `1.0mm` 动态精细步长；新增 `tools\layout_stress_bench\` 压测套件，68 件压测 `tail_reorder` 省 1 板 / 5.4%、`compact` 省 1 板 / 16.2%（`minGap ≥ 15.00mm`，圆弧左凸 26/26）。
+- **精雕多源路径自动发现 + 自动跟随当前运行精雕实时切换**（`bbbcb93`）：新增 `src\Jdpaint\JdpaintPathDiscovery.cs` / `.Probes.cs` / `.Parsers.cs`（运行中进程反查 + 注册表含 `.jdp`/Uninstall/MUICache + 纯 C# 2.0 `MS-SHLLINK` `.lnk` 解析 + 非系统盘优先受控浅层扫描），自动兼容非 C 盘与任意自建目录；后台轮询自动跟随当前运行精雕实时切换 `Method.mth` 与 `ToolLib.tst`（含 `VirtualStore` 新旧择优、当前实例手动选择防覆盖保护、后台异步“重新探测”恢复自动跟随）。
+- **工程与发布优化**（`5cb325b`）：`tools\upload_release.ps1` 支持 `~/.github_token` 兜底；离线单测扩充覆盖上述全部新能力（**26/26 全绿**，`test_jdpaint_data` **21/21**、`test_layout_part2` **29/29**）。
 
 ### 当前状态
-- 开发联调中 / 未封版；待完成全量实测验收后转正封版。
+- 开发联调中 / 未封版；待完成本机与 XP SP3 端到端实测验收后同号转正封版。
 
 ## [V3.0.3] - 2026-12-30（已封版正式版）
 
