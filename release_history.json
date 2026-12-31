@@ -58,5 +58,17 @@
                    "program_zip":  "CAD插件_V3.0.4_正式版_20261230.zip",
                    "program_zip_sha256":  "EC720A46604D4C34D73BEB012FE55FD45559422F296F46926993397F7FB50AC0",
                    "program_zip_bytes":  787534
+               },
+    "V3.0.5":  {
+                   "version":  "V3.0.5",
+                   "product_version":  "3.0.5",
+                   "executable_version":  "3.0.5.0",
+                   "sealed_at_utc":  "2026-12-31T16:24:14Z",
+                   "mode":  "promote",
+                   "source_sha256":  "790f89ad8c86a17740644f1712a220551d8c6dd52b35caf271dfd0aff08cdd5b",
+                   "exe_sha256":  "F00C08705B0E39D470DC0343920FFBB7D13BAB673D6E821E33A58BF757ED9B65",
+                   "program_zip":  "CAD插件_V3.0.5_正式版_20270101.zip",
+                   "program_zip_sha256":  "5F61125F9DED0CFF13A170BF600F5A5711F24B22D9CEE87C61143EED7DF02912",
+                   "program_zip_bytes":  800564
                }
 }

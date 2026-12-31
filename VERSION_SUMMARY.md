@@ -2,14 +2,14 @@
 
 > 根目录仅保留最近 5 版极简摘要；每版未完成 XP SP3 虚拟机终验封版前须标注“开发联调中 / 未封版”。
 
-## V3.0.5（开发联调中 / 未封版）
+## V3.0.5（已封版正式版）
 
 - **大图聚合 + 分批框选 + 多卡连续操作全面防冲突加固**：
   - **水平对齐（`Task04Align`）**：新增 `src\Core\Align\AlignBatchSafety.cs`，执行前快照 `水平对齐图层` 既有实体句柄/标签/包围盒，复核阶段仅校验本次净新增集合（彻底解决既有图形导致 `contour/label set mismatch` 误报回滚），自动向下避让防叠盖、自动补号 `BH*` 顺延防撞号；`FilterScanToRegion` 补齐文字层过滤。
   - **自动排版（`Task05Layout`）**：新增 `src\Core\Layout\LayoutBatchSafety.cs`，执行前快照 `排版对齐图层`/`排版板框` 既有包围盒与最大板号，冲突时自动向右避让防叠盖、板号 `板N` 顺延不重号，交互模式按选区空间邻域隔离同层区外文字，超板材隔离异常补齐回滚清理。
   - **全 8 卡跨层隔离与局部化防误伤**：新增 `src\Core\Common\TaskBatchIsolation.cs`，为全部 8 卡交互入口注入上下游工艺安全图层排除矩阵（保护 `尺寸标注层`/`排版板框`/`排版对齐图层`/`水平对齐图层` 且不阻断正常上下游流转）；`Task02Inset` 参考点选默认排除自身 `内缩图形`；`Task01Bh`/`Task03Cut` 关联标注保护局部化至选区范围；`Task06Dimension` 增加既有重合标注防重复叠标与 cutline 选区空间过滤；`Task08CleanImpurity` 二次清理忠实保留 `杂质隔离层` 原有隐藏/冻结状态。
 - **宿主进程退出死锁与 XP COM 残留修复（`7c23d06`）**：修复 `CAD插件.exe` 关窗/XP 关机时多处持锁 `Join` 死锁（`StartPointClickMonitor` 独立停止令牌 + 消除持锁 `Join`）、`HotkeyManager` 阻塞无超时 `GetMessageW` 忽略停止信号（改用 `PeekMessageW` + `MsgWaitForMultipleObjects(80ms)` + `MarkShuttingDown()`）、`CadHotkeyController` 交叉锁 AB-BA 互锁、`AcadComLauncher` `.NET 2.0`/XP COM STA 队列积压与 Finalizer 残留、`HostCoordinator` 串行关机超时（改并行信号 + 共享短预算正常 800ms / 关机 400ms）、`MainForm` `_themeSaveLock` 限时 `TryEnter` 与 `Program.cs` 退出期抑制弹窗并兜底 `Environment.Exit(0)`；新增 `tools/test_host_exit/` 5 项回归单测（`0~613ms` 全绿）。
-- **当前状态**：开发联调中 / 未封版（已完成全量离线门禁 **28/28 PASS** 及 Windows XP SP3 端到端实测 **21/21 + 4 截图人工验图**，待执行 `release.ps1 -Promote -Archive` 同号零重编转正封版）。
+- **当前状态**：已完成全量离线门禁（**28/28 PASS**）、UI 168 视图全矩阵巡检（0 失败）与 WinXP SP3 端到端实测（**21/21 + 4 截图人工验图**），已于 `2027-01-01` 同号零重编转正封版。
 
 ## V3.0.4（已封版正式版）
 

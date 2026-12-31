@@ -1,6 +1,6 @@
 # START_HERE_FOR_AI — PureCS V3.0.5 代码接手地图
 
-> 当前版本：**V3.0.5（开发联调中 / 未封版）**。
+> 当前版本：**V3.0.5（已封版正式版）**。
 > **开局必读**：[`AGENTS.md`](AGENTS.md) + [`AI_HANDOFF.md`](AI_HANDOFF.md)；按需查阅：代码符号地图 [`docs\CODE_INDEX.md`](docs/CODE_INDEX.md)、命令/发版/暗坑速查 [`docs\REFERENCE_DEV_CHEATSHEET.md`](docs/REFERENCE_DEV_CHEATSHEET.md)、UI 规范 [`DESIGN.md`](DESIGN.md)、防走样 [`PARITY_CONTRACT.md`](PARITY_CONTRACT.md)、边界契约 [`PRODUCT_SPEC_AND_BOUNDARIES.md`](PRODUCT_SPEC_AND_BOUNDARIES.md)。
 > 独立项目路径：`C:\Users\HaHa\Desktop\AI\CAD插件`（已与 V2.0 历史仓切割，不再要求同级摆放；如需查阅旧 V2.0 参考仓，**永久只读，严禁修改/新建/删除**）。
 

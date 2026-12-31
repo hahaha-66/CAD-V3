@@ -1,6 +1,6 @@
 # CAD插件 PureCS — 变更日志（CHANGELOG.md）
 
-## [V3.0.5] - 2027-01-01（开发联调中 / 未封版）
+## [V3.0.5] - 2027-01-01（已封版正式版）
 
 ### 变更内容
 - **水平对齐与自动排版分批安全加固**：新增 [`AlignBatchSafety.cs`](src/Core/Align/AlignBatchSafety.cs) 与 [`LayoutBatchSafety.cs`](src/Core/Layout/LayoutBatchSafety.cs)；修复水平对齐在目标层已有既有图形时复核误报 `contour/label set mismatch` 并回滚的问题，新增分批向下避让与 `BH*` 编号续接；修复自动排版分批叠盖与 `板1` 重号，新增交互选区文字空间邻域过滤与超板材隔离异常回滚。
