@@ -30,6 +30,17 @@ namespace PureCS.Tasks
             DqApplyResult applyResult,
             string alignLayerText)
         {
+            return VerifyPlan(
+                scan, plan, applyResult, alignLayerText, null);
+        }
+
+        private static DqVerifyResult VerifyPlan(
+            ScanData scan,
+            AlignPlan plan,
+            DqApplyResult applyResult,
+            string alignLayerText,
+            IDictionary<string, bool> preExistingAlignHandles)
+        {
             DqVerifyResult verify = new DqVerifyResult();
             if (scan == null || plan == null ||
                 plan.Layout == null)
@@ -726,9 +737,7 @@ namespace PureCS.Tasks
                 }
             }
 
-            Dictionary<string, bool> actualAlignShapes =
-                new Dictionary<string, bool>(
-                    StringComparer.OrdinalIgnoreCase);
+            List<string> rawShapeHandles = new List<string>();
             for (int index = 0;
                 index < scan.Contours.Count; index++)
             {
@@ -736,10 +745,12 @@ namespace PureCS.Tasks
                 if (LayerEquals(
                     row.Layer, alignLayerUp))
                 {
-                    actualAlignShapes[
-                        NormalizeHandle(row.Handle)] = true;
+                    rawShapeHandles.Add(row.Handle);
                 }
             }
+            Dictionary<string, bool> actualAlignShapes =
+                AlignBatchSafety.FilterNewLayerHandles(
+                    rawShapeHandles, preExistingAlignHandles);
             if (!SameHandleSet(
                 expectedShapeHandles,
                 actualAlignShapes))
@@ -752,9 +763,7 @@ namespace PureCS.Tasks
                     expectedShapeHandles.Count,
                     actualAlignShapes.Count));
             }
-            Dictionary<string, bool> actualAlignTexts =
-                new Dictionary<string, bool>(
-                    StringComparer.OrdinalIgnoreCase);
+            List<string> rawTextHandles = new List<string>();
             for (int index = 0;
                 index < scan.Texts.Count; index++)
             {
@@ -762,10 +771,12 @@ namespace PureCS.Tasks
                 if (LayerEquals(
                     row.Layer, alignLayerUp))
                 {
-                    actualAlignTexts[
-                        NormalizeHandle(row.Handle)] = true;
+                    rawTextHandles.Add(row.Handle);
                 }
             }
+            Dictionary<string, bool> actualAlignTexts =
+                AlignBatchSafety.FilterNewLayerHandles(
+                    rawTextHandles, preExistingAlignHandles);
             if (!SameHandleSet(
                 expectedLabelHandles,
                 actualAlignTexts))

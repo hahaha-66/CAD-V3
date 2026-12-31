@@ -1,5 +1,6 @@
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
+using PureCS.Core.Common;
 using PureCS.Tasks.Common;
 
 namespace PureCS.Tasks
@@ -11,6 +12,7 @@ namespace PureCS.Tasks
             Document document,
             Database database,
             string cleanLayer,
+            Bounds2D? scopeBounds,
             out int dimLocked,
             out int dimDisassoc)
         {
@@ -19,6 +21,7 @@ namespace PureCS.Tasks
                 cleanLayer,
                 "Task01Bh",
                 true,
+                scopeBounds,
                 out dimLocked,
                 out dimDisassoc);
         }

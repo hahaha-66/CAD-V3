@@ -39,6 +39,7 @@ namespace PureCS.Core.Align
         public string AlignUnlabeledMode;
         public object AlignAutoLabelColor;
         public string AlignAutoLabelPrefix;
+        public List<string> ExtraExistingLabels;
     }
 
     public partial class AlignGroup

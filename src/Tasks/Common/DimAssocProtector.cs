@@ -6,6 +6,7 @@ using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.Runtime;
+using PureCS.Core.Common;
 using PureCS.Infra.Cad;
 
 namespace PureCS.Tasks.Common
@@ -34,12 +35,132 @@ namespace PureCS.Tasks.Common
             public Point3d DimLinePoint;
         }
 
+        public static Bounds2D? TryComputeHandlesBounds(
+            Database database,
+            IList<string> handles)
+        {
+            if (database == null || handles == null || handles.Count == 0)
+            {
+                return null;
+            }
+            Bounds2D? combined = null;
+            CadTaskRunner.ExecuteRead(database, delegate(Transaction tr)
+            {
+                for (int i = 0; i < handles.Count; i++)
+                {
+                    string raw = (handles[i] ?? "").Trim();
+                    if (raw.Length == 0)
+                    {
+                        continue;
+                    }
+                    long handleVal;
+                    ObjectId id;
+                    try
+                    {
+                        handleVal = Convert.ToInt64(raw, 16);
+                        id = database.GetObjectId(false, new Handle(handleVal), 0);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        PluginLog.Warn(
+                            "DimAssocProtector: invalid handle '" + raw + "': " + ex.Message);
+                        continue;
+                    }
+                    if (id.IsNull || id.IsErased)
+                    {
+                        continue;
+                    }
+                    Entity ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                    if (ent == null)
+                    {
+                        continue;
+                    }
+                    Bounds2D? eb = TryGetEntityBounds(ent, "DimAssocProtector");
+                    if (eb.HasValue)
+                    {
+                        combined = combined.HasValue
+                            ? Bounds2D.Union(combined.Value, eb.Value)
+                            : eb.Value;
+                    }
+                }
+            });
+            return combined;
+        }
+
+        private static Bounds2D? TryGetEntityBounds(Entity entity, string tag)
+        {
+            if (entity == null)
+            {
+                return null;
+            }
+            Bounds2D? result = null;
+            try
+            {
+                Extents3d ext = entity.GeometricExtents;
+                if (!double.IsNaN(ext.MinPoint.X) && !double.IsInfinity(ext.MinPoint.X) &&
+                    !double.IsNaN(ext.MinPoint.Y) && !double.IsInfinity(ext.MinPoint.Y) &&
+                    !double.IsNaN(ext.MaxPoint.X) && !double.IsInfinity(ext.MaxPoint.X) &&
+                    !double.IsNaN(ext.MaxPoint.Y) && !double.IsInfinity(ext.MaxPoint.Y))
+                {
+                    result = new Bounds2D(
+                        ext.MinPoint.X, ext.MinPoint.Y,
+                        ext.MaxPoint.X, ext.MaxPoint.Y);
+                }
+            }
+            catch (System.Exception ex)
+            {
+                PluginLog.Warn(
+                    tag + ": GeometricExtents unavailable on " +
+                    CadEntityUtils.SafeHandle(entity) + ": " + ex.Message);
+            }
+            AlignedDimension aligned = entity as AlignedDimension;
+            if (aligned != null)
+            {
+                Bounds2D pts = new Bounds2D(
+                    aligned.XLine1Point.X, aligned.XLine1Point.Y,
+                    aligned.XLine2Point.X, aligned.XLine2Point.Y);
+                result = result.HasValue ? Bounds2D.Union(result.Value, pts) : pts;
+            }
+            else
+            {
+                RotatedDimension rotated = entity as RotatedDimension;
+                if (rotated != null)
+                {
+                    Bounds2D pts = new Bounds2D(
+                        rotated.XLine1Point.X, rotated.XLine1Point.Y,
+                        rotated.XLine2Point.X, rotated.XLine2Point.Y);
+                    result = result.HasValue ? Bounds2D.Union(result.Value, pts) : pts;
+                }
+            }
+            return result;
+        }
+
         // V2 Source: src/autobh_lisp.py:576-604 (bh:protect-assoc-dims)
         public static void DisassociateVisibleDimensions(
             Database database,
             string cleanLayer,
             string logPrefix,
             bool logRestoredCount,
+            out int dimLocked,
+            out int dimDisassoc)
+        {
+            DisassociateVisibleDimensions(
+                database,
+                cleanLayer,
+                logPrefix,
+                logRestoredCount,
+                null,
+                out dimLocked,
+                out dimDisassoc);
+        }
+
+        // V2 Source: src/autobh_lisp.py:576-604 (bh:protect-assoc-dims, optional scope bounds)
+        public static void DisassociateVisibleDimensions(
+            Database database,
+            string cleanLayer,
+            string logPrefix,
+            bool logRestoredCount,
+            Bounds2D? scopeBounds,
             out int dimLocked,
             out int dimDisassoc)
         {
@@ -88,6 +209,15 @@ namespace PureCS.Tasks.Common
                     if (!EntityHasDimAssoc(transaction, entity, tag))
                     {
                         continue;
+                    }
+                    if (scopeBounds.HasValue)
+                    {
+                        Bounds2D? dimBounds = TryGetEntityBounds(entity, tag);
+                        if (!TaskBatchIsolation.ShouldProtectDimensionInScope(
+                            scopeBounds, dimBounds, 200.0))
+                        {
+                            continue;
+                        }
                     }
                     if (layerFilter.IsEntityBlocked(entity))
                     {

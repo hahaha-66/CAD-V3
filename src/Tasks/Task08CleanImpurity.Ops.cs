@@ -7,6 +7,7 @@ using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using PureCS.Contracts;
+using PureCS.Core.Common;
 using PureCS.Core.Impurity;
 using PureCS.Infra.Cad;
 using PureCS.Tasks.Common;
@@ -23,6 +24,9 @@ namespace PureCS.Tasks
             public int BadCount;
             public int RevertedCount;
             public int MovedCount;
+            public bool CleanLayerExistedBefore;
+            public bool CleanLayerWasOff;
+            public bool CleanLayerWasFrozen;
             public string ClayerSwitchedFrom;
             public string ClayerSwitchedTo;
             public List<string> FailedHandles;
@@ -118,6 +122,13 @@ namespace PureCS.Tasks
 
                     if (!isDelete)
                     {
+                        if (lt.Has(cleanLayer))
+                        {
+                            LayerTableRecord origLtr = (LayerTableRecord)tr.GetObject(lt[cleanLayer], OpenMode.ForRead);
+                            outcome.CleanLayerExistedBefore = true;
+                            outcome.CleanLayerWasOff = origLtr.IsOff;
+                            outcome.CleanLayerWasFrozen = origLtr.IsFrozen;
+                        }
                         cleanLtr = CadLayerOps.EnsureLayer(tr, lt, cleanLayer, true, true, true);
                         cleanLtr.Color = grayColor;
                         string fromLa;
@@ -262,9 +273,16 @@ namespace PureCS.Tasks
                         string t2;
                         SwitchAwayFromLayerIfCurrent(tr, database, lt, cleanLayer, safeLayer, out f2, out t2);
                         cleanLtr.UpgradeOpen();
-                        if (cleanLtr.IsFrozen) cleanLtr.IsFrozen = false;
-                        cleanLtr.IsOff = false;
-                        cleanLtr.IsLocked = true;
+                        bool finalOff, finalFrozen, finalLocked;
+                        TaskBatchIsolation.ComputePostCleanupLayerState(
+                            outcome.CleanLayerExistedBefore, outcome.CleanLayerWasOff, outcome.CleanLayerWasFrozen,
+                            out finalOff, out finalFrozen, out finalLocked);
+                        if (!IsLayerCurrent(tr, database, cleanLayer))
+                        {
+                            cleanLtr.IsOff = finalOff;
+                            cleanLtr.IsFrozen = finalFrozen;
+                        }
+                        cleanLtr.IsLocked = finalLocked;
                     }
 
                     tr.Commit();
@@ -470,7 +488,10 @@ namespace PureCS.Tasks
             string cleanLayer,
             string safeLayer,
             List<string> isolateHandles,
-            int isolatedCount)
+            int isolatedCount,
+            bool cleanExistedBefore,
+            bool cleanWasOff,
+            bool cleanWasFrozen)
         {
             PromptDeleteOutcome outcome = new PromptDeleteOutcome();
             Editor editor = document.Editor;
@@ -507,6 +528,10 @@ namespace PureCS.Tasks
                     {
                         cleanLtr = (LayerTableRecord)tr.GetObject(lt[cleanLayer], OpenMode.ForWrite);
                         cleanLtr.IsLocked = false;
+                        if (cleanLtr.IsFrozen && !IsLayerCurrent(tr, database, cleanLayer))
+                        {
+                            cleanLtr.IsFrozen = false;
+                        }
                     }
                     for (int i = 0; i < isolateHandles.Count; i++)
                     {
@@ -537,7 +562,16 @@ namespace PureCS.Tasks
                         string f;
                         string t;
                         SwitchAwayFromLayerIfCurrent(tr, database, lt, cleanLayer, safeLayer, out f, out t);
-                        cleanLtr.IsLocked = true;
+                        bool finalOff, finalFrozen, finalLocked;
+                        TaskBatchIsolation.ComputePostCleanupLayerState(
+                            cleanExistedBefore, cleanWasOff, cleanWasFrozen,
+                            out finalOff, out finalFrozen, out finalLocked);
+                        if (!IsLayerCurrent(tr, database, cleanLayer))
+                        {
+                            cleanLtr.IsOff = finalOff;
+                            cleanLtr.IsFrozen = finalFrozen;
+                        }
+                        cleanLtr.IsLocked = finalLocked;
                     }
                     tr.Commit();
                 }

@@ -1,4 +1,5 @@
 using Autodesk.AutoCAD.DatabaseServices;
+using PureCS.Core.Common;
 using PureCS.Tasks.Common;
 
 namespace PureCS.Tasks
@@ -9,6 +10,7 @@ namespace PureCS.Tasks
         private static void DisassociateVisibleDimensions(
             Database database,
             string cleanLayer,
+            Bounds2D? scopeBounds,
             out int dimLocked,
             out int dimDisassoc)
         {
@@ -17,6 +19,7 @@ namespace PureCS.Tasks
                 cleanLayer,
                 "Task03Cut",
                 false,
+                scopeBounds,
                 out dimLocked,
                 out dimDisassoc);
         }

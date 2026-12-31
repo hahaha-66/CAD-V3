@@ -62,6 +62,9 @@ namespace PureCS.Core.Align
             copy.AlignUnlabeledMode = source.AlignUnlabeledMode;
             copy.AlignAutoLabelColor = source.AlignAutoLabelColor;
             copy.AlignAutoLabelPrefix = source.AlignAutoLabelPrefix;
+            copy.ExtraExistingLabels = source.ExtraExistingLabels == null
+                ? null
+                : new List<string>(source.ExtraExistingLabels);
             return copy;
         }
 
@@ -319,28 +322,8 @@ namespace PureCS.Core.Align
                 }
             }
 
-            List<string> existingLabels = new List<string>();
-            for (int index = 0;
-                index < scan.Texts.Count;
-                index++)
-            {
-                string label =
-                    LabelsAndProbe.RowLabel(scan.Texts[index]);
-                if (!string.IsNullOrEmpty(label))
-                {
-                    existingLabels.Add(label);
-                }
-            }
-            for (int index = 0;
-                index < plan.Groups.Count;
-                index++)
-            {
-                string label = plan.Groups[index].Label;
-                if (!string.IsNullOrEmpty(label))
-                {
-                    existingLabels.Add(label);
-                }
-            }
+            List<string> existingLabels = AlignBatchSafety.CollectExistingLabels(
+                scan, plan.Groups, options);
             bool autoNumberEnabled =
                 unlabeledMode !=
                 LabelsAndProbe.UNLABELED_MODE_KEEP;
@@ -391,10 +374,21 @@ namespace PureCS.Core.Align
             {
                 allRows.Add(scan.Blocks[index]);
             }
+            List<AlignRow> layoutRows = selectedHandles.Count > 0 ? new List<AlignRow>() : allRows;
+            if (selectedHandles.Count > 0)
+            {
+                for (int index = 0; index < allRows.Count; index++)
+                {
+                    if ((allRows[index].Layer ?? "").Trim().ToUpperInvariant() != alignLayerUp)
+                    {
+                        layoutRows.Add(allRows[index]);
+                    }
+                }
+            }
             AlignLayout layout =
                 LayoutAndValidate.MakeHorizontalLayout(
                     plan.Groups,
-                    allRows,
+                    layoutRows,
                     scan.VerticesMap,
                     options);
             List<string> problems =
@@ -481,7 +475,7 @@ namespace PureCS.Core.Align
                         ""));
                 }
             }
-            if (existingAlign.Count > 0)
+            if (selectedHandles.Count == 0 && existingAlign.Count > 0)
             {
                 problems.Add(string.Format(
                     CultureInfo.InvariantCulture,

@@ -8,6 +8,8 @@ using Autodesk.AutoCAD.Colors;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
+using PureCS.Contracts;
+using PureCS.Core.Common;
 using PureCS.Core.Dimension;
 using PureCS.Infra.Cad;
 using PureCS.Tasks.Common;
@@ -534,15 +536,94 @@ namespace PureCS.Tasks
             }
         }
 
+        private static List<DimSignature> CollectExistingDimSignatures(Database database, string dimLayer)
+        {
+            List<DimSignature> sigs = new List<DimSignature>();
+            if (database == null || string.IsNullOrEmpty(dimLayer)) return sigs;
+            CadTaskRunner.ExecuteRead(database, delegate(Transaction tr)
+            {
+                BlockTable bt = (BlockTable)tr.GetObject(database.BlockTableId, OpenMode.ForRead);
+                BlockTableRecord ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+                foreach (ObjectId id in ms)
+                {
+                    if (id.IsNull || id.IsErased) continue;
+                    try
+                    {
+                        Entity ent = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                        if (ent == null || !(ent is Dimension) || !Defaults.IsSameLayer(ent.Layer, dimLayer)) continue;
+                        RotatedDimension rd = ent as RotatedDimension;
+                        if (rd != null)
+                        {
+                            string k = Math.Abs(Math.Sin(rd.Rotation)) < 1e-4 ? "horizontal"
+                                : (Math.Abs(Math.Cos(rd.Rotation)) < 1e-4 ? "vertical" : "aligned");
+                            sigs.Add(MakeDimSig(k, rd.XLine1Point, rd.XLine2Point, rd.DimLinePoint, rd.TextPosition));
+                            continue;
+                        }
+                        AlignedDimension ad = ent as AlignedDimension;
+                        if (ad != null)
+                        {
+                            sigs.Add(MakeDimSig("aligned", ad.XLine1Point, ad.XLine2Point, ad.DimLinePoint, ad.TextPosition));
+                            continue;
+                        }
+                        DiametricDimension dd = ent as DiametricDimension;
+                        if (dd != null)
+                        {
+                            sigs.Add(MakeDimSig("diameter", dd.ChordPoint, dd.FarChordPoint, Point3d.Origin));
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        PluginLog.Warn("Task06Dimension: skip unreadable existing dimension: " + ex.Message);
+                    }
+                }
+            });
+            return sigs;
+        }
+
+        private static DimSignature MakeDimSig(string kind, Point3d p1, Point3d p2, Point3d loc)
+        {
+            DimSignature s = new DimSignature();
+            s.Kind = kind; s.X1 = p1.X; s.Y1 = p1.Y; s.X2 = p2.X; s.Y2 = p2.Y; s.LocX = loc.X; s.LocY = loc.Y;
+            return s;
+        }
+
+        private static DimSignature MakeDimSig(string kind, Point3d p1, Point3d p2, Point3d loc, Point3d altLoc)
+        {
+            DimSignature s = MakeDimSig(kind, p1, p2, loc);
+            s.HasAltLoc = true; s.AltLocX = altLoc.X; s.AltLocY = altLoc.Y;
+            return s;
+        }
+
+        private static DimSignature BuildDimSignature(DimensionEntry entry)
+        {
+            DimSignature s = new DimSignature();
+            s.Kind = entry != null ? (entry.Kind ?? "") : "";
+            if (entry != null && entry.P1 != null && entry.P2 != null)
+            {
+                s.X1 = entry.P1.X; s.Y1 = entry.P1.Y; s.X2 = entry.P2.X; s.Y2 = entry.P2.Y;
+            }
+            if (entry != null && entry.Location != null)
+            {
+                s.LocX = entry.Location.X; s.LocY = entry.Location.Y;
+            }
+            if (entry != null && entry.TextLocation != null)
+            {
+                s.HasAltLoc = true; s.AltLocX = entry.TextLocation.X; s.AltLocY = entry.TextLocation.Y;
+            }
+            return s;
+        }
+
         // V2 Source: src/dimension_cad.py:76-306 (dimension_lisp single transaction apply)
         private static bool ApplyDimensionTransaction(
             Database database,
             DimensionPlan plan,
             string styleName,
             out List<BzDimensionRecord> created,
+            out int duplicateSkipped,
             out string errorMessage)
         {
             created = new List<BzDimensionRecord>();
+            duplicateSkipped = 0;
             errorMessage = "";
             DimensionStyle style = plan.Style;
             string layerName = (plan.Layer ?? "").Trim();
@@ -551,6 +632,9 @@ namespace PureCS.Tasks
                 layerName = DimensionCore.DIMENSION_LAYER;
             }
             Color dimColor = Color.FromColorIndex(ColorMethod.ByAci, (short)style.Color);
+            List<DimSignature> existingDims = CollectExistingDimSignatures(database, layerName);
+            double textClearance = Math.Max(style.TextHeight * 1.6, style.TextGap + style.TextHeight * 0.75);
+            double lineTol = Math.Max(15.0, textClearance + 15.0);
 
             int expected = 0;
             using (Transaction tr = database.TransactionManager.StartTransaction())
@@ -590,6 +674,15 @@ namespace PureCS.Tasks
                                 displayText = "%%c" + displayText;
                             }
 
+                            DimSignature sig = BuildDimSignature(entry);
+                            if (entry.P1 != null && entry.P2 != null &&
+                                (kind == "diameter" || entry.Location != null) &&
+                                TaskBatchIsolation.IsDuplicateDimension(sig, existingDims, 1.0, lineTol))
+                            {
+                                duplicateSkipped++;
+                                continue;
+                            }
+
                             Dimension dimEntity = CreateDimensionEntity(
                                 entry, kind, displayText, dimStyleId);
                             if (dimEntity == null)
@@ -610,6 +703,7 @@ namespace PureCS.Tasks
                                 created = new List<BzDimensionRecord>();
                                 return false;
                             }
+                            existingDims.Add(sig);
 
                             BzDimensionRecord rec = new BzDimensionRecord();
                             rec.SourceHandle = sourceHandle;
@@ -632,6 +726,12 @@ namespace PureCS.Tasks
                         return false;
                     }
 
+                    if (duplicateSkipped > 0)
+                    {
+                        PluginLog.Info(
+                            "Task06Dimension: duplicate_skipped=" +
+                            duplicateSkipped.ToString(CultureInfo.InvariantCulture));
+                    }
                     tr.Commit();
                     return true;
                 }

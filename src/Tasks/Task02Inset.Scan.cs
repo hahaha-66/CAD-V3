@@ -18,6 +18,7 @@ namespace PureCS.Tasks
         private static void PickRefsAndScope(
             Document document,
             string cleanLayer,
+            string insetLayer,
             List<string> extraExcludedLayers,
             string effScope,
             out List<InsetRefObject> refs,
@@ -41,6 +42,26 @@ namespace PureCS.Tasks
             }
 
             List<string> excluded = BuildLayerExcludeList(extraExcludedLayers);
+            List<string> step1Excluded = new List<string>(excluded);
+            string insetTrim = (insetLayer ?? "").Trim();
+            if (insetTrim.Length > 0 && !PureCS.Contracts.Defaults.IsSameLayer(insetTrim, "0"))
+            {
+                bool hasInset = false;
+                for (int i = 0; i < step1Excluded.Count; i++)
+                {
+                    if (string.Equals(step1Excluded[i], insetTrim, StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasInset = true;
+                        break;
+                    }
+                }
+                if (!hasInset)
+                {
+                    step1Excluded.Add(insetTrim);
+                }
+            }
+            SelectionFilter step1ExcludeFilter =
+                LayerFilter.CreateExcludeSelectionFilter(cleanLayer, step1Excluded);
             SelectionFilter excludeFilter =
                 LayerFilter.CreateExcludeSelectionFilter(cleanLayer, excluded);
 
@@ -51,8 +72,8 @@ namespace PureCS.Tasks
                     : "【图形内缩】请点选基准图形确定颜色（Shift+点击可取消已选），选完按【回车/空格】确认: ",
                 "【图形内缩】请点击要取消的基准图形: ");
 
-            PromptSelectionResult step1Res = excludeFilter != null
-                ? editor.GetSelection(step1Opts, excludeFilter)
+            PromptSelectionResult step1Res = step1ExcludeFilter != null
+                ? editor.GetSelection(step1Opts, step1ExcludeFilter)
                 : editor.GetSelection(step1Opts);
             if (step1Res.Status == PromptStatus.Cancel)
             {
@@ -68,7 +89,7 @@ namespace PureCS.Tasks
             ObjectId[] step1Ids = step1Res.Value.GetObjectIds();
             using (Transaction tr = document.Database.TransactionManager.StartTransaction())
             {
-                LayerFilter layerFilter = new LayerFilter(tr, document.Database, cleanLayer, excluded);
+                LayerFilter layerFilter = new LayerFilter(tr, document.Database, cleanLayer, step1Excluded);
                 for (int i = 0; i < step1Ids.Length; i++)
                 {
                     Entity ent = tr.GetObject(step1Ids[i], OpenMode.ForRead) as Entity;

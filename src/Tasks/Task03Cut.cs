@@ -6,8 +6,10 @@ using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Geometry;
 using PureCS.Contracts;
+using PureCS.Core.Common;
 using PureCS.Core.Cut;
 using PureCS.Infra.Cad;
+using PureCS.Tasks.Common;
 
 namespace PureCS.Tasks
 {
@@ -256,9 +258,14 @@ namespace PureCS.Tasks
                     {
                         int dimLocked;
                         int dimDisassoc;
+                        Bounds2D? scopeBounds =
+                            (selectedHandles != null && selectedHandles.Count > 0)
+                            ? DimAssocProtector.TryComputeHandlesBounds(database, selectedHandles)
+                            : null;
                         DisassociateVisibleDimensions(
                             database,
                             cleanLayer,
+                            scopeBounds,
                             out dimLocked,
                             out dimDisassoc);
                         result.DimLocked = dimLocked;

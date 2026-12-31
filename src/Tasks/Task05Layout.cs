@@ -7,6 +7,7 @@ using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using PureCS.Contracts;
 using PureCS.Core.Align;
+using PureCS.Core.Common;
 using PureCS.Core.Layout;
 using PureCS.Infra.Cad;
 using PureCS.Infra.Storage;
@@ -173,6 +174,12 @@ namespace PureCS.Tasks
                 return Fail(result, "模型空间扫描失败：" + ex.Message);
             }
 
+            if (opts.Interactive && selectedContours.Count > 0 && scan != null)
+            {
+                AppendBlockAttributeHandles(scan, selectedTextHandles);
+                FilterLayoutScanTextsToSelection(scan, selectedContours, selectedTextHandles);
+            }
+
             // In non-interactive full-drawing mode, collect all eligible closed contours
             // outside off/frozen/locked/isolation/result/frame/prep layers.
             if (selectedContours.Count == 0)
@@ -314,6 +321,22 @@ namespace PureCS.Tasks
                 return result;
             }
 
+            BBox? existingLayoutBounds;
+            List<string> existingFrameTexts;
+            List<BBox> existingFramePolyBoxes;
+            SnapshotExistingLayoutLayers(
+                database,
+                layoutLayer,
+                frameLayer,
+                out existingLayoutBounds,
+                out existingFrameTexts,
+                out existingFramePolyBoxes);
+            int boardNumberOffset = LayoutBatchSafety.ComputeBoardNumberOffset(
+                existingFrameTexts, existingFramePolyBoxes);
+            double shiftX = LayoutBatchSafety.ComputeAvoidanceShiftX(
+                existingLayoutBounds, layout, normalized.BoardGap);
+            LayoutBatchSafety.ShiftLayoutHorizontally(layout, shiftX);
+
             if (opts.CheckOnly)
             {
                 PopulateCheckOnlyResult(result, layout, isolatedOversized);
@@ -323,7 +346,8 @@ namespace PureCS.Tasks
             return ApplyWithGuards(
                 database, scan, layout, planOptions, opts,
                 cleanLayer, layoutLayer, frameLayer,
-                selectedContours, isolatedOversized, result);
+                selectedContours, isolatedOversized, result,
+                existingLayoutBounds, boardNumberOffset, normalized.BoardGap);
         }
 
         // V2 Source: src/autocut_layout_align_verify.py:66-577 (_verify_layout public wrapper)
@@ -366,7 +390,10 @@ namespace PureCS.Tasks
             string frameLayer,
             List<string> selectedContours,
             List<LayoutRejection> isolatedOversized,
-            PbApplyResult result)
+            PbApplyResult result,
+            BBox? existingLayoutBounds,
+            int boardNumberOffset,
+            double boardGapX)
         {
             try
             {
@@ -386,7 +413,8 @@ namespace PureCS.Tasks
                         return ApplyWithSelfHeal(
                             database, sourceScan, layout, planOptions, opts,
                             cleanLayer, layoutLayer, frameLayer,
-                            selectedContours, isolatedOversized, result);
+                            selectedContours, isolatedOversized, result,
+                            existingLayoutBounds, boardNumberOffset, boardGapX);
                     }
                 }
             }
@@ -409,7 +437,10 @@ namespace PureCS.Tasks
             string frameLayer,
             List<string> selectedContours,
             List<LayoutRejection> isolatedOversized,
-            PbApplyResult result)
+            PbApplyResult result,
+            BBox? existingLayoutBounds,
+            int boardNumberOffset,
+            double boardGapX)
         {
             int maxRounds = Math.Max(0, opts.MaxHealRounds);
             PbExecRecord execution = null;
@@ -420,7 +451,7 @@ namespace PureCS.Tasks
             {
                 roundUsed = healRound;
                 execution = ApplyLayoutAttempt(
-                    database, layout, layoutLayer, frameLayer, opts);
+                    database, layout, layoutLayer, frameLayer, opts, boardNumberOffset);
 
                 if (execution.Errors.Count > 0 || execution.Missing.Count > 0)
                 {
@@ -535,6 +566,9 @@ namespace PureCS.Tasks
                     if (retried != null &&
                         (retried.Problems == null || retried.Problems.Count == 0))
                     {
+                        double retryShiftX = LayoutBatchSafety.ComputeAvoidanceShiftX(
+                            existingLayoutBounds, retried, boardGapX);
+                        LayoutBatchSafety.ShiftLayoutHorizontally(retried, retryShiftX);
                         layout = retried;
                         continue;
                     }
@@ -564,7 +598,8 @@ namespace PureCS.Tasks
                 {
                     isoExec = ApplyOversizedIsolation(
                         database, isolatedOversized, layout,
-                        layoutLayer, frameLayer, opts, result);
+                        layoutLayer, frameLayer, opts, result,
+                        existingLayoutBounds, boardGapX);
                 }
                 catch (Exception ex)
                 {

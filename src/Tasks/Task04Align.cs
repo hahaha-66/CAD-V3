@@ -487,6 +487,16 @@ namespace PureCS.Tasks
                     "【水平对齐】模型空间扫描失败：" + ex.Message);
             }
 
+            Dictionary<string, bool> preExistingAlignHandles;
+            List<string> existingAlignLabels;
+            BBox? existingAlignBounds;
+            SnapshotExistingAlignLayer(
+                document.Database,
+                alignLayer,
+                out preExistingAlignHandles,
+                out existingAlignLabels,
+                out existingAlignBounds);
+
             AlignOptions alignOptions =
                 CloneAlignOptions(opts.AlignOptions);
             alignOptions.AlignLayer = alignLayer;
@@ -494,6 +504,7 @@ namespace PureCS.Tasks
             alignOptions.BaselineColors =
                 new List<int>(baselineColors);
             alignOptions.LabelFilter = new KeyValueMap();
+            alignOptions.ExtraExistingLabels = existingAlignLabels;
 
             if (labelHandle.Length > 0)
             {
@@ -569,6 +580,12 @@ namespace PureCS.Tasks
                     "【水平对齐】未找到可对齐的闭合轮廓。");
             }
 
+            double shiftY = AlignBatchSafety.ComputeAvoidanceShiftY(
+                existingAlignBounds,
+                plan.Layout,
+                Math.Max(150.0, plan.Layout.LabelGap));
+            AlignBatchSafety.ShiftLayoutVertically(plan.Layout, shiftY);
+
             if (opts.CheckOnly)
             {
                 result.Success = true;
@@ -593,7 +610,9 @@ namespace PureCS.Tasks
                 alignOptions,
                 cleanLayer,
                 alignLayer,
-                opts);
+                opts,
+                preExistingAlignHandles,
+                existingAlignBounds);
         }
 
         // V2 Source: src/align_cad_verify.py:24-343 (public rescan verify)
@@ -623,7 +642,9 @@ namespace PureCS.Tasks
             AlignOptions layoutOptions,
             string cleanLayer,
             string alignLayer,
-            DqRunOptions opts)
+            DqRunOptions opts,
+            IDictionary<string, bool> preExistingAlignHandles,
+            BBox? existingAlignBounds)
         {
             Database database = document.Database;
             DqApplyResult result = new DqApplyResult();
@@ -653,7 +674,9 @@ namespace PureCS.Tasks
                             layoutOptions,
                             cleanLayer,
                             alignLayer,
-                            opts);
+                            opts,
+                            preExistingAlignHandles,
+                            existingAlignBounds);
                     }
                 }
             }
@@ -675,7 +698,9 @@ namespace PureCS.Tasks
             AlignOptions layoutOptions,
             string cleanLayer,
             string alignLayer,
-            DqRunOptions opts)
+            DqRunOptions opts,
+            IDictionary<string, bool> preExistingAlignHandles,
+            BBox? existingAlignBounds)
         {
             int maxRetries = Math.Max(0, opts.MaxOverlapRetries);
             int spacingAttempt = 0;
@@ -700,7 +725,11 @@ namespace PureCS.Tasks
                         cleanLayer,
                         alignLayer);
                     verify = VerifyPlan(
-                        verifyScan, plan, attempt, alignLayer);
+                        verifyScan,
+                        plan,
+                        attempt,
+                        alignLayer,
+                        preExistingAlignHandles);
                 }
                 catch (System.Exception ex)
                 {
@@ -731,7 +760,8 @@ namespace PureCS.Tasks
                                 healedScan,
                                 plan,
                                 attempt,
-                                alignLayer);
+                                alignLayer,
+                                preExistingAlignHandles);
                         }
                         catch (System.Exception ex)
                         {
@@ -770,6 +800,11 @@ namespace PureCS.Tasks
                         return Fail(attempt,
                             layoutProblems[0]);
                     }
+                    double retryShiftY = AlignBatchSafety.ComputeAvoidanceShiftY(
+                        existingAlignBounds,
+                        nextLayout,
+                        Math.Max(150.0, nextLayout.LabelGap));
+                    AlignBatchSafety.ShiftLayoutVertically(nextLayout, retryShiftY);
                     plan.Layout = nextLayout;
                     continue;
                 }
@@ -883,6 +918,97 @@ namespace PureCS.Tasks
             options.SkipLockedLayers = true;
             options.IncludeExtendedCurves = true;
             return CadScanner.ScanModelSpace(database, options);
+        }
+
+        private static void SnapshotExistingAlignLayer(
+            Database database,
+            string alignLayer,
+            out Dictionary<string, bool> handles,
+            out List<string> labels,
+            out BBox? bounds)
+        {
+            Dictionary<string, bool> foundHandles =
+                new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            List<string> foundLabels = new List<string>();
+            BBox? foundBounds = null;
+            handles = foundHandles;
+            labels = foundLabels;
+            bounds = null;
+            if (database == null || string.IsNullOrEmpty(alignLayer))
+            {
+                return;
+            }
+            try
+            {
+                CadTaskRunner.ExecuteRead(database, delegate(Transaction tr)
+                {
+                    LayerTable lt = (LayerTable)tr.GetObject(
+                        database.LayerTableId, OpenMode.ForRead);
+                    if (!lt.Has(alignLayer))
+                    {
+                        return;
+                    }
+                    BlockTable bt = (BlockTable)tr.GetObject(
+                        database.BlockTableId, OpenMode.ForRead);
+                    BlockTableRecord ms = (BlockTableRecord)tr.GetObject(
+                        bt[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+                    foreach (ObjectId id in ms)
+                    {
+                        if (id.IsNull || id.IsErased)
+                        {
+                            continue;
+                        }
+                        Entity ent = tr.GetObject(id, OpenMode.ForRead, false) as Entity;
+                        if (ent == null || ent.IsErased ||
+                            !Defaults.IsSameLayer(ent.Layer, alignLayer))
+                        {
+                            continue;
+                        }
+                        string h = NormalizeHandle(SafeHandle(ent));
+                        if (h.Length > 0)
+                        {
+                            foundHandles[h] = true;
+                        }
+                        DBText dbText = ent as DBText;
+                        if (dbText != null)
+                        {
+                            string cleaned = LabelsAndProbe.CleanLabel(dbText.TextString);
+                            if (cleaned.Length > 0)
+                            {
+                                foundLabels.Add(cleaned);
+                            }
+                        }
+                        else
+                        {
+                            MText mtext = ent as MText;
+                            if (mtext != null)
+                            {
+                                string cleaned = LabelsAndProbe.CleanLabel(mtext.Contents);
+                                if (cleaned.Length > 0)
+                                {
+                                    foundLabels.Add(cleaned);
+                                }
+                            }
+                        }
+                        BBox? ext = TryReadExtents(ent, "existing_align");
+                        double bx0, by0, bx1, by1;
+                        if (!ext.HasValue && CadEntityUtils.TryReadEntityBounds2D(ent, out bx0, out by0, out bx1, out by1))
+                            ext = new BBox(bx0, by0, bx1, by1);
+                        if (ext.HasValue)
+                        {
+                            foundBounds = foundBounds.HasValue
+                                ? UnionBoxes(foundBounds.Value, ext.Value)
+                                : ext;
+                        }
+                    }
+                });
+            }
+            catch (System.Exception ex)
+            {
+                PluginLog.Warn(
+                    "Task04Align: snapshot existing align layer failed: " + ex.Message);
+            }
+            bounds = foundBounds;
         }
     }
 }

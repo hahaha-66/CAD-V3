@@ -15,6 +15,13 @@
 
 ## 修复记录（按时间倒序）
 
+### [2026-12-31] V3.0.5 — 修复大图聚合分批框选下水平对齐 `contour set mismatch` 报错及全 8 张任务卡同类/跨卡冲突
+- **模块**：`src/Core/Align/AlignBatchSafety.cs`、`src/Core/Layout/LayoutBatchSafety.cs`、`src/Core/Common/TaskBatchIsolation.cs`、`src/Tasks/Task01Bh*.cs`、`Task02Inset*.cs`、`Task03Cut*.cs`、`Task04Align*.cs`、`Task05Layout*.cs`、`Task06Dimension*.cs`、`Task08CleanImpurity*.cs`、`src/Tasks/Common/{DimAssocProtector,CadEntityUtils}.cs`、`src/App/Engine/PluginCommands*.cs`
+- **现象**：用户将多批图纸聚合于同一 DWG 并分批局部框选操作时：（1）`Task04Align` 在 `水平对齐图层` 已有旧图形时触发 `contour/label set mismatch` 回滚或旧守卫拦截，且相邻分批坐标叠盖、`BH1` 撞号；（2）`Task05Layout` 分批板材叠盖、默认矢量字模式下板号固定从 `板1` 重号、同层区外文字可窜入配对；（3）全 8 卡交互入口未按上下游隔离终态输出层，`Task02Inset` 易误选前批内缩图形，`Task01Bh`/`Task03Cut` 关联标注保护波及选区外全图，`Task06Dimension` 重框重复叠标（受 AutoCAD 2007 `TextPosition` 挪移 `DimLinePoint` 影响）且 cutline 全图扫切割线，`Task08CleanImpurity` 二次清理强制重新打开已关闭的 `杂质隔离层`。
+- **根因**：`Task04Align` 复核做全图层句柄集合严格相等校验且规划器未按选图放行守卫、未读取既有包围盒/编号；`Task05Layout` 未扫描既有板框包围盒与顶层外框数、交互扫描未按选区邻域过滤文字；各卡入口仅排 `clean_layer` 且缺乏局部范围约束与既有状态快照。
+- **修改**：新增 3 个纯 C# 2.0 决策模块（`AlignBatchSafety`、`LayoutBatchSafety`、`TaskBatchIsolation`）与 `CadEntityUtils.TryReadEntityBounds2D`（含 `FixDbTextZeroOriginExtents` 与冻结层兜底）；落地水平对齐增量复核/向下避让/`BH*` 续号与分批放行、自动排版向右避让/顶层板框计数续接板号/文字邻域过滤/超板避让与回滚、全 8 卡上下游防自排除图层矩阵、`DimAssocProtector` 选区局部化、`Task06Dimension` 含 `TextPosition` 双坐标与圆心直径防重标/cutline 局部化及 `Task08CleanImpurity` 保留隔离层关闭/冻结态（带 `!IsLayerCurrent` 保护）；新增离线单测 `tools/test_batch_safety/`（180 断言）。
+- **验证**：先红后绿——`tools\test_batch_safety\test_compile_and_unit.ps1` **180/180** 通过；`build.ps1` 零警告、`static_check` / `floor_guard` / `arch_rules` / `parity_gate` 全绿；`tools\run_tests.ps1` **27/27 PASS**；`tools\test_ui_matrix\compile_check.ps1` **168 视图 0 失败**；本机独立 AutoCAD 2007 空白图 4 场景端到端实测（DQ 11+4=15 避让与 `BH2..BH12`、PB 避让 600mm 与矢量字 `板2` 续接、BZ 二次运行跳过 4 个重复尺寸、JT 保留隔离层关闭与锁定）**4/4 全部 PASS**。
+
 ### [2026-12-30] V3.0.3 — 清零 3 处存量 UI 布局缺陷（FaultAdvisorForm 重叠、LogViewerForm 与 QuickParamDialog 标签截断）
 - **模块**：`src/Ui/FaultAdvisorForm.cs`、`src/Ui/LogViewerForm.cs`、`src/Ui/QuickParamDialog.cs`
 - **现象**：（1）`FaultAdvisorForm` 列表中 `CAD定位` 按钮与左侧文本容器在全部 2 主题×3 字号×2 项共 12 处重叠；（2）`LogViewerForm` 的 `搜索：` 在 `large`/`xlarge` 截断、`11号` 在 `xlarge` 截断（共 6 处）；（3）`QuickParamDialog:inset` 的 `自定义：` 在 `xlarge` 截断（2 处）。

@@ -117,6 +117,18 @@ namespace PureCS.Tasks
             string frameLayer,
             PbRunOptions opts)
         {
+            return ApplyLayoutAttempt(
+                database, layout, layoutLayer, frameLayer, opts, 0);
+        }
+
+        private static PbExecRecord ApplyLayoutAttempt(
+            Database database,
+            LayoutResult layout,
+            string layoutLayer,
+            string frameLayer,
+            PbRunOptions opts,
+            int boardNumberOffset)
+        {
             PbExecRecord exec = new PbExecRecord();
             Dictionary<GlyphTemplateKey, List<List<GdiPoint>>> glyphCache =
                 new Dictionary<GlyphTemplateKey, List<List<GdiPoint>>>();
@@ -167,7 +179,7 @@ namespace PureCS.Tasks
                             database, tr, ms, board, frameLayer,
                             boardLabelSource, boardLabelH, opts,
                             glyphCache, fontName, curveSteps,
-                            pendingNativeLabels, exec);
+                            pendingNativeLabels, exec, boardNumberOffset);
                     }
 
                     tr.Commit();
@@ -624,7 +636,8 @@ namespace PureCS.Tasks
             string fontName,
             int curveSteps,
             List<PbNativeLabelJob> pendingNativeLabels,
-            PbExecRecord exec)
+            PbExecRecord exec,
+            int boardNumberOffset)
         {
             if (board == null)
             {
@@ -656,7 +669,7 @@ namespace PureCS.Tasks
             brow.FrameHandle = frameHandle;
             brow.InnerFrameHandle = innerFrameHandle;
 
-            string btag = "板" + number.ToString(CultureInfo.InvariantCulture);
+            string btag = LayoutBatchSafety.FormatBoardTag(number, boardNumberOffset);
             double btagX = board.Box.X0 + 20.0;
             double btagY = board.Box.Y1 + 30.0;
             double effBh = boardLabelH > 0.0 ? boardLabelH : DEFAULT_LABEL_HEIGHT;

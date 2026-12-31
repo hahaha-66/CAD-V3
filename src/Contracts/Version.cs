@@ -9,13 +9,13 @@ namespace PureCS.Contracts
     public static class VersionInfo
     {
         // V2 src/version.py:3
-        public const string VERSION = "V3.0.4";
+        public const string VERSION = "V3.0.5";
 
         // V2 src/version.py:4
-        public const string PRODUCT_VERSION = "3.0.4";
+        public const string PRODUCT_VERSION = "3.0.5";
 
         // V2 src/version.py:5
-        public const string EXECUTABLE_VERSION = "3.0.4.0";
+        public const string EXECUTABLE_VERSION = "3.0.5.0";
 
         public static string ResolveChannelLabelFromPath(string executablePath)
         {

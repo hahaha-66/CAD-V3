@@ -346,6 +346,7 @@ namespace PureCS.Tasks
                 PickRefsAndScope(
                     document,
                     cleanLayer,
+                    insetLayer,
                     opts.ExcludedLayers,
                     effScope,
                     out refs,

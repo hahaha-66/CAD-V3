@@ -4,6 +4,7 @@ using System.Globalization;
 using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using PureCS.Contracts;
+using PureCS.Core.Common;
 using PureCS.Core.Dimension;
 using PureCS.Infra.Cad;
 using PureCS.Infra.Storage;
@@ -391,6 +392,14 @@ namespace PureCS.Tasks
                 }
             }
 
+            if (mode == "cutline" && selectedHandles.Count > 0 && contours.Count > 0)
+            {
+                cutLines = FilterCutLinesForContours(
+                    cutLines,
+                    contours,
+                    cutReference != null ? cutReference.Handle : refCutHandle);
+            }
+
             DimensionPlan plan;
             if (mode == "cutline")
             {
@@ -436,6 +445,7 @@ namespace PureCS.Tasks
                 return result;
             }
 
+            int duplicateSkipped = 0;
             using (UndoGuard undoGuard = UndoGuard.Begin())
             {
                 using (SysVarGuard sysVarGuard = new SysVarGuard())
@@ -447,7 +457,7 @@ namespace PureCS.Tasks
                     List<BzDimensionRecord> created;
                     string applyError;
                     bool ok = ApplyDimensionTransaction(
-                        database, plan, result.DimStyleName, out created, out applyError);
+                        database, plan, result.DimStyleName, out created, out duplicateSkipped, out applyError);
                     result.Dimensions = created;
                     result.ActualCount = created.Count;
 
@@ -464,10 +474,20 @@ namespace PureCS.Tasks
 
             result.Success = true;
             result.Applied = true;
-            result.Message = string.Format(
-                CultureInfo.InvariantCulture,
-                "【一键标注尺寸】运行完成：已标注 {0} 个尺寸，统一放入图层“{1}”。",
-                result.ActualCount, result.Layer);
+            if (duplicateSkipped > 0)
+            {
+                result.Message = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "【一键标注尺寸】运行完成：已标注 {0} 个尺寸（跳过 {1} 个重复尺寸），统一放入图层“{2}”。",
+                    result.ActualCount, duplicateSkipped, result.Layer);
+            }
+            else
+            {
+                result.Message = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "【一键标注尺寸】运行完成：已标注 {0} 个尺寸，统一放入图层“{1}”。",
+                    result.ActualCount, result.Layer);
+            }
             PluginLog.Info("Task06Dimension: " + result.Message);
             return result;
         }
@@ -561,6 +581,83 @@ namespace PureCS.Tasks
         {
             string s = (value ?? "").Trim().ToUpperInvariant();
             return CadEntityUtils.IsHexHandle(s) ? s : "";
+        }
+
+        private static List<DimensionCutLine> FilterCutLinesForContours(
+            List<DimensionCutLine> cutLines,
+            List<DimensionContour> contours,
+            string refHandle)
+        {
+            if (cutLines == null || cutLines.Count == 0 || contours == null || contours.Count == 0)
+            {
+                return cutLines;
+            }
+            List<Bounds2D> contourBoxes = new List<Bounds2D>();
+            for (int i = 0; i < contours.Count; i++)
+            {
+                DimensionContour c = contours[i];
+                if (c != null && c.Ll != null && c.Ur != null && c.Ll.Length >= 2 && c.Ur.Length >= 2)
+                {
+                    contourBoxes.Add(new Bounds2D(
+                        Convert.ToDouble(c.Ll[0], CultureInfo.InvariantCulture),
+                        Convert.ToDouble(c.Ll[1], CultureInfo.InvariantCulture),
+                        Convert.ToDouble(c.Ur[0], CultureInfo.InvariantCulture),
+                        Convert.ToDouble(c.Ur[1], CultureInfo.InvariantCulture)));
+                }
+            }
+            if (contourBoxes.Count == 0)
+            {
+                return cutLines;
+            }
+            List<DimensionCutLine> kept = new List<DimensionCutLine>(cutLines.Count);
+            for (int i = 0; i < cutLines.Count; i++)
+            {
+                DimensionCutLine cl = cutLines[i];
+                if (cl == null)
+                {
+                    continue;
+                }
+                Bounds2D? cb = TryComputeCutLineBounds(cl);
+                if (TaskBatchIsolation.ShouldKeepCutLineForContours(cl.H, refHandle, cb, contourBoxes, 200.0))
+                {
+                    kept.Add(cl);
+                }
+            }
+            return kept;
+        }
+
+        private static Bounds2D? TryComputeCutLineBounds(DimensionCutLine cl)
+        {
+            if (cl == null || cl.Pts == null || cl.Pts.Count == 0)
+            {
+                return null;
+            }
+            bool hasAny = false;
+            double minX = 0.0, minY = 0.0, maxX = 0.0, maxY = 0.0;
+            for (int i = 0; i < cl.Pts.Count; i++)
+            {
+                object[] pt = cl.Pts[i];
+                if (pt == null || pt.Length < 2)
+                {
+                    continue;
+                }
+                double x = Convert.ToDouble(pt[0], CultureInfo.InvariantCulture);
+                double y = Convert.ToDouble(pt[1], CultureInfo.InvariantCulture);
+                if (!hasAny)
+                {
+                    minX = maxX = x;
+                    minY = maxY = y;
+                    hasAny = true;
+                }
+                else
+                {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+            return hasAny ? (Bounds2D?)new Bounds2D(minX, minY, maxX, maxY) : null;
         }
 
         // V2 Source: src/dimension_cad.py:460-476 (handle lookup set)

@@ -489,6 +489,13 @@ namespace PureCS.Tasks
                     bool inRegion = regionSet.ContainsKey(h);
                     bool isRefLabel = refUpper.Length > 0 &&
                         string.Equals(h, refUpper, StringComparison.OrdinalIgnoreCase);
+                    string layer = (row.Layer ?? "").Trim();
+                    if (!isRefLabel &&
+                        (string.Equals(layer, alignLayer, StringComparison.OrdinalIgnoreCase) ||
+                         excludedUpper.ContainsKey(layer)))
+                    {
+                        continue;
+                    }
                     if (inRegion || isRefLabel)
                     {
                         keptTexts.Add(row);
@@ -969,6 +976,10 @@ namespace PureCS.Tasks
                 source.AlignAutoLabelColor;
             copy.AlignAutoLabelPrefix =
                 source.AlignAutoLabelPrefix;
+            copy.ExtraExistingLabels =
+                source.ExtraExistingLabels != null
+                    ? new List<string>(source.ExtraExistingLabels)
+                    : null;
             return copy;
         }
 

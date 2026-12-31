@@ -6,6 +6,7 @@ using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.EditorInput;
 using PureCS.Contracts;
 using PureCS.Core.Align;
+using PureCS.Core.Common;
 using PureCS.Core.Dimension;
 using PureCS.Core.Layout;
 using PureCS.Infra.Cad;
@@ -70,9 +71,25 @@ namespace PureCS.App.Engine
             return merged;
         }
 
+        private static TaskLayerConfig BuildTaskLayerConfig(
+            Dictionary<string, object> s)
+        {
+            TaskLayerConfig cfg = new TaskLayerConfig();
+            cfg.CleanLayer = GetSettingLayer(s, "clean_layer", Defaults.CLEAN_DEFAULT_LAYER);
+            cfg.CleanOutputLayer = GetSettingLayer(s, "clean_output_layer", Defaults.CLEAN_OUTPUT_DEFAULT_LAYER);
+            cfg.InsetLayer = GetSettingLayer(s, "inset_layer", Defaults.INSET_DEFAULT_LAYER);
+            cfg.CutLayer = GetSettingLayer(s, "cut_layer", Defaults.CUT_DEFAULT_LAYER);
+            cfg.AlignLayer = GetSettingLayer(s, "align_layer", Defaults.ALIGN_DEFAULT_LAYER);
+            cfg.LayoutLayer = GetSettingLayer(s, "layout_layer", Defaults.LAYOUT_DEFAULT_LAYER);
+            cfg.FrameLayer = GetSettingLayer(s, "frame_layer", Defaults.FRAME_DEFAULT_LAYER);
+            cfg.DimensionLayer = GetSettingLayer(s, "dimension_layer", Defaults.DIMENSION_DEFAULT_LAYER);
+            return cfg;
+        }
+
         private static BhRunOptions BuildBhInteractiveOptions()
         {
             Dictionary<string, object> s = LoadGuiSettingsSafe();
+            TaskLayerConfig cfg = BuildTaskLayerConfig(s);
             BhRunOptions options = new BhRunOptions();
             options.ClosedColor = GetSettingColor(
                 s,
@@ -81,14 +98,16 @@ namespace PureCS.App.Engine
                 0,
                 255,
                 Defaults.BH_DEFAULT_COLOR);
-            options.CleanLayer = GetSettingLayer(
-                s, "clean_layer", Defaults.CLEAN_DEFAULT_LAYER);
+            options.CleanLayer = cfg.CleanLayer;
+            options.ExcludedLayers = TaskBatchIsolation.BuildCrossTaskExcludedLayers(
+                "BH", cfg, options.ExcludedLayers);
             return options;
         }
 
         private static NsRunOptions BuildNsInteractiveOptions()
         {
             Dictionary<string, object> s = LoadGuiSettingsSafe();
+            TaskLayerConfig cfg = BuildTaskLayerConfig(s);
             NsRunOptions options = new NsRunOptions();
             options.Interactive = true;
             options.Scope = SettingsSchema.INSET_SCOPE_SELECTED;
@@ -100,36 +119,38 @@ namespace PureCS.App.Engine
                 1,
                 255,
                 Defaults.INSET_DEFAULT_COLOR);
-            options.InsetLayer = GetSettingLayer(
-                s, "inset_layer", Defaults.INSET_DEFAULT_LAYER);
-            options.CleanLayer = GetSettingLayer(
-                s, "clean_layer", Defaults.CLEAN_DEFAULT_LAYER);
+            options.InsetLayer = cfg.InsetLayer;
+            options.CleanLayer = cfg.CleanLayer;
+            options.ExcludedLayers = TaskBatchIsolation.BuildCrossTaskExcludedLayers(
+                "NS", cfg, options.ExcludedLayers);
             return options;
         }
 
         private static QgRunOptions BuildQgInteractiveOptions()
         {
             Dictionary<string, object> s = LoadGuiSettingsSafe();
+            TaskLayerConfig cfg = BuildTaskLayerConfig(s);
             QgRunOptions options = new QgRunOptions();
             options.Interactive = true;
             options.OverMm = GetSettingCutOverMm(s, "cut_over_mm", 3.0);
-            options.CutLayer = GetSettingLayer(
-                s, "cut_layer", Defaults.CUT_DEFAULT_LAYER);
-            options.CleanLayer = GetSettingLayer(
-                s, "clean_layer", Defaults.CLEAN_DEFAULT_LAYER);
+            options.CutLayer = cfg.CutLayer;
+            options.CleanLayer = cfg.CleanLayer;
             options.DeleteSource = true;
+            options.ExcludedLayers = TaskBatchIsolation.BuildCrossTaskExcludedLayers(
+                "QG", cfg, options.ExcludedLayers);
             return options;
         }
 
         private static DqRunOptions BuildDqInteractiveOptions()
         {
             Dictionary<string, object> s = LoadGuiSettingsSafe();
+            TaskLayerConfig cfg = BuildTaskLayerConfig(s);
             DqRunOptions options = new DqRunOptions();
             options.Interactive = true;
-            options.AlignLayer = GetSettingLayer(
-                s, "align_layer", Defaults.ALIGN_DEFAULT_LAYER);
-            options.CleanLayer = GetSettingLayer(
-                s, "clean_layer", Defaults.CLEAN_DEFAULT_LAYER);
+            options.AlignLayer = cfg.AlignLayer;
+            options.CleanLayer = cfg.CleanLayer;
+            options.ExcludedLayers = TaskBatchIsolation.BuildCrossTaskExcludedLayers(
+                "DQ", cfg, options.ExcludedLayers);
 
             AlignOptions alignOpts = new AlignOptions();
             alignOpts.AlignLayer = options.AlignLayer;
@@ -179,17 +200,16 @@ namespace PureCS.App.Engine
         private static PbRunOptions BuildPbInteractiveOptions()
         {
             Dictionary<string, object> s = LoadGuiSettingsSafe();
+            TaskLayerConfig cfg = BuildTaskLayerConfig(s);
             PbRunOptions options = new PbRunOptions();
             options.Interactive = true;
             options.PromptOversizedInteractive = true;
-            options.CleanLayer = GetSettingLayer(
-                s, "clean_layer", Defaults.CLEAN_DEFAULT_LAYER);
-            options.AlignLayer = GetSettingLayer(
-                s, "align_layer", Defaults.ALIGN_DEFAULT_LAYER);
-            options.LayoutLayer = GetSettingLayer(
-                s, "layout_layer", Defaults.LAYOUT_DEFAULT_LAYER);
-            options.FrameLayer = GetSettingLayer(
-                s, "frame_layer", Defaults.FRAME_DEFAULT_LAYER);
+            options.CleanLayer = cfg.CleanLayer;
+            options.AlignLayer = cfg.AlignLayer;
+            options.LayoutLayer = cfg.LayoutLayer;
+            options.FrameLayer = cfg.FrameLayer;
+            options.ExcludedLayers = TaskBatchIsolation.BuildCrossTaskExcludedLayers(
+                "PB", cfg, options.ExcludedLayers);
             options.PackMode = SettingsSchema.NormalizeLayoutPackMode(
                 GetSettingRaw(s, "layout_pack_mode"));
             options.BoardW = GetSettingDouble(s, "board_w", OptionsAndPieces.BOARD_W);
@@ -218,12 +238,14 @@ namespace PureCS.App.Engine
         private static BzRunOptions BuildBzInteractiveOptions()
         {
             Dictionary<string, object> s = LoadGuiSettingsSafe();
+            TaskLayerConfig cfg = BuildTaskLayerConfig(s);
             BzRunOptions options = new BzRunOptions();
             options.Interactive = true;
             options.Mode = SettingsSchema.NormalizeDimensionMode(
                 GetSettingRaw(s, "dimension_mode"));
-            options.CleanLayer = GetSettingLayer(
-                s, "clean_layer", Defaults.CLEAN_DEFAULT_LAYER);
+            options.CleanLayer = cfg.CleanLayer;
+            options.ExcludedLayers = TaskBatchIsolation.BuildCrossTaskExcludedLayers(
+                "BZ", cfg, options.ExcludedLayers);
 
             DimensionOptions dimOpts = new DimensionOptions();
             try
@@ -275,18 +297,21 @@ namespace PureCS.App.Engine
         private static QcRunOptions BuildQcInteractiveOptions()
         {
             Dictionary<string, object> s = LoadGuiSettingsSafe();
+            TaskLayerConfig cfg = BuildTaskLayerConfig(s);
             QcRunOptions options = new QcRunOptions();
             options.Interactive = true;
             options.RemoveSubsumed = true;
             options.OverlapConfirm = GetSettingBool(s, "overlap_confirm", true);
-            options.CleanLayer = GetSettingLayer(
-                s, "clean_layer", Defaults.CLEAN_DEFAULT_LAYER);
+            options.CleanLayer = cfg.CleanLayer;
+            options.ExcludedLayers = TaskBatchIsolation.BuildCrossTaskExcludedLayers(
+                "QC", cfg, options.ExcludedLayers);
             return options;
         }
 
         private static JtRunOptions BuildJtInteractiveOptions()
         {
             Dictionary<string, object> s = LoadGuiSettingsSafe();
+            TaskLayerConfig cfg = BuildTaskLayerConfig(s);
             JtRunOptions options = new JtRunOptions();
             options.Interactive = true;
             options.ManualKeep = true;
@@ -294,11 +319,9 @@ namespace PureCS.App.Engine
                 GetSettingRaw(s, "clean_mode"));
             options.Scope = SettingsSchema.NormalizeCleanScope(
                 GetSettingRaw(s, "clean_scope"));
-            options.CleanLayer = GetSettingLayer(
-                s, "clean_layer", Defaults.CLEAN_DEFAULT_LAYER);
+            options.CleanLayer = cfg.CleanLayer;
             options.UseCleanOutputLayer = GetSettingBool(s, "use_clean_output_layer", false);
-            options.CleanOutputLayer = GetSettingLayer(
-                s, "clean_output_layer", Defaults.CLEAN_OUTPUT_DEFAULT_LAYER);
+            options.CleanOutputLayer = cfg.CleanOutputLayer;
             options.CleanColor = GetSettingColor(
                 s,
                 "clean_color",
@@ -308,6 +331,8 @@ namespace PureCS.App.Engine
                 Defaults.CLEAN_DEFAULT_COLOR);
             options.PromptDelete = SettingsSchema.NormalizeCleanPromptDelete(
                 GetSettingRaw(s, "clean_prompt_delete"));
+            options.ExcludedLayers = TaskBatchIsolation.BuildCrossTaskExcludedLayers(
+                "JT", cfg, options.ExcludedLayers);
             return options;
         }
 
@@ -532,9 +557,10 @@ namespace PureCS.App.Engine
         }
 
         private static SelectionFilter BuildExcludeLayerSelectionFilter(
-            string cleanLayer)
+            string cleanLayer,
+            IList<string> extraExcluded)
         {
-            List<string> excluded = LayerFilter.ExcludedLayers(cleanLayer, null);
+            List<string> excluded = LayerFilter.ExcludedLayers(cleanLayer, extraExcluded);
             if (excluded.Count == 0)
             {
                 return null;
@@ -566,6 +592,7 @@ namespace PureCS.App.Engine
         private static List<string> CollectRegionHandles(
             Database database,
             string cleanLayer,
+            IList<string> extraExcluded,
             ObjectId[] objectIds)
         {
             List<string> handles = new List<string>();
@@ -583,7 +610,7 @@ namespace PureCS.App.Engine
                     transaction,
                     database,
                     cleanLayer,
-                    null);
+                    extraExcluded);
                 for (int index = 0;
                     index < objectIds.Length;
                     index++)

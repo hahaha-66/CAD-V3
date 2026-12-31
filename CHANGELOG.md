@@ -1,5 +1,15 @@
 # CAD插件 PureCS — 变更日志（CHANGELOG.md）
 
+## [V3.0.5] - 2026-12-31（开发联调中 / 未封版）
+
+### 变更内容
+- **水平对齐与自动排版分批安全加固**：新增 [`AlignBatchSafety.cs`](src/Core/Align/AlignBatchSafety.cs) 与 [`LayoutBatchSafety.cs`](src/Core/Layout/LayoutBatchSafety.cs)；修复水平对齐在目标层已有既有图形时复核误报 `contour/label set mismatch` 并回滚的问题，新增分批向下避让与 `BH*` 编号续接；修复自动排版分批叠盖与 `板1` 重号，新增交互选区文字空间邻域过滤与超板材隔离异常回滚。
+- **全 8 卡跨层防冲突与局部化保护**：新增 [`TaskBatchIsolation.cs`](src/Core/Common/TaskBatchIsolation.cs)，按上下游工艺矩阵在 `PluginCommands.Settings.cs` 注入安全排除层；`Task02Inset` 第 1 步参考点选排除 `内缩图形`；`DimAssocProtector` 在 `Task01Bh`/`Task03Cut` 局部框选时仅解绑选区附近关联标注；`Task06Dimension` 增加防重复叠标与 cutline 选区空间过滤；`Task08CleanImpurity` 二次清理保留 `杂质隔离层` 既有隐藏/冻结状态。
+- **离线测试扩充**：新增 `tools\test_batch_safety\` 离线单测套件，覆盖全部新增分批安全与跨卡隔离决策逻辑。
+
+### 当前状态
+- 开发联调中 / 未封版（待完成本机 AutoCAD 2007 端到端实测及后续 XP SP3 封版验收）。
+
 ## [V3.0.4] - 2026-12-30（已封版正式版）
 
 ### 变更内容

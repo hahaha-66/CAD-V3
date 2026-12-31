@@ -488,7 +488,7 @@ namespace PureCS.App.Engine
                 BhRunOptions bhOptions = BuildBhInteractiveOptions();
                 string cleanLayer = bhOptions.CleanLayer;
                 SelectionFilter excludeFilter =
-                    BuildExcludeLayerSelectionFilter(cleanLayer);
+                    BuildExcludeLayerSelectionFilter(cleanLayer, bhOptions.ExcludedLayers);
 
                 CadSelectionGuard.ClearImpliedSelection(editor);
                 PromptSelectionOptions step1Opts =
@@ -510,6 +510,7 @@ namespace PureCS.App.Engine
                     CollectReferenceColors(
                         database,
                         cleanLayer,
+                        bhOptions.ExcludedLayers,
                         colorPick.Value.GetObjectIds());
                 if (pickedColors.Count == 0)
                 {
@@ -547,6 +548,7 @@ namespace PureCS.App.Engine
                 List<string> regionHandles = CollectRegionHandles(
                     database,
                     cleanLayer,
+                    bhOptions.ExcludedLayers,
                     regionPick.Value.GetObjectIds());
                 if (regionHandles.Count == 0)
                 {
@@ -583,6 +585,7 @@ namespace PureCS.App.Engine
         private static List<BhColorPair> CollectReferenceColors(
             Database database,
             string cleanLayer,
+            IList<string> extraExcluded,
             ObjectId[] objectIds)
         {
             List<BhColorPair> picked = new List<BhColorPair>();
@@ -600,7 +603,7 @@ namespace PureCS.App.Engine
                     transaction,
                     database,
                     cleanLayer,
-                    null);
+                    extraExcluded);
                 for (int index = 0;
                     index < objectIds.Length;
                     index++)

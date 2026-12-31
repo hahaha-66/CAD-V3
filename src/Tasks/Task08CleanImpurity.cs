@@ -642,7 +642,8 @@ namespace PureCS.Tasks
                         opts.PromptDelete)
                     {
                         PromptDeleteOutcome delOut = PromptAndDeleteIsolated(
-                            document, database, cleanLayer, safeLayer, isolateHandles, apply.OkCount);
+                            document, database, cleanLayer, safeLayer, isolateHandles, apply.OkCount,
+                            apply.CleanLayerExistedBefore, apply.CleanLayerWasOff, apply.CleanLayerWasFrozen);
                         result.DeletedAfterPrompt = delOut.Deleted;
                         result.DeletedAfterPromptCount = delOut.OkCount;
                         result.DeletedAfterPromptFailedCount = delOut.BadCount;

@@ -6,6 +6,7 @@ using Autodesk.AutoCAD.ApplicationServices;
 using Autodesk.AutoCAD.DatabaseServices;
 using PureCS.Contracts;
 using PureCS.Core.Bh;
+using PureCS.Core.Common;
 using PureCS.Infra.Cad;
 using PureCS.Tasks.Common;
 using PureCS.Infra.Storage;
@@ -20,11 +21,13 @@ namespace PureCS.Tasks
         public int TargetColor;
         public int TargetTc;
         public string CleanLayer;
+        public List<string> ExcludedLayers;
         public List<string> RegionHandles;
 
         public BhRunOptions()
         {
             CleanLayer = Defaults.CLEAN_DEFAULT_LAYER;
+            ExcludedLayers = new List<string>();
         }
     }
 
@@ -139,6 +142,7 @@ namespace PureCS.Tasks
                 scan = ScanModelSpace(
                     database,
                     cleanLayer,
+                    opts.ExcludedLayers,
                     closedColor,
                     targetColors,
                     regionHandles);
@@ -205,10 +209,15 @@ namespace PureCS.Tasks
 
                         try
                         {
+                            Bounds2D? scopeBounds =
+                                (regionHandles != null && regionHandles.Count > 0)
+                                ? DimAssocProtector.TryComputeHandlesBounds(database, regionHandles)
+                                : null;
                             DisassociateVisibleDimensions(
                                 document,
                                 database,
                                 cleanLayer,
+                                scopeBounds,
                                 out dimLocked,
                                 out dimDisassoc);
                         }
@@ -393,6 +402,7 @@ namespace PureCS.Tasks
         private static BhScanResult ScanModelSpace(
             Database database,
             string cleanLayer,
+            List<string> excludedLayers,
             int closedColor,
             List<BhColorPair> targetColors,
             List<string> regionHandles)
@@ -418,7 +428,7 @@ namespace PureCS.Tasks
                     transaction,
                     database,
                     cleanLayer,
-                    null);
+                    excludedLayers);
                 BlockTableRecord modelSpace = OpenModelSpace(
                     transaction,
                     database,

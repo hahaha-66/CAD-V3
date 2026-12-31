@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Autodesk.AutoCAD.DatabaseServices;
 using Autodesk.AutoCAD.Geometry;
+using PureCS.Core.Align;
 using PureCS.Infra.Cad;
 
 namespace PureCS.Tasks.Common
@@ -380,6 +381,185 @@ namespace PureCS.Tasks.Common
                 bulges.Add(IsFinite(bulge) ? (flip ? -bulge : bulge) : 0.0);
             }
             return true;
+        }
+
+        public static bool TryReadEntityBounds2D(
+            Entity entity,
+            out double minX,
+            out double minY,
+            out double maxX,
+            out double maxY)
+        {
+            minX = 0.0;
+            minY = 0.0;
+            maxX = 0.0;
+            maxY = 0.0;
+            if (entity == null)
+            {
+                return false;
+            }
+            string extErr = "";
+            try
+            {
+                Extents3d ext = entity.GeometricExtents;
+                if (IsFinite(ext.MinPoint.X) && IsFinite(ext.MinPoint.Y) &&
+                    IsFinite(ext.MaxPoint.X) && IsFinite(ext.MaxPoint.Y))
+                {
+                    BBox box = new BBox(
+                        Math.Min(ext.MinPoint.X, ext.MaxPoint.X),
+                        Math.Min(ext.MinPoint.Y, ext.MaxPoint.Y),
+                        Math.Max(ext.MinPoint.X, ext.MaxPoint.X),
+                        Math.Max(ext.MinPoint.Y, ext.MaxPoint.Y));
+                    box = CadScanner.FixDbTextZeroOriginExtents(entity, box);
+                    minX = box.X0;
+                    minY = box.Y0;
+                    maxX = box.X1;
+                    maxY = box.Y1;
+                    return true;
+                }
+                extErr = "non-finite extents";
+            }
+            catch (Exception ex)
+            {
+                extErr = ex.Message;
+            }
+            if (TryReadEntityBounds2DFallback(
+                entity,
+                out minX,
+                out minY,
+                out maxX,
+                out maxY))
+            {
+                return true;
+            }
+            PluginLog.Warn(
+                "CadEntityUtils: unable to read bounds on " +
+                SafeHandle(entity) + ": " + extErr);
+            return false;
+        }
+
+        private static bool TryReadEntityBounds2DFallback(
+            Entity entity,
+            out double minX,
+            out double minY,
+            out double maxX,
+            out double maxY)
+        {
+            minX = 0.0;
+            minY = 0.0;
+            maxX = 0.0;
+            maxY = 0.0;
+            try
+            {
+                DBText dbText = entity as DBText;
+                if (dbText != null)
+                {
+                    bool useAlign =
+                        dbText.HorizontalMode != TextHorizontalMode.TextLeft ||
+                        dbText.VerticalMode != TextVerticalMode.TextBase;
+                    Point3d p = useAlign ? dbText.AlignmentPoint : dbText.Position;
+                    if (useAlign && Math.Abs(p.X) <= 1.0e-6 && Math.Abs(p.Y) <= 1.0e-6)
+                    {
+                        p = dbText.Position;
+                    }
+                    if (IsFinite(p.X) && IsFinite(p.Y))
+                    {
+                        minX = maxX = p.X;
+                        minY = maxY = p.Y;
+                        return true;
+                    }
+                }
+                MText mtext = entity as MText;
+                if (mtext != null)
+                {
+                    Point3d p = mtext.Location;
+                    if (IsFinite(p.X) && IsFinite(p.Y))
+                    {
+                        minX = maxX = p.X;
+                        minY = maxY = p.Y;
+                        return true;
+                    }
+                }
+                Line line = entity as Line;
+                if (line != null)
+                {
+                    Point3d a = line.StartPoint;
+                    Point3d b = line.EndPoint;
+                    if (IsFinite(a.X) && IsFinite(a.Y) && IsFinite(b.X) && IsFinite(b.Y))
+                    {
+                        minX = Math.Min(a.X, b.X);
+                        minY = Math.Min(a.Y, b.Y);
+                        maxX = Math.Max(a.X, b.X);
+                        maxY = Math.Max(a.Y, b.Y);
+                        return true;
+                    }
+                }
+                Circle circle = entity as Circle;
+                if (circle != null)
+                {
+                    Point3d c = circle.Center;
+                    double r = circle.Radius;
+                    if (IsFinite(c.X) && IsFinite(c.Y) && IsFinite(r) && r >= 0.0)
+                    {
+                        minX = c.X - r;
+                        minY = c.Y - r;
+                        maxX = c.X + r;
+                        maxY = c.Y + r;
+                        return true;
+                    }
+                }
+                Arc arc = entity as Arc;
+                if (arc != null)
+                {
+                    Point3d c = arc.Center;
+                    double r = arc.Radius;
+                    if (IsFinite(c.X) && IsFinite(c.Y) && IsFinite(r) && r >= 0.0)
+                    {
+                        minX = c.X - r;
+                        minY = c.Y - r;
+                        maxX = c.X + r;
+                        maxY = c.Y + r;
+                        return true;
+                    }
+                }
+                Polyline pl = entity as Polyline;
+                if (pl != null && pl.NumberOfVertices > 0)
+                {
+                    bool hasAny = false;
+                    for (int i = 0; i < pl.NumberOfVertices; i++)
+                    {
+                        Point2d pt = pl.GetPoint2dAt(i);
+                        if (!IsFinite(pt.X) || !IsFinite(pt.Y))
+                        {
+                            continue;
+                        }
+                        if (!hasAny)
+                        {
+                            minX = maxX = pt.X;
+                            minY = maxY = pt.Y;
+                            hasAny = true;
+                        }
+                        else
+                        {
+                            if (pt.X < minX) minX = pt.X;
+                            if (pt.Y < minY) minY = pt.Y;
+                            if (pt.X > maxX) maxX = pt.X;
+                            if (pt.Y > maxY) maxY = pt.Y;
+                        }
+                    }
+                    if (hasAny)
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch (Exception fbEx)
+            {
+                PluginLog.Warn(
+                    "CadEntityUtils: fallback bounds failed on " +
+                    SafeHandle(entity) + ": " + fbEx.Message);
+            }
+            return false;
         }
 
         private static bool IsFinite(double value)
