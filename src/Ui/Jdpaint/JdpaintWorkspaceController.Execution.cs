@@ -357,21 +357,73 @@ namespace PureCS.Ui.Jdpaint
             PostUi(delegate { GenerateToolpaths("hotkey"); });
         }
 
-        private void StopMonitors()
+        private void BeginStopMonitors()
         {
             _directClickMode = false;
             _directClickEnabledAtTicks = 0;
             if (_hotkeyManager != null)
             {
-                try { _hotkeyManager.Stop(); }
-                catch (Exception ex) { Trace.TraceWarning("HotkeyManager.Stop error: " + ex.Message); }
+                try { _hotkeyManager.BeginStop(); }
+                catch (Exception ex) { Trace.TraceWarning("HotkeyManager.BeginStop error: " + ex.Message); }
             }
             if (_clickMonitor != null)
             {
                 _clickMonitor.DirectClickMode = false;
-                try { _clickMonitor.Stop(); }
-                catch (Exception ex) { Trace.TraceWarning("StartPointClickMonitor.Stop error: " + ex.Message); }
+                try { _clickMonitor.BeginStop(); }
+                catch (Exception ex) { Trace.TraceWarning("StartPointClickMonitor.BeginStop error: " + ex.Message); }
             }
+        }
+
+        public void BeginShutdown()
+        {
+            _closing = true;
+            BeginStopMonitors();
+        }
+
+        public bool WaitMonitorsStopped(int timeoutMs)
+        {
+            Stopwatch sw = Stopwatch.StartNew();
+            bool hkOk = true;
+            bool clickOk = true;
+            if (_hotkeyManager != null)
+            {
+                int remaining = Math.Max(50, timeoutMs - (int)sw.ElapsedMilliseconds);
+                try { hkOk = _hotkeyManager.WaitStopped(remaining); }
+                catch (Exception ex)
+                {
+                    hkOk = false;
+                    Trace.TraceWarning("HotkeyManager.WaitStopped error: " + ex.Message);
+                }
+            }
+            if (_clickMonitor != null)
+            {
+                int remaining = Math.Max(50, timeoutMs - (int)sw.ElapsedMilliseconds);
+                try { clickOk = _clickMonitor.WaitStopped(remaining); }
+                catch (Exception ex)
+                {
+                    clickOk = false;
+                    Trace.TraceWarning("StartPointClickMonitor.WaitStopped error: " + ex.Message);
+                }
+            }
+            if (!(hkOk && clickOk))
+            {
+                _hasUnfinishedMonitorThreads = true;
+            }
+            else if (!_closing)
+            {
+                _hasUnfinishedMonitorThreads = false;
+            }
+            if (_closing)
+            {
+                _shutdownWaited = true;
+            }
+            return !_hasUnfinishedMonitorThreads;
+        }
+
+        private void StopMonitors()
+        {
+            BeginStopMonitors();
+            WaitMonitorsStopped(1000);
         }
 
         // ==================== Live Probe & Background Execution ====================
@@ -1088,7 +1140,11 @@ namespace PureCS.Ui.Jdpaint
             _closing = true;
             _cancelRequested = true;
             SetDirectClickMode(false, "dispose");
-            StopMonitors();
+            BeginShutdown();
+            if (!_shutdownWaited)
+            {
+                WaitMonitorsStopped(600);
+            }
             AttachMainForm(null);
         }
     }

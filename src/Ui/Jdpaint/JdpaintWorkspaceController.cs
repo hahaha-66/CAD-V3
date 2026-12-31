@@ -150,6 +150,8 @@ namespace PureCS.Ui.Jdpaint
         private string _windowTitle = "";
         private int? _selectionCount = null;
         private bool _disposed = false;
+        private volatile bool _hasUnfinishedMonitorThreads = false;
+        private bool _shutdownWaited = false;
 
         private HotkeyManager _hotkeyManager;
         private StartPointClickMonitor _clickMonitor;
@@ -214,6 +216,7 @@ namespace PureCS.Ui.Jdpaint
         public string WindowTitle { get { return _windowTitle; } }
         public int? SelectionCount { get { return _selectionCount; } }
         public string LastRunOutcome { get { return _lastRunOutcome; } }
+        public bool HasUnfinishedMonitorThreads { get { return _hasUnfinishedMonitorThreads; } }
         public JdpaintTemplatePreviewSnapshot LastPreview
         {
             get

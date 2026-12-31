@@ -93,6 +93,9 @@ namespace PureCS.Ui
         private bool _themeSavePending;
         private int _themeSaveVersion;
         private readonly object _themeSaveLock = new object();
+        private bool _isWindowsShutDown;
+
+        public event EventHandler ShuttingDown;
 
         public event EventHandler<TaskCardActionEventArgs> CadTaskRequested;
         public event EventHandler JdpaintRetryRequested;
@@ -169,6 +172,7 @@ namespace PureCS.Ui
         public LogViewerForm LogWindow { get { return _logViewer; } }
         public bool IsBusy { get { return _busy; } }
         public bool IsSettingsDialogOpen { get { return _settingsForm != null && !_settingsForm.IsDisposed && _settingsForm.Visible; } }
+        public bool IsWindowsShutDown { get { return _isWindowsShutDown; } }
 
         public void UpdateCleanImpurityHotkeyStatus(string statusText, string statusLevel)
         {
@@ -1088,22 +1092,53 @@ namespace PureCS.Ui
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            _isWindowsShutDown = (e.CloseReason == CloseReason.WindowsShutDown);
+            // MainForm 本身不取消关闭；仅在未被其他订阅方取消时触发 ShuttingDown。
+            if (!e.Cancel)
+            {
+                EventHandler shuttingDownHandler = ShuttingDown;
+                if (shuttingDownHandler != null)
+                {
+                    try
+                    {
+                        shuttingDownHandler(this, EventArgs.Empty);
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Trace.TraceWarning("ShuttingDown handler error: " + ex.Message);
+                    }
+                }
+            }
             if (_themeSavePending)
             {
                 if (_themeSaveTimer != null)
                 {
                     _themeSaveTimer.Stop();
                 }
-                lock (_themeSaveLock)
+                int lockTimeoutMs = _isWindowsShutDown ? 150 : 800;
+                bool lockTaken = System.Threading.Monitor.TryEnter(_themeSaveLock, lockTimeoutMs);
+                if (lockTaken)
                 {
-                    System.Threading.Interlocked.Increment(ref _themeSaveVersion);
-                    _themeSavePending = false;
-                    if (_settingsService != null && !_settingsService.Save(_settings))
+                    try
                     {
-                        Exception err = _settingsService.LastSaveError;
-                        System.Diagnostics.Trace.TraceWarning(
-                            "Theme flush save on close failed: " + (err != null ? err.Message : "unknown error"));
+                        System.Threading.Interlocked.Increment(ref _themeSaveVersion);
+                        _themeSavePending = false;
+                        if (_settingsService != null && !_settingsService.Save(_settings))
+                        {
+                            Exception err = _settingsService.LastSaveError;
+                            System.Diagnostics.Trace.TraceWarning(
+                                "Theme flush save on close failed: " + (err != null ? err.Message : "unknown error"));
+                        }
                     }
+                    finally
+                    {
+                        System.Threading.Monitor.Exit(_themeSaveLock);
+                    }
+                }
+                else
+                {
+                    System.Diagnostics.Trace.TraceWarning(
+                        "Theme flush save on close skipped: lock busy after " + lockTimeoutMs + "ms (windowsShutDown=" + _isWindowsShutDown + ").");
                 }
             }
             if (_logViewer != null && !_logViewer.IsDisposed)

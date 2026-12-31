@@ -52,6 +52,7 @@ namespace PureCS.Host
         private static extern bool SetProcessDPIAware();
 
         private static bool _dpiInitialized = false;
+        private static volatile bool _shuttingDown = false;
         private static readonly object _traceListenerLock = new object();
         private static RollingFileTraceListener _hostTraceListener;
 
@@ -335,6 +336,7 @@ namespace PureCS.Host
         private static int RunDesktopApp()
         {
             bool createdNew = false;
+            bool forceFastExit = false;
             Mutex mutex = null;
             try
             {
@@ -345,6 +347,7 @@ namespace PureCS.Host
                     return 0;
                 }
 
+                _shuttingDown = false;
                 InitializeDpiAwareness();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
@@ -352,12 +355,30 @@ namespace PureCS.Host
                 Application.ThreadException += OnUiThreadException;
                 AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
 
-                using (HostCoordinator coordinator = new HostCoordinator())
+                HostCoordinator coordinator = new HostCoordinator();
+                try
                 {
                     coordinator.Initialize(true);
+                    if (coordinator.MainForm != null)
+                    {
+                        coordinator.MainForm.ShuttingDown += delegate { _shuttingDown = true; };
+                    }
                     Application.Run(coordinator.MainForm);
+                    _shuttingDown = true;
                 }
-                return 0;
+                finally
+                {
+                    _shuttingDown = true;
+                    try
+                    {
+                        coordinator.Dispose();
+                        forceFastExit = coordinator.HasUnfinishedBackgroundThreads;
+                    }
+                    catch (Exception ex)
+                    {
+                        Trace.TraceWarning("HostCoordinator dispose failed: " + ex.Message);
+                    }
+                }
             }
             finally
             {
@@ -372,6 +393,14 @@ namespace PureCS.Host
                     catch (Exception ex) { Trace.TraceWarning("Mutex close failed: " + ex.Message); }
                 }
             }
+
+            if (forceFastExit)
+            {
+                HostCoordinator.WriteHostLog("HOST_FAST_EXIT: forcing Environment.Exit(0) after mutex release to prevent .NET 2.0 COM/hook shutdown hang.");
+                RemoveHostTraceListener();
+                Environment.Exit(0);
+            }
+            return 0;
         }
 
         private static int RunUiSmoke(string shotDir)
@@ -684,10 +713,19 @@ namespace PureCS.Host
             }
         }
 
+        internal static bool ShouldShowUiExceptionDialog(bool shuttingDown)
+        {
+            return !shuttingDown;
+        }
+
         private static void OnUiThreadException(object sender, ThreadExceptionEventArgs e)
         {
             string msg = e.Exception != null ? e.Exception.ToString() : "未知 UI 异常";
             HostCoordinator.WriteHostLog("UI_THREAD_EXCEPTION: " + msg);
+            if (!ShouldShowUiExceptionDialog(_shuttingDown))
+            {
+                return;
+            }
             string userMsg = e.Exception != null ? ChineseErrorFormatter.Format("", e.Exception) : "未知错误";
             MessageBox.Show(
                 "程序遇到意外错误，已记录到运行日志：\n" +

@@ -61,6 +61,8 @@ namespace PureCS.Host
         private int _cadDisconnectStreak = 0;
         private volatile bool _disposing = false;
         private bool _disposed = false;
+        private volatile bool _hasUnfinishedBackgroundThreads = false;
+        private volatile bool _windowsShutDown = false;
         private bool _liveServicesEnabled = false;
         private bool _liveServicesStarted = false;
         private string _activeTaskId = "";
@@ -94,6 +96,7 @@ namespace PureCS.Host
         internal AcadComLauncher AcadLauncher { get { return _acadLauncher; } }
         internal JdpaintWorkspaceController JdpaintController { get { return _jdpaintController; } }
         internal JdpaintHomePanel JdpaintHome { get { return _jdpaintHomePanel; } }
+        public bool HasUnfinishedBackgroundThreads { get { return _hasUnfinishedBackgroundThreads; } }
 
         internal void Initialize(bool startLiveServices)
         {
@@ -121,6 +124,7 @@ namespace PureCS.Host
             _mainForm.LocateHandlesRequested += OnLocateHandlesRequested;
             _mainForm.SettingsSaved += OnSettingsSaved;
             _mainForm.RestoreImpurityRequested += OnRestoreImpurityRequested;
+            _mainForm.ShuttingDown += OnMainFormShuttingDown;
             _mainForm.FormClosed += OnMainFormClosed;
             if (_mainForm.Rail != null)
             {
@@ -906,7 +910,7 @@ namespace PureCS.Host
         private void PostUi(MethodInvoker action)
         {
             if (action == null || _disposing) return;
-            if (_mainForm == null || _mainForm.IsDisposed) return;
+            if (_mainForm == null || _mainForm.IsDisposed || _mainForm.Disposing) return;
             if (_mainForm.IsHandleCreated && _mainForm.InvokeRequired)
             {
                 try
@@ -993,6 +997,50 @@ namespace PureCS.Host
             }
         }
 
+        private void OnMainFormShuttingDown(object sender, EventArgs e)
+        {
+            NotifyShuttingDown(_mainForm != null && _mainForm.IsWindowsShutDown);
+        }
+
+        public void NotifyShuttingDown(bool isWindowsShutDown)
+        {
+            _disposing = true;
+            if (isWindowsShutDown)
+            {
+                _windowsShutDown = true;
+            }
+            if (_probeTimer != null)
+            {
+                try { _probeTimer.Stop(); }
+                catch (Exception ex) { Trace.TraceWarning("probeTimer stop failed: " + ex.Message); }
+            }
+            if (_logTailTimer != null)
+            {
+                try { _logTailTimer.Stop(); }
+                catch (Exception ex) { Trace.TraceWarning("logTailTimer stop failed: " + ex.Message); }
+            }
+            BeginStopBackgroundComponents();
+        }
+
+        private void BeginStopBackgroundComponents()
+        {
+            if (_cadHotkeyController != null)
+            {
+                try { _cadHotkeyController.BeginStop(); }
+                catch (Exception ex) { Trace.TraceWarning("cadHotkeyController.BeginStop failed: " + ex.Message); }
+            }
+            if (_jdpaintController != null)
+            {
+                try { _jdpaintController.BeginShutdown(); }
+                catch (Exception ex) { Trace.TraceWarning("jdpaintController.BeginShutdown failed: " + ex.Message); }
+            }
+            if (_acadLauncher != null)
+            {
+                try { _acadLauncher.BeginStop(); }
+                catch (Exception ex) { Trace.TraceWarning("acadLauncher.BeginStop failed: " + ex.Message); }
+            }
+        }
+
         private void OnMainFormClosed(object sender, FormClosedEventArgs e)
         {
             Dispose();
@@ -1017,52 +1065,18 @@ namespace PureCS.Host
                 _logTailTimer = null;
             }
 
-            if (_cadHotkeyController != null)
-            {
-                try
-                {
-                    _cadHotkeyController.Triggered -= OnCadHotkeyTriggered;
-                    _cadHotkeyController.StatusChanged -= OnCadHotkeyStatusChanged;
-                    _cadHotkeyController.Dispose();
-                }
-                catch (Exception ex)
-                {
-                    Trace.TraceWarning("cadHotkeyController dispose failed: " + ex.Message);
-                }
-                _cadHotkeyController = null;
-            }
+            BeginStopBackgroundComponents();
 
             if (_jdpaintHomePanel != null)
             {
                 try
                 {
                     _jdpaintHomePanel.SettingsTabRequested -= OnJdpaintSettingsTabRequested;
-                    if (_mainForm != null)
-                    {
-                        _jdpaintHomePanel.JdpaintWindowPresenceChanged -= _mainForm.OnJdpaintWindowPresenceChanged;
-                    }
+                    if (_mainForm != null) _jdpaintHomePanel.JdpaintWindowPresenceChanged -= _mainForm.OnJdpaintWindowPresenceChanged;
                     _jdpaintHomePanel.Dispose();
                 }
-                catch (Exception ex)
-                {
-                    Trace.TraceWarning("jdpaintHomePanel dispose failed: " + ex.Message);
-                }
+                catch (Exception ex) { Trace.TraceWarning("jdpaintHomePanel dispose failed: " + ex.Message); }
                 _jdpaintHomePanel = null;
-            }
-
-            if (_jdpaintController != null)
-            {
-                try
-                {
-                    _jdpaintController.LogMessage -= OnJdpaintLogMessage;
-                    _jdpaintController.BusyChanged -= OnJdpaintBusyChanged;
-                    _jdpaintController.Dispose();
-                }
-                catch (Exception ex)
-                {
-                    Trace.TraceWarning("jdpaintController dispose failed: " + ex.Message);
-                }
-                _jdpaintController = null;
             }
 
             if (_mainForm != null)
@@ -1075,31 +1089,68 @@ namespace PureCS.Host
                     _mainForm.LocateHandlesRequested -= OnLocateHandlesRequested;
                     _mainForm.SettingsSaved -= OnSettingsSaved;
                     _mainForm.RestoreImpurityRequested -= OnRestoreImpurityRequested;
+                    _mainForm.ShuttingDown -= OnMainFormShuttingDown;
                     _mainForm.FormClosed -= OnMainFormClosed;
-                    if (_mainForm.Rail != null)
-                    {
-                        _mainForm.Rail.PageSelected -= OnMainFormPageSelected;
-                    }
-                    if (_mainForm.JdpaintHostPanel != null)
-                    {
-                        _mainForm.JdpaintHostPanel.VisibleChanged -= OnMainFormPageHostChanged;
-                    }
+                    if (_mainForm.Rail != null) _mainForm.Rail.PageSelected -= OnMainFormPageSelected;
+                    if (_mainForm.JdpaintHostPanel != null) _mainForm.JdpaintHostPanel.VisibleChanged -= OnMainFormPageHostChanged;
                 }
-                catch (Exception ex)
+                catch (Exception ex) { Trace.TraceWarning("mainForm detach failed: " + ex.Message); }
+            }
+
+            if (_stateMachine != null) _stateMachine.RemoveListener(OnAppStateChanged);
+
+            CadHotkeyController cadHkRef = _cadHotkeyController;
+            JdpaintWorkspaceController jdCtrlRef = _jdpaintController;
+            AcadComLauncher acadRef = _acadLauncher;
+            _cadHotkeyController = null;
+            _jdpaintController = null;
+            _acadLauncher = null;
+
+            Stopwatch sw = Stopwatch.StartNew();
+            int budgetMs = _windowsShutDown ? 400 : 800;
+            bool cadHkOk = true;
+            bool jdMonOk = true;
+            bool acadOk = true;
+
+            if (cadHkRef != null)
+            {
+                try
                 {
-                    Trace.TraceWarning("mainForm detach failed: " + ex.Message);
+                    cadHkRef.Triggered -= OnCadHotkeyTriggered;
+                    cadHkRef.StatusChanged -= OnCadHotkeyStatusChanged;
+                    cadHkOk = cadHkRef.WaitStopped(Math.Max(50, budgetMs - (int)sw.ElapsedMilliseconds));
+                    cadHkRef.Dispose();
                 }
+                catch (Exception ex) { cadHkOk = false; Trace.TraceWarning("cadHotkeyController dispose failed: " + ex.Message); }
             }
 
-            if (_stateMachine != null)
+            if (jdCtrlRef != null)
             {
-                _stateMachine.RemoveListener(OnAppStateChanged);
+                try
+                {
+                    jdCtrlRef.LogMessage -= OnJdpaintLogMessage;
+                    jdCtrlRef.BusyChanged -= OnJdpaintBusyChanged;
+                    jdMonOk = jdCtrlRef.WaitMonitorsStopped(Math.Max(50, budgetMs - (int)sw.ElapsedMilliseconds));
+                    jdCtrlRef.Dispose();
+                }
+                catch (Exception ex) { jdMonOk = false; Trace.TraceWarning("jdpaintController dispose failed: " + ex.Message); }
             }
 
-            if (_acadLauncher != null)
+            bool acadStaUnfinished = false;
+            if (acadRef != null)
             {
-                _acadLauncher.Dispose();
-                _acadLauncher = null;
+                try
+                {
+                    acadOk = acadRef.WaitStopped(Math.Max(50, budgetMs - (int)sw.ElapsedMilliseconds));
+                    acadStaUnfinished = acadRef.HasUnfinishedStaThread;
+                }
+                catch (Exception ex) { acadOk = false; Trace.TraceWarning("acadLauncher dispose failed: " + ex.Message); }
+            }
+
+            _hasUnfinishedBackgroundThreads = !(cadHkOk && jdMonOk && acadOk) || acadStaUnfinished;
+            if (_hasUnfinishedBackgroundThreads)
+            {
+                WriteHostLog("HOST_SHUTDOWN_WARN: background thread still alive after " + budgetMs + "ms (cadHk=" + cadHkOk + ", jdMon=" + jdMonOk + ", acad=" + acadOk + ")");
             }
         }
     }

@@ -472,10 +472,13 @@ namespace PureCS.Jdpaint
         private readonly object _lock = new object();
 
         private Thread _thread;
+        private Thread _stoppingThread;
         private uint _threadId;
         private volatile bool _running;
         private volatile bool _registered;
+        private volatile bool _shuttingDown;
         private HotkeyWorkerState _workerState;
+        private HotkeyWorkerState _stoppingState;
         private string _currentCanonical = string.Empty;
         private uint _currentMod;
         private uint _currentVk;
@@ -511,299 +514,481 @@ namespace PureCS.Jdpaint
         {
         }
 
+        public void MarkShuttingDown()
+        {
+            _shuttingDown = true;
+        }
+
         // V2 Source: src/jdpaint_samecolor/hotkey_manager.py:355-531 (start)
         public HotkeyStartResult Start(string hotkeyStr)
         {
-            lock (_lock)
+            if (_shuttingDown)
             {
-                StopUnlocked();
-                ParsedHotkey parsed = ParseHotkey(hotkeyStr);
-                if (parsed.Vk == 0U)
+                lock (_lock)
+                {
+                    _lastError = "热键管理器已关闭";
+                    return new HotkeyStartResult(false, string.Empty, _lastError);
+                }
+            }
+            Stop();
+            ParsedHotkey parsed = ParseHotkey(hotkeyStr);
+            if (parsed.Vk == 0U)
+            {
+                lock (_lock)
                 {
                     _lastError = "不支持或无法识别按键：“" + (string.IsNullOrEmpty(hotkeyStr) ? "空" : hotkeyStr) + "”";
                     return new HotkeyStartResult(false, string.Empty, _lastError);
                 }
+            }
 
-                uint mod = parsed.Modifiers;
-                uint vk = parsed.Vk;
-                string canonical = parsed.Canonical;
+            uint mod = parsed.Modifiers;
+            uint vk = parsed.Vk;
+            string canonical = parsed.Canonical;
 
-                _running = true;
-                HotkeyWorkerState workerState = new HotkeyWorkerState();
-                ManualResetEvent stopEvent = workerState.StopEvent;
-                ManualResetEvent readyEvt = workerState.ReadyEvent;
-                _workerState = workerState;
-                bool success = false;
-                string errMsg = string.Empty;
+            HotkeyWorkerState workerState;
+            ManualResetEvent stopEvent;
+            ManualResetEvent readyEvt;
+            bool success = false;
+            string errMsg = string.Empty;
+            Thread worker = null;
 
-                Thread worker = new Thread(delegate()
+            while (true)
+            {
+                Thread staleThread = null;
+                uint staleTid = 0U;
+                HotkeyWorkerState staleState = null;
+                lock (_lock)
                 {
-                    try
+                    if (_thread != null || _workerState != null)
                     {
-                        // Create message queue for this thread before exposing thread_id.
-                        Win32Defs.MSG msg;
-                        Win32Defs.PeekMessageW(out msg, IntPtr.Zero, 0, 0, Win32Defs.PM_REMOVE);
-                        _threadId = Win32Defs.GetCurrentThreadId();
-
-                        bool ok = Win32Defs.RegisterHotKey(IntPtr.Zero, _hotkeyId, mod, vk);
-                        if (!ok)
+                        _running = false;
+                        staleThread = _thread;
+                        _thread = null;
+                        staleTid = _threadId;
+                        _threadId = 0U;
+                        staleState = _workerState;
+                        _workerState = null;
+                        _currentCanonical = string.Empty;
+                        _currentMod = 0U;
+                        _currentVk = 0U;
+                    }
+                    else
+                    {
+                        if (_shuttingDown)
                         {
-                            int errCode = Marshal.GetLastWin32Error();
-                            if (errCode == Win32Defs.ERROR_HOTKEY_ALREADY_REGISTERED)
-                            {
-                                errMsg = "快捷键“" + canonical + "”已被其他程序占用，请更换按键。";
-                            }
-                            else
-                            {
-                                errMsg = string.Format("注册快捷键“{0}”失败（错误码 {1}）。", canonical, errCode);
-                            }
-                            success = false;
-                            readyEvt.Set();
-                            return;
+                            _lastError = "热键管理器已关闭";
+                            return new HotkeyStartResult(false, string.Empty, _lastError);
                         }
+                        _running = true;
+                        workerState = new HotkeyWorkerState();
+                        stopEvent = workerState.StopEvent;
+                        readyEvt = workerState.ReadyEvent;
+                        _workerState = workerState;
 
-                        success = true;
-                        bool registered = true;
-                        _registered = true;
-                        bool reregisterErrReported = false;
-
-                        HotkeyCallback syncFn = delegate()
+                        Thread created = null;
+                        created = new Thread(delegate()
                         {
-                            bool wantReg = _foregroundFn();
-                            if (wantReg && !registered)
+                            uint myTid = 0U;
+                            try
                             {
-                                if (Win32Defs.RegisterHotKey(IntPtr.Zero, _hotkeyId, mod, vk))
+                                // Create message queue for this thread before exposing thread_id.
+                                Win32Defs.MSG msg;
+                                Win32Defs.PeekMessageW(out msg, IntPtr.Zero, 0, 0, Win32Defs.PM_REMOVE);
+                                myTid = Win32Defs.GetCurrentThreadId();
+                                lock (_lock)
                                 {
-                                    registered = true;
-                                    _registered = true;
-                                    if (reregisterErrReported)
+                                    if (_thread == created)
                                     {
-                                        reregisterErrReported = false;
-                                        _lastError = string.Empty;
-                                        if (_onError != null)
-                                        {
-                                            try
-                                            {
-                                                _onError(false, "快捷键“" + canonical + "”已恢复就绪");
-                                            }
-                                            catch (Exception ex)
-                                            {
-                                                Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.on_error.recover", ex);
-                                            }
-                                        }
+                                        _threadId = myTid;
                                     }
                                 }
-                                else
+
+                                bool ok = Win32Defs.RegisterHotKey(IntPtr.Zero, _hotkeyId, mod, vk);
+                                if (!ok)
                                 {
                                     int errCode = Marshal.GetLastWin32Error();
-                                    string msgErr;
                                     if (errCode == Win32Defs.ERROR_HOTKEY_ALREADY_REGISTERED)
                                     {
-                                        msgErr = "切回目标窗口时快捷键“" + canonical + "”被其他程序占用，请更换按键。";
+                                        errMsg = "快捷键“" + canonical + "”已被其他程序占用，请更换按键。";
                                     }
                                     else
                                     {
-                                        msgErr = string.Format(
-                                            "切回目标窗口时重新注册快捷键“{0}”失败（错误码 {1}）。",
-                                            canonical, errCode);
+                                        errMsg = string.Format("注册快捷键“{0}”失败（错误码 {1}）。", canonical, errCode);
                                     }
-                                    _lastError = msgErr;
-                                    if (!reregisterErrReported)
+                                    success = false;
+                                    readyEvt.Set();
+                                    return;
+                                }
+
+                                success = true;
+                                bool registered = true;
+                                _registered = true;
+                                bool reregisterErrReported = false;
+
+                                HotkeyCallback syncFn = delegate()
+                                {
+                                    bool wantReg = _foregroundFn();
+                                    if (wantReg && !registered)
                                     {
-                                        reregisterErrReported = true;
-                                        if (_onError != null)
+                                        if (Win32Defs.RegisterHotKey(IntPtr.Zero, _hotkeyId, mod, vk))
                                         {
-                                            try
+                                            registered = true;
+                                            _registered = true;
+                                            if (reregisterErrReported)
                                             {
-                                                _onError(true, msgErr);
+                                                reregisterErrReported = false;
+                                                _lastError = string.Empty;
+                                                if (_onError != null)
+                                                {
+                                                    try
+                                                    {
+                                                        _onError(false, "快捷键“" + canonical + "”已恢复就绪");
+                                                    }
+                                                    catch (Exception ex)
+                                                    {
+                                                        Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.on_error.recover", ex);
+                                                    }
+                                                }
                                             }
-                                            catch (Exception ex)
+                                        }
+                                        else
+                                        {
+                                            int errCode = Marshal.GetLastWin32Error();
+                                            string msgErr;
+                                            if (errCode == Win32Defs.ERROR_HOTKEY_ALREADY_REGISTERED)
                                             {
-                                                Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.on_error.fail", ex);
+                                                msgErr = "切回目标窗口时快捷键“" + canonical + "”被其他程序占用，请更换按键。";
+                                            }
+                                            else
+                                            {
+                                                msgErr = string.Format(
+                                                    "切回目标窗口时重新注册快捷键“{0}”失败（错误码 {1}）。",
+                                                    canonical, errCode);
+                                            }
+                                            _lastError = msgErr;
+                                            if (!reregisterErrReported)
+                                            {
+                                                reregisterErrReported = true;
+                                                if (_onError != null)
+                                                {
+                                                    try
+                                                    {
+                                                        _onError(true, msgErr);
+                                                    }
+                                                    catch (Exception ex)
+                                                    {
+                                                        Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.on_error.fail", ex);
+                                                    }
+                                                }
                                             }
                                         }
                                     }
-                                }
-                            }
-                            else if (!wantReg && registered)
-                            {
-                                Win32Defs.UnregisterHotKey(IntPtr.Zero, _hotkeyId);
-                                registered = false;
-                                _registered = false;
-                            }
-                        };
+                                    else if (!wantReg && registered)
+                                    {
+                                        Win32Defs.UnregisterHotKey(IntPtr.Zero, _hotkeyId);
+                                        registered = false;
+                                        _registered = false;
+                                    }
+                                };
 
-                        IntPtr hook = IntPtr.Zero;
-                        Win32Defs.WinEventProc hookProc = null;
-                        bool useHook = false;
-                        try
-                        {
-                            hookProc = delegate(
-                                IntPtr hookHandle,
-                                uint eventType,
-                                IntPtr hwnd,
-                                int idObject,
-                                int idChild,
-                                uint eventThread,
-                                uint eventTime)
-                            {
+                                IntPtr hook = IntPtr.Zero;
+                                Win32Defs.WinEventProc hookProc = null;
+                                bool useHook = false;
                                 try
                                 {
-                                    syncFn();
+                                    hookProc = delegate(
+                                        IntPtr hookHandle,
+                                        uint eventType,
+                                        IntPtr hwnd,
+                                        int idObject,
+                                        int idChild,
+                                        uint eventThread,
+                                        uint eventTime)
+                                    {
+                                        try
+                                        {
+                                            syncFn();
+                                        }
+                                        catch (Exception ex)
+                                        {
+                                            Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.winevent", ex);
+                                        }
+                                    };
+                                    hook = Win32Defs.SetWinEventHook(
+                                        Win32Defs.EVENT_SYSTEM_FOREGROUND,
+                                        Win32Defs.EVENT_SYSTEM_FOREGROUND,
+                                        IntPtr.Zero,
+                                        hookProc,
+                                        0U,
+                                        0U,
+                                        Win32Defs.WINEVENT_OUTOFCONTEXT);
+                                    useHook = hook != IntPtr.Zero;
                                 }
                                 catch (Exception ex)
                                 {
-                                    Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.winevent", ex);
+                                    Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.set_winevent_hook", ex);
+                                    hook = IntPtr.Zero;
+                                    hookProc = null;
+                                    useHook = false;
                                 }
-                            };
-                            hook = Win32Defs.SetWinEventHook(
-                                Win32Defs.EVENT_SYSTEM_FOREGROUND,
-                                Win32Defs.EVENT_SYSTEM_FOREGROUND,
-                                IntPtr.Zero,
-                                hookProc,
-                                0U,
-                                0U,
-                                Win32Defs.WINEVENT_OUTOFCONTEXT);
-                            useHook = hook != IntPtr.Zero;
-                        }
-                        catch (Exception ex)
-                        {
-                            Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.set_winevent_hook", ex);
-                            hook = IntPtr.Zero;
-                            hookProc = null;
-                            useHook = false;
-                        }
 
-                        // Immediately unregister if target window is not foreground.
-                        syncFn();
-                        readyEvt.Set();
+                                // Immediately unregister if target window is not foreground.
+                                syncFn();
+                                readyEvt.Set();
 
-                        while (!stopEvent.WaitOne(0, false))
-                        {
-                            if (useHook)
-                            {
-                                int res = Win32Defs.GetMessageW(out msg, IntPtr.Zero, 0, 0);
-                                if (res == 0 || res == -1)
+                                while (!stopEvent.WaitOne(0, false))
                                 {
-                                    break;
-                                }
-                                if (msg.message == Win32Defs.WM_QUIT)
-                                {
-                                    break;
-                                }
-                                if (msg.message == Win32Defs.WM_HOTKEY && (int)msg.wParam.ToUInt64() == _hotkeyId)
-                                {
-                                    if (_foregroundFn() && _callback != null)
+                                    if (useHook)
                                     {
-                                        try
+                                        while (Win32Defs.PeekMessageW(out msg, IntPtr.Zero, 0, 0, Win32Defs.PM_REMOVE))
                                         {
-                                            _callback();
+                                            if (msg.message == Win32Defs.WM_QUIT)
+                                            {
+                                                stopEvent.Set();
+                                                break;
+                                            }
+                                            if (msg.message == Win32Defs.WM_HOTKEY && (int)msg.wParam.ToUInt64() == _hotkeyId)
+                                            {
+                                                if (_foregroundFn() && _callback != null)
+                                                {
+                                                    try
+                                                    {
+                                                        _callback();
+                                                    }
+                                                    catch (Exception ex)
+                                                    {
+                                                        Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.callback", ex);
+                                                    }
+                                                }
+                                            }
+                                            else
+                                            {
+                                                Win32Defs.TranslateMessage(ref msg);
+                                                Win32Defs.DispatchMessageW(ref msg);
+                                            }
                                         }
-                                        catch (Exception ex)
+                                        if (stopEvent.WaitOne(0, false))
                                         {
-                                            Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.callback", ex);
+                                            break;
+                                        }
+                                        if (Win32Defs.MsgWaitForMultipleObjects(0U, IntPtr.Zero, false, 80U, Win32Defs.QS_ALLINPUT) == 0xFFFFFFFFU)
+                                        {
+                                            break;
+                                        }
+                                        continue;
+                                    }
+                                    syncFn();
+                                    while (Win32Defs.PeekMessageW(out msg, IntPtr.Zero, 0, 0, Win32Defs.PM_REMOVE))
+                                    {
+                                        if (msg.message == Win32Defs.WM_QUIT)
+                                        {
+                                            stopEvent.Set();
+                                            break;
+                                        }
+                                        if (msg.message == Win32Defs.WM_HOTKEY && (int)msg.wParam.ToUInt64() == _hotkeyId)
+                                        {
+                                            if (_foregroundFn() && _callback != null)
+                                            {
+                                                try
+                                                {
+                                                    _callback();
+                                                }
+                                                catch (Exception ex)
+                                                {
+                                                    Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.callback.poll", ex);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (stopEvent.WaitOne(0, false))
+                                    {
+                                        break;
+                                    }
+                                    Win32Defs.MsgWaitForMultipleObjects(0U, IntPtr.Zero, false, POLL_INTERVAL_MS, Win32Defs.QS_ALLINPUT);
+                                }
+
+                                if (registered)
+                                {
+                                    Win32Defs.UnregisterHotKey(IntPtr.Zero, _hotkeyId);
+                                }
+                                _registered = false;
+                                if (hook != IntPtr.Zero)
+                                {
+                                    try
+                                    {
+                                        Win32Defs.UnhookWinEvent(hook);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.unhook_winevent", ex);
+                                    }
+                                }
+                                GC.KeepAlive(hookProc);
+                            }
+                            finally
+                            {
+                                if (myTid != 0U)
+                                {
+                                    lock (_lock)
+                                    {
+                                        if (_threadId == myTid)
+                                        {
+                                            _threadId = 0U;
                                         }
                                     }
                                 }
-                                continue;
-                            }
-                            syncFn();
-                            while (Win32Defs.PeekMessageW(out msg, IntPtr.Zero, 0, 0, Win32Defs.PM_REMOVE))
-                            {
-                                if (msg.message == Win32Defs.WM_QUIT)
+                                try
                                 {
-                                    stopEvent.Set();
-                                    break;
+                                    readyEvt.Set();
                                 }
-                                if (msg.message == Win32Defs.WM_HOTKEY && (int)msg.wParam.ToUInt64() == _hotkeyId)
+                                catch (Exception ex)
                                 {
-                                    if (_foregroundFn() && _callback != null)
-                                    {
-                                        try
-                                        {
-                                            _callback();
-                                        }
-                                        catch (Exception ex)
-                                        {
-                                            Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.callback.poll", ex);
-                                        }
-                                    }
+                                    Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.ready_set", ex);
+                                }
+                                finally
+                                {
+                                    workerState.Release();
                                 }
                             }
-                            if (stopEvent.WaitOne(0, false))
-                            {
-                                break;
-                            }
-                            Win32Defs.MsgWaitForMultipleObjects(0U, IntPtr.Zero, false, POLL_INTERVAL_MS, Win32Defs.QS_ALLINPUT);
-                        }
+                        });
 
-                        if (registered)
-                        {
-                            Win32Defs.UnregisterHotKey(IntPtr.Zero, _hotkeyId);
-                        }
-                        _registered = false;
-                        if (hook != IntPtr.Zero)
-                        {
-                            try
-                            {
-                                Win32Defs.UnhookWinEvent(hook);
-                            }
-                            catch (Exception ex)
-                            {
-                                Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.unhook_winevent", ex);
-                            }
-                        }
-                        GC.KeepAlive(hookProc);
+                        created.IsBackground = true;
+                        worker = created;
+                        _thread = worker;
+                        worker.Start();
+                        break;
                     }
-                    finally
-                    {
-                        try
-                        {
-                            readyEvt.Set();
-                        }
-                        catch (Exception ex)
-                        {
-                            Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.ready_set", ex);
-                        }
-                        finally
-                        {
-                            workerState.Release();
-                        }
-                    }
-                });
-
-                worker.IsBackground = true;
-                _thread = worker;
-                worker.Start();
-                bool signaled = readyEvt.WaitOne(2000, false);
-
-                if (signaled && success)
+                }
+                SignalStopEvent(staleState);
+                PostQuitMessage(staleTid);
+                if (staleThread != null && staleThread.IsAlive && staleThread != Thread.CurrentThread)
                 {
-                    _currentCanonical = canonical;
-                    _currentMod = mod;
-                    _currentVk = vk;
-                    _lastError = string.Empty;
+                    staleThread.Join(1000);
+                }
+                if (staleState != null)
+                {
+                    staleState.Release();
+                }
+            }
+
+            bool signaled = readyEvt.WaitOne(2000, false);
+
+            if (signaled && success)
+            {
+                bool stillCurrent;
+                lock (_lock)
+                {
+                    stillCurrent = (_thread == worker && _running);
+                    if (stillCurrent)
+                    {
+                        _currentCanonical = canonical;
+                        _currentMod = mod;
+                        _currentVk = vk;
+                        _lastError = string.Empty;
+                    }
+                }
+                if (stillCurrent)
+                {
                     return new HotkeyStartResult(true, canonical, "快捷键“" + canonical + "”已就绪");
                 }
-
-                string failMsg = errMsg;
-                if (!signaled && string.IsNullOrEmpty(failMsg))
+                bool needCleanup;
+                lock (_lock)
                 {
-                    failMsg = "注册快捷键“" + canonical + "”超时。";
+                    needCleanup = (_thread == worker);
                 }
-                StopUnlocked();
-                _lastError = failMsg;
-                return new HotkeyStartResult(false, canonical, _lastError);
+                if (needCleanup)
+                {
+                    Stop();
+                }
+                string cancelledMsg = "注册快捷键“" + canonical + "”已取消。";
+                lock (_lock)
+                {
+                    _lastError = cancelledMsg;
+                }
+                return new HotkeyStartResult(false, canonical, cancelledMsg);
             }
+
+            bool needStop;
+            lock (_lock)
+            {
+                needStop = (_thread == worker);
+            }
+            if (needStop)
+            {
+                Stop();
+            }
+            string failMsg = errMsg;
+            if (!signaled && string.IsNullOrEmpty(failMsg))
+            {
+                failMsg = "注册快捷键“" + canonical + "”超时。";
+            }
+            lock (_lock)
+            {
+                _lastError = failMsg;
+            }
+            return new HotkeyStartResult(false, canonical, failMsg);
         }
 
         // V2 Source: src/jdpaint_samecolor/hotkey_manager.py:533-536 (stop)
-        public void Stop()
+        public void BeginStop()
         {
+            uint tid;
+            HotkeyWorkerState state;
+            HotkeyWorkerState oldStoppingState = null;
             lock (_lock)
             {
-                StopUnlocked();
+                _running = false;
+                tid = _threadId;
+                _threadId = 0U;
+                Thread t = _thread;
+                _thread = null;
+                state = _workerState;
+                _workerState = null;
+                _currentCanonical = string.Empty;
+                _currentMod = 0U;
+                _currentVk = 0U;
+                if (t != null || state != null)
+                {
+                    oldStoppingState = _stoppingState;
+                    _stoppingThread = t;
+                    _stoppingState = state;
+                }
             }
+            SignalStopEvent(oldStoppingState);
+            if (oldStoppingState != null)
+            {
+                oldStoppingState.Release();
+            }
+            SignalStopEvent(state);
+            PostQuitMessage(tid);
+        }
+
+        public bool WaitStopped(int timeoutMs)
+        {
+            Thread t;
+            HotkeyWorkerState state;
+            lock (_lock)
+            {
+                t = _stoppingThread;
+                _stoppingThread = null;
+                state = _stoppingState;
+                _stoppingState = null;
+            }
+            if (t != null && t.IsAlive && t != Thread.CurrentThread)
+            {
+                t.Join(timeoutMs > 0 ? timeoutMs : 0);
+            }
+            if (state != null)
+            {
+                state.Release();
+            }
+            return t == null || !t.IsAlive;
+        }
+
+        public void Stop()
+        {
+            BeginStop();
+            WaitStopped(1000);
         }
 
         public void Dispose()
@@ -811,41 +996,36 @@ namespace PureCS.Jdpaint
             Stop();
         }
 
-        // V2 Source: src/jdpaint_samecolor/hotkey_manager.py:538-554 (_stop_unlocked)
-        private void StopUnlocked()
+        private static void SignalStopEvent(HotkeyWorkerState state)
         {
-            _running = false;
-            HotkeyWorkerState state = _workerState;
-            _workerState = null;
-            if (state != null)
+            if (state == null)
             {
-                try
-                {
-                    state.StopEvent.Set();
-                }
-                catch (Exception ex)
-                {
-                    Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.stop_event", ex);
-                }
+                return;
             }
-            if (_threadId != 0U)
+            try
             {
-                Win32Defs.PostThreadMessageW(_threadId, Win32Defs.WM_QUIT, UIntPtr.Zero, IntPtr.Zero);
-                _threadId = 0U;
+                state.StopEvent.Set();
             }
-            Thread t = _thread;
-            if (t != null && t.IsAlive && t != Thread.CurrentThread)
+            catch (Exception ex)
             {
-                t.Join(1000);
+                Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.stop_event", ex);
             }
-            _thread = null;
-            if (state != null)
+        }
+
+        private static void PostQuitMessage(uint tid)
+        {
+            if (tid == 0U)
             {
-                state.Release();
+                return;
             }
-            _currentCanonical = string.Empty;
-            _currentMod = 0U;
-            _currentVk = 0U;
+            try
+            {
+                Win32Defs.PostThreadMessageW(tid, Win32Defs.WM_QUIT, UIntPtr.Zero, IntPtr.Zero);
+            }
+            catch (Exception ex)
+            {
+                Win32DebugLog.DebugThrottled("jdpaint.hotkey_manager.post_quit", ex);
+            }
         }
     }
 }

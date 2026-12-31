@@ -15,6 +15,13 @@
 
 ## 修复记录（按时间倒序）
 
+### [2027-01-01] V3.0.5 — 修复 `CAD插件.exe` 关窗/XP 关机时多处持锁死锁与 COM 残留导致无法关闭进程
+- **模块**：`src/Jdpaint/StartpointClick.Part2.cs`、`src/Jdpaint/HotkeyManager.cs`、`src/App/Host/CadHotkeyController.cs`、`src/App/Host/AcadComLauncher.cs`、`src/App/Host/HostCoordinator.cs`、`src/App/Host/Program.cs`、`src/Ui/MainForm.cs`、`src/Ui/Jdpaint/JdpaintWorkspaceController*.cs`
+- **现象**：Windows XP 下关闭 `CAD插件.exe` 或关机时进程长时间卡死甚至窗口消失后仍在后台残留，导致无法删除 EXE 文件并触发 XP 关机阻断提示。
+- **根因**：`StartPointClickMonitor.Stop()` 持 `_lock` 调 `Join(1000)` 与 `finally` 抢 `_lock` 必然死锁；`HotkeyManager` 在 `useHook == true` 时阻塞无超时 `GetMessageW` 忽略 `stopEvent`；`CadHotkeyController.Dispose()` 持 `_sync` 调 `Stop()` 与 `OnManagerError` 交叉锁互锁；`AcadComLauncher` 退出未清空积压队列且挂起 STA 线程的 COM RCW 在 `.NET 2.0` CLR 关闭阶段引发 Finalizer 挂起；`HostCoordinator.Dispose()` 串行 4 处 `Join` 叠加主题写盘锁超 XP 5s 关机阈值，且 `OnUiThreadException` 在退出期仍弹模态 `MessageBox`。
+- **修改**：全面消除持锁 `Join` 并为 `StartPointClickMonitor` 补每线程独立停止令牌与加锁写 `_threadId`；`HotkeyManager`/`StartPointClickMonitor` 改用 `PeekMessageW` + `MsgWaitForMultipleObjects(80ms)` 响应停止信号并新增 `MarkShuttingDown()` 消除启动/关闭竞态；`AcadComLauncher` 退出即刻排空取消积压队列并幂等记录挂起 STA 态；`HostCoordinator` 改为并行发停机信号 + 共享短预算（正常 800ms / 关机 400ms）统一回收；`MainForm` 对 `_themeSaveLock` 改用限时 `Monitor.TryEnter`；`Program.cs` 退出期静默抑制 UI 异常弹窗，释放单实例 `Mutex` 并刷盘日志后若仍有外部 COM/钩子线程挂死则兜底 `Environment.Exit(0)`；新增离线单测 `tools/test_host_exit/`（5 用例）。
+- **验证**：先红后绿——修复前 `tools\test_host_exit\test_compile_and_unit.ps1` 0/5 复现全部 5 处死锁/挂起；修复后 5/5 全绿（`0~613ms`）；`tools\gate.ps1 verify`（**28/28 PASS**）、`build.ps1` 零警告及新版测试 EXE 连续 3 轮本机启动 → `WM_CLOSE` 退出（`~100ms`、退出码 0）→ 零延迟立即删文件全部通过。
+
 ### [2026-12-31] V3.0.5 — 修复大图聚合分批框选下水平对齐 `contour set mismatch` 报错及全 8 张任务卡同类/跨卡冲突
 - **模块**：`src/Core/Align/AlignBatchSafety.cs`、`src/Core/Layout/LayoutBatchSafety.cs`、`src/Core/Common/TaskBatchIsolation.cs`、`src/Tasks/Task01Bh*.cs`、`Task02Inset*.cs`、`Task03Cut*.cs`、`Task04Align*.cs`、`Task05Layout*.cs`、`Task06Dimension*.cs`、`Task08CleanImpurity*.cs`、`src/Tasks/Common/{DimAssocProtector,CadEntityUtils}.cs`、`src/App/Engine/PluginCommands*.cs`
 - **现象**：用户将多批图纸聚合于同一 DWG 并分批局部框选操作时：（1）`Task04Align` 在 `水平对齐图层` 已有旧图形时触发 `contour/label set mismatch` 回滚或旧守卫拦截，且相邻分批坐标叠盖、`BH1` 撞号；（2）`Task05Layout` 分批板材叠盖、默认矢量字模式下板号固定从 `板1` 重号、同层区外文字可窜入配对；（3）全 8 卡交互入口未按上下游隔离终态输出层，`Task02Inset` 易误选前批内缩图形，`Task01Bh`/`Task03Cut` 关联标注保护波及选区外全图，`Task06Dimension` 重框重复叠标（受 AutoCAD 2007 `TextPosition` 挪移 `DimLinePoint` 影响）且 cutline 全图扫切割线，`Task08CleanImpurity` 二次清理强制重新打开已关闭的 `杂质隔离层`。

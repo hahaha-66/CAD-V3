@@ -533,6 +533,7 @@ namespace PureCS.Jdpaint
             public readonly ManualResetEvent Ready = new ManualResetEvent(false);
             public bool Ok;
             public string ErrMsg = string.Empty;
+            public volatile bool StopRequested;
             private int _refs = 2;
 
             public void Release()
@@ -554,6 +555,8 @@ namespace PureCS.Jdpaint
         private volatile bool _running;
         private string _currentKey = string.Empty;
         private Thread _thread;
+        private Thread _stoppingThread;
+        private HookStartState _activeStartState;
         private uint _threadId;
         private Win32Defs.LowLevelMouseHookProc _hookProc;
         private IntPtr _hhook = IntPtr.Zero;
@@ -617,26 +620,34 @@ namespace PureCS.Jdpaint
                 return new StartpointMonitorStartResult(false, canonical, "不支持的触发键：" + canonical);
             }
 
+            Stop();
             HookStartState startState;
             Thread worker;
-            lock (_lock)
+            while (true)
             {
-                StopUnlocked();
-                _stopRequested = false;
-                _currentKey = canonical;
-                _vk = vk;
-                _swallowNextUp = false;
-
-                startState = new HookStartState();
-                Thread created = null;
-                created = new Thread(delegate()
+                Thread staleThread = null;
+                uint staleTid = 0U;
+                lock (_lock)
                 {
-                    RunHookLoop(startState, created);
-                });
-                created.IsBackground = true;
-                worker = created;
-                _thread = worker;
-                worker.Start();
+                    if (_thread != null)
+                    {
+                        _stopRequested = true; _running = false; _directClickMode = false; _swallowNextUp = false;
+                        if (_activeStartState != null) { _activeStartState.StopRequested = true; _activeStartState = null; }
+                        staleThread = _thread; _thread = null; staleTid = _threadId; _threadId = 0U;
+                    }
+                    else
+                    {
+                        _stopRequested = false; _currentKey = canonical; _vk = vk; _swallowNextUp = false;
+                        startState = new HookStartState(); _activeStartState = startState;
+                        Thread created = null;
+                        created = new Thread(delegate() { RunHookLoop(startState, created); });
+                        created.IsBackground = true;
+                        worker = created; _thread = worker; worker.Start();
+                        break;
+                    }
+                }
+                PostQuitSafe(staleTid);
+                if (staleThread.IsAlive && staleThread != Thread.CurrentThread) staleThread.Join(1000);
             }
 
             bool signaled;
@@ -665,7 +676,7 @@ namespace PureCS.Jdpaint
                 bool isRunning;
                 lock (_lock)
                 {
-                    isRunning = (_thread == worker && !_stopRequested);
+                    isRunning = (_thread == worker && !startState.StopRequested && !_stopRequested);
                     if (isRunning)
                     {
                         _running = true;
@@ -679,14 +690,9 @@ namespace PureCS.Jdpaint
                 }
             }
 
-            lock (_lock)
-            {
-                if (_thread == worker)
-                {
-                    _stopRequested = true;
-                    _running = false;
-                }
-            }
+            bool stopFailed = false;
+            lock (_lock) { if (_thread == worker) { _stopRequested = true; _running = false; stopFailed = true; } }
+            if (stopFailed) { BeginStop(); WaitStopped(500); }
             string failMessage = string.IsNullOrEmpty(errMsg) ? "安装鼠标低级钩子失败" : errMsg;
             NotifyStatus(failMessage);
             return new StartpointMonitorStartResult(false, canonical, failMessage);
@@ -695,10 +701,8 @@ namespace PureCS.Jdpaint
         // V2 Source: src/jdpaint_samecolor/startpoint_click.py:931-935 (stop)
         public void Stop()
         {
-            lock (_lock)
-            {
-                StopUnlocked();
-            }
+            BeginStop();
+            WaitStopped(1000);
             NotifyStatus("起点点击监视已停止");
         }
 
@@ -797,7 +801,10 @@ namespace PureCS.Jdpaint
             Win32Defs.MSG msg;
             Win32Defs.PeekMessageW(out msg, IntPtr.Zero, 0, 0, Win32Defs.PM_REMOVE);
             uint myTid = Win32Defs.GetCurrentThreadId();
-            _threadId = myTid;
+            lock (_lock)
+            {
+                if (_thread == selfThread && !startState.StopRequested) _threadId = myTid;
+            }
 
             IntPtr hhook = IntPtr.Zero;
             IntPtr kbHhook = IntPtr.Zero;
@@ -856,7 +863,7 @@ namespace PureCS.Jdpaint
                 bool stopEarly;
                 lock (_lock)
                 {
-                    stopEarly = _stopRequested || (_thread != selfThread);
+                    stopEarly = startState.StopRequested || _stopRequested || (_thread != selfThread);
                     if (!stopEarly)
                     {
                         _running = true;
@@ -873,19 +880,16 @@ namespace PureCS.Jdpaint
                 startState.ErrMsg = string.Empty;
                 startState.Ready.Set();
 
-                while (true)
+                while (!startState.StopRequested && !_stopRequested)
                 {
-                    int res = Win32Defs.GetMessageW(out msg, IntPtr.Zero, 0, 0);
-                    if (res == 0 || res == -1)
+                    while (Win32Defs.PeekMessageW(out msg, IntPtr.Zero, 0, 0, Win32Defs.PM_REMOVE))
                     {
-                        break;
+                        if (msg.message == Win32Defs.WM_QUIT) { startState.StopRequested = true; break; }
+                        Win32Defs.TranslateMessage(ref msg);
+                        Win32Defs.DispatchMessageW(ref msg);
                     }
-                    if (msg.message == Win32Defs.WM_QUIT)
-                    {
-                        break;
-                    }
-                    Win32Defs.TranslateMessage(ref msg);
-                    Win32Defs.DispatchMessageW(ref msg);
+                    if (startState.StopRequested || _stopRequested) break;
+                    if (Win32Defs.MsgWaitForMultipleObjects(0U, IntPtr.Zero, false, 80U, Win32Defs.QS_ALLINPUT) == 0xFFFFFFFFU) break;
                 }
             }
             finally
@@ -927,6 +931,7 @@ namespace PureCS.Jdpaint
                         _hookProc = null;
                         _kbHookProc = null;
                         _running = false;
+                        if (_activeStartState == startState) _activeStartState = null;
                     }
                     if (_threadId == myTid)
                     {
@@ -1125,32 +1130,36 @@ namespace PureCS.Jdpaint
             }
         }
 
-        // V2 Source: src/jdpaint_samecolor/startpoint_click.py:1075-1090 (_stop_unlocked)
-        private void StopUnlocked()
+        private static void PostQuitSafe(uint tid)
         {
-            _stopRequested = true;
-            _running = false;
-            _directClickMode = false;
-            _swallowNextUp = false;
-            uint tid = _threadId;
-            if (tid != 0U)
+            if (tid == 0U) return;
+            try { Win32Defs.PostThreadMessageW(tid, Win32Defs.WM_QUIT, UIntPtr.Zero, IntPtr.Zero); }
+            catch (Exception ex) { Win32DebugLog.DebugThrottled("jdpaint.startpoint_click.post_quit", ex); }
+        }
+
+        public void BeginStop()
+        {
+            uint tid;
+            lock (_lock)
             {
-                try
+                _stopRequested = true; _running = false; _directClickMode = false; _swallowNextUp = false;
+                if (_activeStartState != null) { _activeStartState.StopRequested = true; _activeStartState = null; }
+                tid = _threadId; _threadId = 0U;
+                if (_thread != null)
                 {
-                    Win32Defs.PostThreadMessageW(tid, Win32Defs.WM_QUIT, UIntPtr.Zero, IntPtr.Zero);
-                }
-                catch (Exception ex)
-                {
-                    Win32DebugLog.DebugThrottled("jdpaint.startpoint_click.post_quit", ex);
+                    if (_stoppingThread == null || !_stoppingThread.IsAlive) _stoppingThread = _thread;
+                    _thread = null;
                 }
             }
-            _threadId = 0U;
-            Thread t = _thread;
-            if (t != null && t.IsAlive && t != Thread.CurrentThread)
-            {
-                t.Join(1000);
-            }
-            _thread = null;
+            PostQuitSafe(tid);
+        }
+
+        public bool WaitStopped(int timeoutMs)
+        {
+            Thread t;
+            lock (_lock) { t = _stoppingThread; _stoppingThread = null; }
+            if (t != null && t.IsAlive && t != Thread.CurrentThread) t.Join(timeoutMs > 0 ? timeoutMs : 0);
+            return t == null || !t.IsAlive;
         }
 
         // V2 Source: src/jdpaint_samecolor/startpoint_click.py:1092-1100 (_notify_status)

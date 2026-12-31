@@ -98,6 +98,9 @@ namespace PureCS.Host
         private Thread _staThread;
         private bool _staStopping = false;
         private bool _disposed = false;
+        private bool _staWaitDone = false;
+        private volatile bool _hasUnfinishedStaThread;
+        public bool HasUnfinishedStaThread { get { return _hasUnfinishedStaThread; } }
 
         // Accessed exclusively on _staThread (or before start / after exit).
         private object _acadApp;
@@ -261,6 +264,16 @@ namespace PureCS.Host
             return true;
         }
 
+        private void DrainPendingQueueUnlocked()
+        {
+            while (_workQueue.Count > 0)
+            {
+                ComWorkItem pending = _workQueue.Dequeue();
+                pending.Error = new ObjectDisposedException("AcadComLauncher", "宿主正在退出，已取消排队中的 AutoCAD 操作。");
+                lock (pending) { pending.Completed = true; Monitor.PulseAll(pending); }
+            }
+        }
+
         private void StaThreadLoop()
         {
             try
@@ -272,8 +285,7 @@ namespace PureCS.Host
                     {
                         while (_workQueue.Count == 0 && !_staStopping)
                             Monitor.Wait(_queueLock);
-                        if (_workQueue.Count == 0 && _staStopping)
-                            break;
+                        if (_staStopping) { DrainPendingQueueUnlocked(); break; }
                         item = _workQueue.Dequeue();
                     }
                     try { item.Action(); }
@@ -1158,26 +1170,26 @@ namespace PureCS.Host
             if (log != null) log(message);
         }
 
-        public void Dispose()
+        public void BeginStop()
+        {
+            lock (_queueLock) { _disposed = true; _staStopping = true; DrainPendingQueueUnlocked(); Monitor.PulseAll(_queueLock); }
+        }
+
+        public bool WaitStopped(int timeoutMs)
         {
             Thread threadToJoin;
-            lock (_queueLock)
-            {
-                if (_disposed) return;
-                _disposed = true;
-                _staStopping = true;
-                threadToJoin = _staThread;
-                Monitor.PulseAll(_queueLock);
-            }
+            lock (_queueLock) { if (_staWaitDone) return !_hasUnfinishedStaThread; _staWaitDone = true; threadToJoin = _staThread; }
             if (threadToJoin != null && threadToJoin != Thread.CurrentThread)
             {
-                try { threadToJoin.Join(1500); }
+                try { threadToJoin.Join(timeoutMs > 0 ? timeoutMs : 0); }
                 catch (Exception ex) { Trace.TraceWarning("STA thread join failed: " + ex.Message); }
+                if (threadToJoin.IsAlive) { _hasUnfinishedStaThread = true; return false; }
+                return true;
             }
-            else if (threadToJoin == null)
-            {
-                ResetConnectionUnlocked();
-            }
+            if (threadToJoin == null) ResetConnectionUnlocked();
+            return true;
         }
+
+        public void Dispose() { BeginStop(); WaitStopped(600); }
     }
 }

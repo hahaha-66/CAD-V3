@@ -26,11 +26,12 @@ namespace PureCS.App.Host
 
         private readonly object _sync = new object();
         private HotkeyManager _hotkeyManager;
+        private HotkeyManager _stoppingManager;
         private string _currentCanonical = "";
         private bool _isRegistered = false;
         private string _statusText = "● 未初始化";
         private string _statusLevel = LevelMuted;
-        private bool _disposed = false;
+        private volatile bool _disposed = false;
 
         public event CadHotkeyTriggerHandler Triggered;
         public event CadHotkeyStatusChangedHandler StatusChanged;
@@ -57,8 +58,11 @@ namespace PureCS.App.Host
 
         public void ApplySettings(Dictionary<string, object> settings)
         {
-            string statusText;
-            string statusLevel;
+            string statusText = null;
+            string statusLevel = null;
+            HotkeyManager oldMgr = null;
+            HotkeyManager mgrToStart = null;
+            string cadText = null;
 
             lock (_sync)
             {
@@ -68,12 +72,12 @@ namespace PureCS.App.Host
                 }
 
                 string rawCadHotkey = ReadCleanImpurityHotkey(settings);
-                string cadText = SettingsSchema.NormalizeCleanImpurityHotkey(rawCadHotkey);
+                cadText = SettingsSchema.NormalizeCleanImpurityHotkey(rawCadHotkey);
                 cadText = (cadText ?? "").Trim();
 
                 if (cadText.Length == 0)
                 {
-                    StopManagerUnlocked();
+                    oldMgr = DetachManagerUnlocked();
                     _currentCanonical = "";
                     _isRegistered = false;
                     _statusText = "● 已停用";
@@ -90,7 +94,7 @@ namespace PureCS.App.Host
                         !string.IsNullOrEmpty(jdCanonical) &&
                         string.Equals(cadParsed.Canonical, jdCanonical, StringComparison.OrdinalIgnoreCase))
                     {
-                        StopManagerUnlocked();
+                        oldMgr = DetachManagerUnlocked();
                         _currentCanonical = "";
                         _isRegistered = false;
                         _statusText = "● 冲突：快捷键 " + cadParsed.Canonical + " 与精雕全局热键重复，请更换按键";
@@ -109,35 +113,99 @@ namespace PureCS.App.Host
                     }
                     else
                     {
-                        StopManagerUnlocked();
-                        HotkeyManager mgr = new HotkeyManager(
+                        oldMgr = DetachManagerUnlocked();
+                        _isRegistered = false;
+                        mgrToStart = new HotkeyManager(
                             OnRawTriggered,
                             HotkeyManager.IsAutocadForeground,
                             CleanImpurityHotkeyId,
                             OnManagerError);
-                        _hotkeyManager = mgr;
-                        HotkeyStartResult res = mgr.Start(cadText);
-                        if (res.Success)
+                    }
+                }
+            }
+
+            if (oldMgr != null)
+            {
+                StopManager(oldMgr);
+            }
+
+            if (mgrToStart != null)
+            {
+                bool disposedNow = false;
+                lock (_sync)
+                {
+                    if (_disposed)
+                    {
+                        disposedNow = true;
+                    }
+                    else
+                    {
+                        if (_hotkeyManager != null)
                         {
-                            _currentCanonical = res.Canonical;
-                            _isRegistered = true;
-                            _statusText = "● 已就绪：" + res.Canonical + "（在 AutoCAD 窗口中直接按此键触发）";
-                            _statusLevel = LevelOk;
+                            oldMgr = DetachManagerUnlocked();
                         }
                         else
                         {
-                            StopManagerUnlocked();
-                            _currentCanonical = res.Canonical ?? "";
-                            _isRegistered = false;
-                            string reason = string.IsNullOrEmpty(res.Message)
-                                ? "可能已被其他软件占用，请换键"
-                                : res.Message;
-                            _statusText = "● 注册失败：" + reason;
-                            _statusLevel = LevelDanger;
+                            oldMgr = null;
                         }
+                        _hotkeyManager = mgrToStart;
+                    }
+                }
+                if (disposedNow)
+                {
+                    mgrToStart.MarkShuttingDown();
+                    return;
+                }
+                if (oldMgr != null)
+                {
+                    StopManager(oldMgr);
+                }
+
+                HotkeyStartResult res = mgrToStart.Start(cadText);
+                HotkeyManager failedMgr = null;
+                bool supersededOrDisposed = false;
+                lock (_sync)
+                {
+                    if (_disposed || _hotkeyManager != mgrToStart)
+                    {
+                        supersededOrDisposed = true;
+                        if (_hotkeyManager == mgrToStart)
+                        {
+                            _hotkeyManager = null;
+                        }
+                    }
+                    else if (res.Success)
+                    {
+                        _currentCanonical = res.Canonical;
+                        _isRegistered = true;
+                        _statusText = "● 已就绪：" + res.Canonical + "（在 AutoCAD 窗口中直接按此键触发）";
+                        _statusLevel = LevelOk;
                         statusText = _statusText;
                         statusLevel = _statusLevel;
                     }
+                    else
+                    {
+                        failedMgr = DetachManagerUnlocked();
+                        _currentCanonical = res.Canonical ?? "";
+                        _isRegistered = false;
+                        string reason = string.IsNullOrEmpty(res.Message)
+                            ? "可能已被其他软件占用，请换键"
+                            : res.Message;
+                        _statusText = "● 注册失败：" + reason;
+                        _statusLevel = LevelDanger;
+                        statusText = _statusText;
+                        statusLevel = _statusLevel;
+                    }
+                }
+
+                if (supersededOrDisposed)
+                {
+                    StopManager(mgrToStart);
+                    return;
+                }
+                if (failedMgr != null)
+                {
+                    StopManager(failedMgr);
                 }
             }
 
@@ -313,14 +381,20 @@ namespace PureCS.App.Host
             }
         }
 
-        private void StopManagerUnlocked()
+        private HotkeyManager DetachManagerUnlocked()
         {
             HotkeyManager mgr = _hotkeyManager;
             _hotkeyManager = null;
+            return mgr;
+        }
+
+        private static void StopManager(HotkeyManager mgr)
+        {
             if (mgr != null)
             {
                 try
                 {
+                    mgr.MarkShuttingDown();
                     mgr.Stop();
                 }
                 catch (Exception ex)
@@ -330,18 +404,60 @@ namespace PureCS.App.Host
             }
         }
 
-        public void Dispose()
+        public void BeginStop()
         {
+            HotkeyManager mgr;
             lock (_sync)
             {
-                if (_disposed)
-                {
-                    return;
-                }
                 _disposed = true;
                 _isRegistered = false;
-                StopManagerUnlocked();
+                mgr = DetachManagerUnlocked();
+                if (mgr != null && _stoppingManager == null)
+                {
+                    _stoppingManager = mgr;
+                }
             }
+            if (mgr != null)
+            {
+                try
+                {
+                    mgr.MarkShuttingDown();
+                    mgr.BeginStop();
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceWarning("CadHotkeyController HotkeyManager.BeginStop failed: " + ex.Message);
+                }
+            }
+        }
+
+        public bool WaitStopped(int timeoutMs)
+        {
+            HotkeyManager mgr;
+            lock (_sync)
+            {
+                mgr = _stoppingManager;
+                _stoppingManager = null;
+            }
+            if (mgr == null)
+            {
+                return true;
+            }
+            try
+            {
+                return mgr.WaitStopped(timeoutMs);
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning("CadHotkeyController HotkeyManager.WaitStopped failed: " + ex.Message);
+                return false;
+            }
+        }
+
+        public void Dispose()
+        {
+            BeginStop();
+            WaitStopped(500);
         }
     }
 }
