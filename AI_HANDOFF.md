@@ -1,7 +1,7 @@
 # AI_HANDOFF — PureCS V3.0.5 当前交接状态
 
 > **当前版本**：`V3.0.5`（**开发联调中 / 未封版**）
-> **更新日期**：2026-12-30
+> **更新日期**：2027-01-01
 > **独立项目路径**：`C:\Users\HaHa\Desktop\AI\CAD插件`（已与 V2.0 历史仓切割，不再要求同级摆放；旧 V2.0 参考仓永久只读）
 
 ## 1. 最新构建产物信息
@@ -27,14 +27,12 @@
 
 ## 3. 当前状态与下一步待办
 
-1. **当前版本状态**：`V3.0.4`（已封版正式版 · `2026-12-30`）已完成 4 项核心能力迭代，通过全量离线门禁（**26/26**）、UI 全矩阵巡检（0 失败）及 **Windows XP SP3 端到端实测（21/21 + 4 截图人工验图）**，已完成同号零重编转正封版：
-   - **排版方向硬约束与纯直边异形刚体旋转**（`4c21d7b`、`ee31f3b`）：三大排版模式（`box_select_order`、`tail_reorder`、`compact`）统一强制左凸朝向（`A1+B1`），圆弧/弯件 100% 锁左凸、零镜像；纯直边非矩形异形件开放刚体旋转提升嵌套空间；
-   - **排版紧凑度五大算法升级 + 68 件压测套件**（`d876953`）：新增 `CompactLayoutHeuristics.cs` 与 `TailRepackOps.cs`（`PackingStrategy.cs` 瘦身至 798 行），落地 Y 轴 Top-K 多尺度精搜、前沿死角废料贴合度决胜评分、纯直边斜切件 OBB 主轴旋转、策略层尾板面积门槛合并/末 2 更窄重排/末 3 并 2/450ms 溢出置顶重试与 `compact` ≤150 件 `1.0mm` 动态精细步长；68 件压测 `tail_reorder` 省 1 板 / 5.4%、`compact` 省 1 板 / 16.2%（`minGap ≥ 15.00mm`，圆弧左凸 26/26）；
-   - **精雕多源路径自动发现与实时跟随**（`bbbcb93`）：新增 `JdpaintPathDiscovery.cs` / `.Probes.cs` / `.Parsers.cs`（运行进程反查 + 注册表含 `.jdp`/Uninstall/MUICache + 纯 C# 2.0 `MS-SHLLINK` `.lnk` 解析 + 非系统盘优先受控浅层扫描），自动跟随当前运行精雕实时切换 `Method.mth` 与 `ToolLib.tst`（含 `VirtualStore` 新旧择优、当前实例手动选择防覆盖保护与后台异步“重新探测”恢复自动跟随）；
-   - **工程与发布优化**（`5cb325b`）：`upload_release.ps1` 支持 `~/.github_token` 兜底；离线单测扩充至 **26/26 全绿**（`test_jdpaint_data` **21/21**、`test_layout_part2` **29/29**）。
+1. **当前版本状态**：`V3.0.5`（开发联调中 / 未封版 · `2027-01-01`）已完成两项核心闭环修复，通过全量离线门禁（**28/28 PASS**）及 **Windows XP SP3 端到端实测（21/21 + 4 截图人工验图通过）**，待执行 `tools\release.ps1 -Promote -Archive` 同号零重编转正封版：
+   - **大图聚合分批框选安全与全 8 卡跨层隔离**（`b7fe36e`）：新增 `AlignBatchSafety.cs`、`LayoutBatchSafety.cs` 与 `TaskBatchIsolation.cs`，修复水平对齐在目标层已有旧图形时的 `contour/label set mismatch` 误报回滚并支持向下避让与 `BH*` 续号；修复自动排版叠盖与板号重号并补齐文字空间邻域过滤与超板隔离回滚；全部 8 卡注入上下游安全排除层、`DimAssocProtector` 局部化、`Task06Dimension` 防重标及 `Task08CleanImpurity` 保留隔离层关闭/冻结态；新增 `tools\test_batch_safety\`（180 断言）；
+   - **宿主进程退出死锁与 XP COM 残留修复**（`7c23d06`）：消除 `StartPointClickMonitor.Stop()` 持锁 `Join` 死锁与 `CadHotkeyController` 交叉锁 AB-BA 互锁；`HotkeyManager`/`StartPointClickMonitor` 改用 `PeekMessageW` + `MsgWaitForMultipleObjects(80ms)` 与 `MarkShuttingDown()` 消除 `GetMessageW` 永挂与启停竞态；`AcadComLauncher` 退出即刻排空积压队列防 `.NET 2.0`/XP COM RCW Finalizer 挂起；`HostCoordinator` 改并行停机信号 + 共享短预算（正常 800ms / 关机 400ms）；`MainForm` `_themeSaveLock` 改限时 `Monitor.TryEnter`；`Program.cs` 退出期静默抑制弹窗并在释放 `Mutex`/刷盘日志后兜底 `Environment.Exit(0)`；新增 `tools\test_host_exit\`（5 用例全绿 `0~613ms`）。
 2. **下一步待办**：
-   - 后续如开启新功能或源码修复周期，先执行 `tools\bump_version.ps1` 升版本号后再改码；
-   - 纯文档/门禁/测试改动禁止升版本号，验通后走 `tools\static_check.ps1` / `tools\gate.ps1 fast` 核验。
+   - 执行 `tools\release.ps1 -Promote -Archive` 校验指纹零重编同号转正封版并生成双 zip；
+   - 后续如开启新功能或源码修复周期，先执行 `tools\bump_version.ps1` 升版本号后再改码；纯文档/门禁/测试改动禁止升版本号。
 3. **历史已封版**：`V3.0.0`、`V3.0.1`、`V3.0.2`、`V3.0.3`、`V3.0.4` 均已在 `release_history.json` 封版。
 
 ## 4. 风险提醒

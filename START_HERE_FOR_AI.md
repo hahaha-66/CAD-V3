@@ -24,7 +24,7 @@
 
 - **编译脚本**：[`build.ps1`](build.ps1) / `build.bat`（两段式：引擎 DLL → 生成 SHA256 → 内嵌编译单 EXE → 构建末尾自动执行 `parity_gate.ps1` + `arch_rules.ps1` + `static_check.ps1` 三重门禁）。
 - **中间产物**：`build\PureCS.Engine.dll`、`build\gen\EmbeddedPluginHash.cs`。
-- **交付产物**：`dist\CAD插件.exe`（当前构建命名规范：测试版 `dist\CAD插件_V3.0.4_测试版_YYYYMMDD.exe`，正式版 `dist\CAD插件_V3.0.4_正式版_YYYYMMDD.exe`，与窗口标题自动同步）。
+- **交付产物**：`dist\CAD插件.exe`（当前构建命名规范：测试版 `dist\CAD插件_V3.0.5_测试版_YYYYMMDD.exe`，正式版 `dist\CAD插件_V3.0.5_正式版_YYYYMMDD.exe`，与窗口标题自动同步）。
 - **根目录与说明资产**：[`LICENSE`](LICENSE)、[`README_TEMPLATE.txt`](README_TEMPLATE.txt)（发版打包说明模板）、[`XP虚拟机实测避坑指南.md`](XP虚拟机实测避坑指南.md)。
 - **测试、夹具与运维工具**（完整索引见 [`tools\README_AI.md`](tools/README_AI.md)）：
   - `tests\golden\`（V2.0 黄金 JSON 对拍基线，禁止手改）、`tools\test_*`、`tools\golden_diff.py`

@@ -1,14 +1,15 @@
 # CAD插件 PureCS — 变更日志（CHANGELOG.md）
 
-## [V3.0.5] - 2026-12-31（开发联调中 / 未封版）
+## [V3.0.5] - 2027-01-01（开发联调中 / 未封版）
 
 ### 变更内容
 - **水平对齐与自动排版分批安全加固**：新增 [`AlignBatchSafety.cs`](src/Core/Align/AlignBatchSafety.cs) 与 [`LayoutBatchSafety.cs`](src/Core/Layout/LayoutBatchSafety.cs)；修复水平对齐在目标层已有既有图形时复核误报 `contour/label set mismatch` 并回滚的问题，新增分批向下避让与 `BH*` 编号续接；修复自动排版分批叠盖与 `板1` 重号，新增交互选区文字空间邻域过滤与超板材隔离异常回滚。
 - **全 8 卡跨层防冲突与局部化保护**：新增 [`TaskBatchIsolation.cs`](src/Core/Common/TaskBatchIsolation.cs)，按上下游工艺矩阵在 `PluginCommands.Settings.cs` 注入安全排除层；`Task02Inset` 第 1 步参考点选排除 `内缩图形`；`DimAssocProtector` 在 `Task01Bh`/`Task03Cut` 局部框选时仅解绑选区附近关联标注；`Task06Dimension` 增加防重复叠标与 cutline 选区空间过滤；`Task08CleanImpurity` 二次清理保留 `杂质隔离层` 既有隐藏/冻结状态。
-- **离线测试扩充**：新增 `tools\test_batch_safety\` 离线单测套件，覆盖全部新增分批安全与跨卡隔离决策逻辑。
+- **宿主进程退出死锁与 XP COM 残留修复（`7c23d06`）**：消除 `StartPointClickMonitor.Stop()` 持锁 `Join` 死锁并补每线程独立停止令牌与加锁写 `_threadId`；`HotkeyManager`/`StartPointClickMonitor` 改用 `PeekMessageW` + `MsgWaitForMultipleObjects(80ms)` 响应停止信号并新增 `MarkShuttingDown()` 消除启动/关闭竞态；消除 `CadHotkeyController.Dispose()` 交叉锁 AB-BA 互锁；`AcadComLauncher` 退出即刻排空取消积压队列并幂等记录挂起 STA 态以防 `.NET 2.0`/XP COM RCW Finalizer 挂起；`HostCoordinator.Dispose()` 改为并行停机信号 + 共享短预算（正常 800ms / 关机 400ms）；`MainForm` 对 `_themeSaveLock` 改用限时 `Monitor.TryEnter`；`Program.cs` 退出期静默抑制 UI 异常弹窗、释放 `Mutex` 并刷盘日志后若仍有外部 COM/钩子线程挂死则兜底 `Environment.Exit(0)`。
+- **离线测试扩充**：新增 `tools\test_batch_safety\` 离线单测套件（180 断言，覆盖分批安全与跨卡隔离决策）及 `tools\test_host_exit\` 离线单测套件（5 用例，修复前 0/5 复现死锁/挂起，修复后 5/5 全绿 `0~613ms`）。
 
 ### 当前状态
-- 开发联调中 / 未封版（待完成本机 AutoCAD 2007 端到端实测及后续 XP SP3 封版验收）。
+- 开发联调中 / 未封版（已完成全量离线门禁 **28/28 PASS**、本机 3 轮快速关窗删文件验证及 Windows XP SP3 端到端实测 **21/21 + 4 截图人工验图通过**，待执行 `release.ps1 -Promote -Archive` 同号零重编转正封版）。
 
 ## [V3.0.4] - 2026-12-30（已封版正式版）
 
